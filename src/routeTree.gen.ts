@@ -13,6 +13,7 @@ import { Route as AuthRouteImport } from './routes/auth'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedNewTaskRouteImport } from './routes/_authenticated/new-task'
+import { Route as AuthenticatedInsightsRouteImport } from './routes/_authenticated/insights'
 import { Route as AuthenticatedDocsRouteImport } from './routes/_authenticated/docs'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedApiKeysRouteImport } from './routes/_authenticated/api-keys'
@@ -36,6 +37,11 @@ const IndexRoute = IndexRouteImport.update({
 const AuthenticatedNewTaskRoute = AuthenticatedNewTaskRouteImport.update({
   id: '/new-task',
   path: '/new-task',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedInsightsRoute = AuthenticatedInsightsRouteImport.update({
+  id: '/insights',
+  path: '/insights',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedDocsRoute = AuthenticatedDocsRouteImport.update({
@@ -70,6 +76,7 @@ export interface FileRoutesByFullPath {
   '/api-keys': typeof AuthenticatedApiKeysRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/docs': typeof AuthenticatedDocsRoute
+  '/insights': typeof AuthenticatedInsightsRoute
   '/new-task': typeof AuthenticatedNewTaskRoute
   '/system/$slug': typeof AuthenticatedSystemSlugRoute
   '/task/$id': typeof AuthenticatedTaskIdRoute
@@ -80,6 +87,7 @@ export interface FileRoutesByTo {
   '/api-keys': typeof AuthenticatedApiKeysRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/docs': typeof AuthenticatedDocsRoute
+  '/insights': typeof AuthenticatedInsightsRoute
   '/new-task': typeof AuthenticatedNewTaskRoute
   '/system/$slug': typeof AuthenticatedSystemSlugRoute
   '/task/$id': typeof AuthenticatedTaskIdRoute
@@ -92,6 +100,7 @@ export interface FileRoutesById {
   '/_authenticated/api-keys': typeof AuthenticatedApiKeysRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/docs': typeof AuthenticatedDocsRoute
+  '/_authenticated/insights': typeof AuthenticatedInsightsRoute
   '/_authenticated/new-task': typeof AuthenticatedNewTaskRoute
   '/_authenticated/system/$slug': typeof AuthenticatedSystemSlugRoute
   '/_authenticated/task/$id': typeof AuthenticatedTaskIdRoute
@@ -104,6 +113,7 @@ export interface FileRouteTypes {
     | '/api-keys'
     | '/dashboard'
     | '/docs'
+    | '/insights'
     | '/new-task'
     | '/system/$slug'
     | '/task/$id'
@@ -114,6 +124,7 @@ export interface FileRouteTypes {
     | '/api-keys'
     | '/dashboard'
     | '/docs'
+    | '/insights'
     | '/new-task'
     | '/system/$slug'
     | '/task/$id'
@@ -125,6 +136,7 @@ export interface FileRouteTypes {
     | '/_authenticated/api-keys'
     | '/_authenticated/dashboard'
     | '/_authenticated/docs'
+    | '/_authenticated/insights'
     | '/_authenticated/new-task'
     | '/_authenticated/system/$slug'
     | '/_authenticated/task/$id'
@@ -164,6 +176,13 @@ declare module '@tanstack/react-router' {
       path: '/new-task'
       fullPath: '/new-task'
       preLoaderRoute: typeof AuthenticatedNewTaskRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/insights': {
+      id: '/_authenticated/insights'
+      path: '/insights'
+      fullPath: '/insights'
+      preLoaderRoute: typeof AuthenticatedInsightsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/docs': {
@@ -208,6 +227,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedApiKeysRoute: typeof AuthenticatedApiKeysRoute
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedDocsRoute: typeof AuthenticatedDocsRoute
+  AuthenticatedInsightsRoute: typeof AuthenticatedInsightsRoute
   AuthenticatedNewTaskRoute: typeof AuthenticatedNewTaskRoute
   AuthenticatedSystemSlugRoute: typeof AuthenticatedSystemSlugRoute
   AuthenticatedTaskIdRoute: typeof AuthenticatedTaskIdRoute
@@ -217,6 +237,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedApiKeysRoute: AuthenticatedApiKeysRoute,
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedDocsRoute: AuthenticatedDocsRoute,
+  AuthenticatedInsightsRoute: AuthenticatedInsightsRoute,
   AuthenticatedNewTaskRoute: AuthenticatedNewTaskRoute,
   AuthenticatedSystemSlugRoute: AuthenticatedSystemSlugRoute,
   AuthenticatedTaskIdRoute: AuthenticatedTaskIdRoute,
@@ -233,3 +254,13 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
+
+import type { getRouter } from './router.tsx'
+import type { startInstance } from './start.ts'
+declare module '@tanstack/react-start' {
+  interface Register {
+    ssr: true
+    router: Awaited<ReturnType<typeof getRouter>>
+    config: Awaited<ReturnType<typeof startInstance.getOptions>>
+  }
+}

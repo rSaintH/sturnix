@@ -1,6 +1,6 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Moon, Sun, LogOut, LayoutGrid, KeyRound, BookOpen } from "lucide-react";
+import { Moon, Sun, LogOut, LayoutGrid, KeyRound, BookOpen, ChartColumn } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { getStoredTheme, setStoredTheme, type Theme } from "@/lib/theme";
@@ -49,6 +49,13 @@ export function AppHeader() {
             activeProps={{ className: "text-foreground bg-accent" }}
           >
             <KeyRound className="h-4 w-4" /> Chaves
+          </Link>
+          <Link
+            to="/insights"
+            className="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+            activeProps={{ className: "text-foreground bg-accent" }}
+          >
+            <ChartColumn className="h-4 w-4" /> Insights
           </Link>
           <Link
             to="/docs"

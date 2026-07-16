@@ -72,7 +72,7 @@ async function taskStateError(
 async function attachmentsFor(sb: ReturnType<typeof admin>, taskId: string) {
   const { data: rows } = await sb
     .from("task_attachments")
-    .select("id, file_name, storage_path, mime_type, size_bytes")
+    .select("id, file_name, storage_path, mime_type, size_bytes, kind")
     .eq("task_id", taskId);
   if (!rows) return [];
   return await Promise.all(
@@ -83,6 +83,7 @@ async function attachmentsFor(sb: ReturnType<typeof admin>, taskId: string) {
         storage_path: string;
         mime_type: string | null;
         size_bytes: number | null;
+        kind: string;
       }) => {
         const { data: signed } = await sb.storage
           .from(BUCKET)
@@ -92,6 +93,7 @@ async function attachmentsFor(sb: ReturnType<typeof admin>, taskId: string) {
           file_name: r.file_name,
           mime_type: r.mime_type,
           size_bytes: r.size_bytes,
+          kind: r.kind,
           signed_url: signed?.signedUrl ?? null,
         };
       },
@@ -170,7 +172,7 @@ Deno.serve(async (req) => {
     }
 
     // Task-specific routes
-    const taskMatch = path.match(/^\/tasks\/([0-9a-f-]{36})(\/[a-z]+)?$/i);
+    const taskMatch = path.match(/^\/tasks\/([0-9a-f-]{36})(\/[a-z-]+)?$/i);
     if (taskMatch) {
       const taskId = taskMatch[1];
       const action = taskMatch[2] ?? "";
@@ -268,6 +270,19 @@ Deno.serve(async (req) => {
         };
         if (!goesToReview) update.completed_at = new Date().toISOString();
 
+        // Métricas de execução (todas opcionais)
+        if (body?.git_diff_stat) update.git_diff_stat = String(body.git_diff_stat);
+        if (body?.commit_sha) update.commit_sha = String(body.commit_sha);
+        if (body?.tokens_used != null && Number.isFinite(Number(body.tokens_used))) {
+          update.tokens_used = Math.round(Number(body.tokens_used));
+        }
+        if (body?.duration_seconds != null && Number.isFinite(Number(body.duration_seconds))) {
+          update.duration_seconds = Math.round(Number(body.duration_seconds));
+        }
+        if (Array.isArray(body?.files_touched)) {
+          update.files_touched = body.files_touched.map((f: unknown) => String(f)).slice(0, 500);
+        }
+
         const { data: updated, error } = await sb
           .from("tasks")
           .update(update)
@@ -310,6 +325,67 @@ Deno.serve(async (req) => {
           return await taskStateError(sb, taskId, userId, "invalid_state");
         }
         return json({ ok: true });
+      }
+
+      // POST /tasks/:id/output-attachment
+      // Body JSON: { file_name, content_base64, mime_type? }
+      // Sobe arquivo gerado pelo agente (ex.: .patch do git diff) e registra
+      // em task_attachments com kind='output'.
+      if (req.method === "POST" && action === "/output-attachment") {
+        const { data: task } = await sb
+          .from("tasks")
+          .select("id, status")
+          .eq("id", taskId)
+          .eq("user_id", userId)
+          .maybeSingle();
+        if (!task) return json({ error: "not_found" }, 404);
+        if (!["in_progress", "in_review"].includes(task.status)) {
+          return json({ error: "invalid_state" }, 409);
+        }
+
+        const rawName = String(body?.file_name ?? "");
+        // basename apenas — sem path traversal
+        const fileName = rawName.split(/[/\\]/).pop()?.trim() ?? "";
+        if (!fileName) return json({ error: "file_name_required" }, 400);
+        const contentB64 = String(body?.content_base64 ?? "");
+        if (!contentB64) return json({ error: "content_base64_required" }, 400);
+
+        let bytes: Uint8Array;
+        try {
+          const bin = atob(contentB64);
+          bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        } catch {
+          return json({ error: "invalid_base64" }, 400);
+        }
+        if (bytes.length > 20 * 1024 * 1024) {
+          return json({ error: "file_too_large", max_bytes: 20971520 }, 413);
+        }
+
+        const mimeType = body?.mime_type ? String(body.mime_type) : "text/plain";
+        const storagePath = `${userId}/${taskId}/output/${fileName}`;
+        const { error: upErr } = await sb.storage
+          .from(BUCKET)
+          .upload(storagePath, bytes, { contentType: mimeType, upsert: true });
+        if (upErr) return json({ error: upErr.message }, 500);
+
+        // re-upload do mesmo arquivo substitui o registro anterior
+        await sb.from("task_attachments").delete().eq("storage_path", storagePath);
+        const { data: row, error: insErr } = await sb
+          .from("task_attachments")
+          .insert({
+            task_id: taskId,
+            user_id: userId,
+            file_name: fileName,
+            storage_path: storagePath,
+            mime_type: mimeType,
+            size_bytes: bytes.length,
+            kind: "output",
+          })
+          .select("id")
+          .single();
+        if (insErr) return json({ error: insErr.message }, 500);
+        return json({ ok: true, attachment_id: row.id, storage_path: storagePath }, 201);
       }
 
       // POST /tasks/:id/release

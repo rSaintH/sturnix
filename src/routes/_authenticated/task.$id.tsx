@@ -1,5 +1,6 @@
 import { createFileRoute, useParams, useNavigate, Link } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -17,6 +18,7 @@ import {
   GitPullRequest,
   GitMerge,
   ExternalLink,
+  FileDiff,
 } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
@@ -50,7 +52,7 @@ function TaskDetail() {
       const { data, error } = await supabase
         .from("tasks")
         .select(
-          "id, title, prompt, status, priority, agent_name, result_notes, error_message, pr_url, branch, created_at, started_at, completed_at, systems(slug, name, repo)",
+          "id, title, prompt, status, priority, agent_name, result_notes, error_message, pr_url, branch, commit_sha, git_diff_stat, tokens_used, duration_seconds, files_touched, created_at, started_at, completed_at, systems(slug, name, repo)",
         )
         .eq("id", id)
         .maybeSingle();
@@ -64,7 +66,7 @@ function TaskDetail() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("task_attachments")
-        .select("id, file_name, storage_path, mime_type, size_bytes")
+        .select("id, file_name, storage_path, mime_type, size_bytes, kind")
         .eq("task_id", id);
       if (error) throw error;
       return data;
@@ -96,6 +98,11 @@ function TaskDetail() {
           error_message: null,
           pr_url: null,
           branch: null,
+          commit_sha: null,
+          git_diff_stat: null,
+          tokens_used: null,
+          duration_seconds: null,
+          files_touched: null,
         })
         .eq("id", id);
       if (error) throw error;
@@ -139,6 +146,14 @@ function TaskDetail() {
   };
 
   const sys = task.systems as { slug: string; name: string } | null;
+  const inputAttachments = (attachments ?? []).filter((a) => a.kind !== "output");
+  const outputAttachments = (attachments ?? []).filter((a) => a.kind === "output");
+  const hasExecution =
+    task.duration_seconds != null ||
+    task.tokens_used != null ||
+    task.git_diff_stat ||
+    task.commit_sha ||
+    (task.files_touched?.length ?? 0) > 0;
 
   return (
     <div className="space-y-6">
@@ -181,33 +196,20 @@ function TaskDetail() {
             </pre>
           </section>
 
-          {attachments && attachments.length > 0 && (
-            <section className="rounded-xl border bg-card p-4">
-              <h2 className="mb-3 text-sm font-semibold">Anexos ({attachments.length})</h2>
-              <ul className="space-y-2">
-                {attachments.map((a) => (
-                  <li
-                    key={a.id}
-                    className="flex items-center justify-between rounded-md border p-2"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium">{a.file_name}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {a.mime_type ?? "arquivo"}
-                        {a.size_bytes ? ` · ${(a.size_bytes / 1024).toFixed(1)} KB` : ""}
-                      </p>
-                    </div>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => download(a.storage_path, a.file_name)}
-                    >
-                      <Download className="h-4 w-4" />
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            </section>
+          {inputAttachments.length > 0 && (
+            <AttachmentSection
+              title={`Anexos da tarefa (${inputAttachments.length})`}
+              attachments={inputAttachments}
+              onDownload={download}
+            />
+          )}
+
+          {outputAttachments.length > 0 && (
+            <AttachmentSection
+              title={`Saída do agente (${outputAttachments.length})`}
+              attachments={outputAttachments}
+              onDownload={download}
+            />
           )}
 
           {task.pr_url && (
@@ -238,6 +240,44 @@ function TaskDetail() {
                       : "PR registrado."}
                 </p>
               </div>
+            </section>
+          )}
+
+          {hasExecution && (
+            <section className="rounded-xl border bg-card p-4">
+              <h2 className="mb-3 text-sm font-semibold">Execução</h2>
+              <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+                {task.duration_seconds != null && (
+                  <ExecFact label="Duração" value={formatDuration(task.duration_seconds)} />
+                )}
+                {task.tokens_used != null && (
+                  <ExecFact label="Tokens" value={task.tokens_used.toLocaleString("pt-BR")} />
+                )}
+                {task.branch && <ExecFact label="Branch" value={task.branch} mono />}
+                {task.commit_sha && (
+                  <ExecFact label="Commit" value={task.commit_sha.slice(0, 10)} mono />
+                )}
+              </dl>
+              {task.git_diff_stat && (
+                <div className="mt-3">
+                  <p className="mb-1 text-xs font-medium text-muted-foreground">Diff stat</p>
+                  <pre className="overflow-x-auto rounded-lg bg-muted p-2 font-mono text-xs whitespace-pre-wrap">
+                    {task.git_diff_stat}
+                  </pre>
+                </div>
+              )}
+              {(task.files_touched?.length ?? 0) > 0 && (
+                <div className="mt-3">
+                  <p className="mb-1 text-xs font-medium text-muted-foreground">
+                    Arquivos tocados ({task.files_touched!.length})
+                  </p>
+                  <ul className="max-h-48 overflow-y-auto rounded-lg bg-muted p-2 font-mono text-xs">
+                    {task.files_touched!.map((f) => (
+                      <li key={f}>{f}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </section>
           )}
 
@@ -361,6 +401,149 @@ function TaskDetail() {
       </div>
     </div>
   );
+}
+
+type AttachmentRow = {
+  id: string;
+  file_name: string;
+  storage_path: string;
+  mime_type: string | null;
+  size_bytes: number | null;
+  kind: string;
+};
+
+const isDiffFile = (name: string) => /\.(patch|diff)$/i.test(name);
+
+function AttachmentSection({
+  title,
+  attachments,
+  onDownload,
+}: {
+  title: string;
+  attachments: AttachmentRow[];
+  onDownload: (path: string, fileName: string) => void;
+}) {
+  return (
+    <section className="rounded-xl border bg-card p-4">
+      <h2 className="mb-3 text-sm font-semibold">{title}</h2>
+      <ul className="space-y-2">
+        {attachments.map((a) => (
+          <AttachmentItem key={a.id} attachment={a} onDownload={onDownload} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function AttachmentItem({
+  attachment: a,
+  onDownload,
+}: {
+  attachment: AttachmentRow;
+  onDownload: (path: string, fileName: string) => void;
+}) {
+  const [diff, setDiff] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+
+  const toggleDiff = async () => {
+    if (open) {
+      setOpen(false);
+      return;
+    }
+    if (diff == null) {
+      setLoading(true);
+      const { data, error } = await supabase.storage
+        .from(BUCKET)
+        .createSignedUrl(a.storage_path, 60);
+      if (error) {
+        toast.error(error.message);
+        setLoading(false);
+        return;
+      }
+      try {
+        const res = await fetch(data.signedUrl);
+        setDiff(await res.text());
+      } catch {
+        toast.error("Falha ao carregar o diff");
+        setLoading(false);
+        return;
+      }
+      setLoading(false);
+    }
+    setOpen(true);
+  };
+
+  return (
+    <li className="rounded-md border p-2">
+      <div className="flex items-center justify-between">
+        <div className="min-w-0">
+          <p className="truncate text-sm font-medium">{a.file_name}</p>
+          <p className="text-xs text-muted-foreground">
+            {a.mime_type ?? "arquivo"}
+            {a.size_bytes ? ` · ${(a.size_bytes / 1024).toFixed(1)} KB` : ""}
+          </p>
+        </div>
+        <div className="flex items-center gap-1">
+          {isDiffFile(a.file_name) && (
+            <Button variant="ghost" size="sm" onClick={toggleDiff} disabled={loading}>
+              <FileDiff className="mr-1 h-4 w-4" />
+              {open ? "Ocultar" : loading ? "Carregando…" : "Ver diff"}
+            </Button>
+          )}
+          <Button variant="ghost" size="sm" onClick={() => onDownload(a.storage_path, a.file_name)}>
+            <Download className="h-4 w-4" />
+          </Button>
+        </div>
+      </div>
+      {open && diff != null && <DiffViewer content={diff} />}
+    </li>
+  );
+}
+
+function DiffViewer({ content }: { content: string }) {
+  const lines = content.split("\n");
+  return (
+    <pre className="mt-2 max-h-96 overflow-auto rounded-lg bg-muted p-2 font-mono text-xs leading-relaxed">
+      {lines.map((line, i) => {
+        const cls =
+          line.startsWith("+++") || line.startsWith("---")
+            ? "font-semibold text-muted-foreground"
+            : line.startsWith("+")
+              ? "bg-status-completed/15 text-status-completed"
+              : line.startsWith("-")
+                ? "bg-status-failed/15 text-status-failed"
+                : line.startsWith("@@")
+                  ? "text-status-in-progress"
+                  : line.startsWith("diff ")
+                    ? "font-semibold"
+                    : "";
+        return (
+          <div key={i} className={`whitespace-pre-wrap ${cls}`}>
+            {line || " "}
+          </div>
+        );
+      })}
+    </pre>
+  );
+}
+
+function ExecFact({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
+  return (
+    <div className="flex items-baseline justify-between gap-2 sm:block">
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className={mono ? "font-mono text-xs" : "font-medium"}>{value}</dd>
+    </div>
+  );
+}
+
+function formatDuration(seconds: number) {
+  if (seconds < 60) return `${seconds}s`;
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  if (m < 60) return s ? `${m}min ${s}s` : `${m}min`;
+  const h = Math.floor(m / 60);
+  return `${h}h ${m % 60}min`;
 }
 
 function TimelineItem({ icon, label, at }: { icon: React.ReactNode; label: string; at: string }) {

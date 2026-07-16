@@ -1,0 +1,86 @@
+# AgentQueue
+
+Fila de tarefas para agentes de código (Claude Code / Codex). Humanos criam
+tarefas pela interface web; agentes consomem e concluem via API (edge
+functions do Supabase), com loop de PR no GitHub e observabilidade de
+execução.
+
+Stack: Vite + React + TypeScript, TanStack Query/Router, Supabase (Auth,
+Postgres, Storage, Realtime, Edge Functions).
+
+## Ciclo de vida das tarefas
+
+```
+pending ──claim──▶ in_progress ──complete──▶ completed
+                     │                (sistema sem require_pr)
+                     │
+                     └─complete c/ pr_url─▶ in_review ──PR mergeado──▶ completed
+                                              │
+                                              └──PR fechado sem merge──▶ pending
+
+in_progress ──fail──▶ failed        in_progress ──release──▶ pending
+```
+
+- A fila visível para os agentes é `status=pending`; o `claim` é atômico
+  (409 se outra instância levou a tarefa).
+- Em sistemas com `require_pr = true`, o `complete` exige `pr_url` (senão
+  422). A tarefa fica `in_review` e a edge function `github-webhook` conclui
+  quando o PR é mergeado; PR fechado sem merge devolve a tarefa à fila.
+- O contrato completo da API, exemplos de curl e os templates de
+  CLAUDE.md/AGENTS.md (por projeto e orquestrador global) estão na página
+  `/docs` do site.
+
+## Edge functions
+
+| Função | Autenticação | Papel |
+|---|---|---|
+| `agent-api` | header `X-API-Key` (chave `aq_...` gerada em /api-keys) | API dos agentes: systems, tasks, claim, complete, fail, release, output-attachment |
+| `github-webhook` | HMAC `X-Hub-Signature-256` | Recebe eventos `pull_request` e transiciona as tarefas |
+
+Deploy: `supabase functions deploy agent-api github-webhook` (ou push via
+former-tool).
+
+## Secrets (Supabase → Edge Functions → Secrets)
+
+| Secret | Uso |
+|---|---|
+| `GITHUB_WEBHOOK_SECRET` | valida a assinatura HMAC dos webhooks do GitHub |
+| `GMAIL_USER` | (fase de notificações — ainda não implementada) conta Gmail remetente |
+| `GMAIL_APP_PASSWORD` | (fase de notificações — ainda não implementada) App Password do Gmail; exige 2FA ativado na conta Google para gerar em https://myaccount.google.com/apppasswords |
+
+Defina com: `supabase secrets set GITHUB_WEBHOOK_SECRET=<valor>`.
+
+## Webhook do GitHub (um por repositório)
+
+Para cada repositório configurado em um sistema (`Configurar` na página do
+sistema, formato `org/nome-repo`):
+
+1. No GitHub: **Settings → Webhooks → Add webhook**.
+2. **Payload URL**: `https://<project-ref>.supabase.co/functions/v1/github-webhook`
+3. **Content type**: `application/json`
+4. **Secret**: o mesmo valor de `GITHUB_WEBHOOK_SECRET`
+5. **Events**: selecione somente **Pull requests**.
+
+O processamento é idempotente (eventos repetidos não duplicam transições,
+via `X-GitHub-Delivery`).
+
+## Convenções do agente
+
+- Branch: `agentqueue/{task_id_curto}` (8 primeiros caracteres do id).
+- No `complete`, enviar `result_notes` sempre; métricas opcionais:
+  `pr_url`, `branch`, `commit_sha`, `git_diff_stat`, `tokens_used`,
+  `duration_seconds`, `files_touched`.
+- Antes do `complete`, subir o patch do diff como anexo de saída:
+  `POST /tasks/{id}/output-attachment` com
+  `{ file_name, content_base64, mime_type }` (limite 20 MB).
+
+## Desenvolvimento
+
+```bash
+npm install
+npm run dev      # vite dev
+npm run build    # build de produção
+npm run lint
+```
+
+Migrations em `supabase/migrations/` — nunca altere o schema manualmente.

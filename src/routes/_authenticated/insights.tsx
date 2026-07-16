@@ -1,0 +1,350 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+  Cell,
+} from "recharts";
+import { statusLabel, type TaskStatus } from "@/components/status-badge";
+
+export const Route = createFileRoute("/_authenticated/insights")({
+  component: InsightsPage,
+});
+
+const PERIODS = [
+  { value: "7", label: "Últimos 7 dias" },
+  { value: "30", label: "Últimos 30 dias" },
+  { value: "90", label: "Últimos 90 dias" },
+] as const;
+
+const STATUS_ORDER: TaskStatus[] = ["pending", "in_progress", "in_review", "completed", "failed"];
+
+const STATUS_VAR: Record<TaskStatus, string> = {
+  pending: "var(--status-pending)",
+  in_progress: "var(--status-in-progress)",
+  in_review: "var(--status-in-review)",
+  completed: "var(--status-completed)",
+  failed: "var(--status-failed)",
+};
+
+type TaskRow = {
+  system_id: string;
+  status: string;
+  agent_name: string | null;
+  tokens_used: number | null;
+  duration_seconds: number | null;
+  started_at: string | null;
+  completed_at: string | null;
+};
+
+type SystemRow = { id: string; name: string; slug: string };
+
+function InsightsPage() {
+  const [systemId, setSystemId] = useState<string>("all");
+  const [period, setPeriod] = useState<string>("30");
+
+  const { data: systems } = useQuery({
+    queryKey: ["insights-systems"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("systems").select("id, name, slug").order("name");
+      if (error) throw error;
+      return (data ?? []) as SystemRow[];
+    },
+  });
+
+  const { data: tasks, isLoading } = useQuery({
+    queryKey: ["insights-tasks", period],
+    queryFn: async () => {
+      const cutoff = new Date();
+      cutoff.setDate(cutoff.getDate() - Number(period));
+      const { data, error } = await supabase
+        .from("tasks")
+        .select(
+          "system_id, status, agent_name, tokens_used, duration_seconds, started_at, completed_at",
+        )
+        .gte("created_at", cutoff.toISOString());
+      if (error) throw error;
+      return (data ?? []) as TaskRow[];
+    },
+  });
+
+  const filtered = useMemo(
+    () => (tasks ?? []).filter((t) => systemId === "all" || t.system_id === systemId),
+    [tasks, systemId],
+  );
+
+  const stats = useMemo(() => {
+    const completed = filtered.filter((t) => t.status === "completed").length;
+    const failed = filtered.filter((t) => t.status === "failed").length;
+    const finished = completed + failed;
+    const durations = filtered
+      .map((t) =>
+        t.duration_seconds != null
+          ? t.duration_seconds
+          : t.started_at && t.completed_at
+            ? (new Date(t.completed_at).getTime() - new Date(t.started_at).getTime()) / 1000
+            : null,
+      )
+      .filter((d): d is number => d != null && d > 0);
+    return {
+      total: filtered.length,
+      successRate: finished > 0 ? Math.round((completed / finished) * 100) : null,
+      avgDuration:
+        durations.length > 0
+          ? Math.round(durations.reduce((a, b) => a + b, 0) / durations.length)
+          : null,
+      tokens: filtered.reduce((sum, t) => sum + (t.tokens_used ?? 0), 0),
+    };
+  }, [filtered]);
+
+  const byStatus = useMemo(
+    () =>
+      STATUS_ORDER.map((s) => ({
+        status: statusLabel(s),
+        key: s,
+        total: filtered.filter((t) => t.status === s).length,
+      })),
+    [filtered],
+  );
+
+  const byAgent = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const t of filtered) {
+      if (!t.agent_name) continue;
+      map.set(t.agent_name, (map.get(t.agent_name) ?? 0) + 1);
+    }
+    return [...map.entries()]
+      .map(([agent, total]) => ({ agent, total }))
+      .sort((a, b) => b.total - a.total)
+      .slice(0, 10);
+  }, [filtered]);
+
+  const bySystem = useMemo(() => {
+    return (systems ?? [])
+      .map((s) => {
+        const rows = (tasks ?? []).filter((t) => t.system_id === s.id);
+        return {
+          id: s.id,
+          name: s.name,
+          total: rows.length,
+          completed: rows.filter((t) => t.status === "completed").length,
+          failed: rows.filter((t) => t.status === "failed").length,
+          pending: rows.filter((t) => t.status === "pending").length,
+          tokens: rows.reduce((sum, t) => sum + (t.tokens_used ?? 0), 0),
+        };
+      })
+      .filter((s) => s.total > 0);
+  }, [systems, tasks]);
+
+  const tooltipStyle = {
+    backgroundColor: "var(--popover)",
+    border: "1px solid var(--border)",
+    borderRadius: "0.5rem",
+    color: "var(--popover-foreground)",
+    fontSize: "0.75rem",
+  };
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight">Insights</h1>
+        <p className="text-sm text-muted-foreground">
+          Métricas de execução dos agentes por sistema e período.
+        </p>
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        <Select value={systemId} onValueChange={setSystemId}>
+          <SelectTrigger className="w-56">
+            <SelectValue placeholder="Sistema" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Todos os sistemas</SelectItem>
+            {(systems ?? []).map((s) => (
+              <SelectItem key={s.id} value={s.id}>
+                {s.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select value={period} onValueChange={setPeriod}>
+          <SelectTrigger className="w-44">
+            <SelectValue placeholder="Período" />
+          </SelectTrigger>
+          <SelectContent>
+            {PERIODS.map((p) => (
+              <SelectItem key={p.value} value={p.value}>
+                {p.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      {isLoading ? (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <Skeleton key={i} className="h-24 rounded-xl" />
+          ))}
+        </div>
+      ) : filtered.length === 0 ? (
+        <div className="rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground">
+          Nenhuma tarefa no período selecionado.
+        </div>
+      ) : (
+        <>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <StatTile label="Tarefas no período" value={String(stats.total)} />
+            <StatTile
+              label="Taxa de sucesso"
+              value={stats.successRate != null ? `${stats.successRate}%` : "—"}
+              hint="concluídas vs falhas"
+            />
+            <StatTile
+              label="Tempo médio de execução"
+              value={stats.avgDuration != null ? formatDuration(stats.avgDuration) : "—"}
+            />
+            <StatTile label="Tokens somados" value={stats.tokens.toLocaleString("pt-BR")} />
+          </div>
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            <section className="rounded-xl border bg-card p-4">
+              <h2 className="mb-4 text-sm font-semibold">Tarefas por status</h2>
+              <ResponsiveContainer width="100%" height={240}>
+                <BarChart data={byStatus} margin={{ top: 4, right: 8, left: -24, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+                  <XAxis
+                    dataKey="status"
+                    tick={{ fill: "var(--muted-foreground)", fontSize: 11 }}
+                    axisLine={{ stroke: "var(--border)" }}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    allowDecimals={false}
+                    tick={{ fill: "var(--muted-foreground)", fontSize: 11 }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <Tooltip contentStyle={tooltipStyle} cursor={{ fill: "var(--accent)" }} />
+                  <Bar dataKey="total" name="Tarefas" maxBarSize={40} radius={[4, 4, 0, 0]}>
+                    {byStatus.map((d) => (
+                      <Cell key={d.key} fill={STATUS_VAR[d.key]} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </section>
+
+            <section className="rounded-xl border bg-card p-4">
+              <h2 className="mb-4 text-sm font-semibold">Tarefas por agente</h2>
+              {byAgent.length === 0 ? (
+                <div className="grid h-60 place-items-center text-sm text-muted-foreground">
+                  Nenhuma tarefa reivindicada por agentes no período.
+                </div>
+              ) : (
+                <ResponsiveContainer width="100%" height={240}>
+                  <BarChart
+                    data={byAgent}
+                    layout="vertical"
+                    margin={{ top: 4, right: 24, left: 8, bottom: 0 }}
+                  >
+                    <CartesianGrid
+                      strokeDasharray="3 3"
+                      stroke="var(--border)"
+                      horizontal={false}
+                    />
+                    <XAxis
+                      type="number"
+                      allowDecimals={false}
+                      tick={{ fill: "var(--muted-foreground)", fontSize: 11 }}
+                      axisLine={{ stroke: "var(--border)" }}
+                      tickLine={false}
+                    />
+                    <YAxis
+                      type="category"
+                      dataKey="agent"
+                      width={140}
+                      tick={{ fill: "var(--muted-foreground)", fontSize: 11 }}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <Tooltip contentStyle={tooltipStyle} cursor={{ fill: "var(--accent)" }} />
+                    <Bar
+                      dataKey="total"
+                      name="Tarefas"
+                      fill="var(--primary)"
+                      maxBarSize={20}
+                      radius={[0, 4, 4, 0]}
+                    />
+                  </BarChart>
+                </ResponsiveContainer>
+              )}
+            </section>
+          </div>
+
+          <section className="rounded-xl border bg-card">
+            <h2 className="border-b p-4 text-sm font-semibold">Por sistema</h2>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b text-left text-xs text-muted-foreground">
+                    <th className="p-3 font-medium">Sistema</th>
+                    <th className="p-3 text-right font-medium">Total</th>
+                    <th className="p-3 text-right font-medium">Concluídas</th>
+                    <th className="p-3 text-right font-medium">Falhas</th>
+                    <th className="p-3 text-right font-medium">Pendentes</th>
+                    <th className="p-3 text-right font-medium">Tokens</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {bySystem.map((s) => (
+                    <tr key={s.id} className="border-b last:border-0">
+                      <td className="p-3 font-medium">{s.name}</td>
+                      <td className="p-3 text-right">{s.total}</td>
+                      <td className="p-3 text-right text-status-completed">{s.completed}</td>
+                      <td className="p-3 text-right text-status-failed">{s.failed}</td>
+                      <td className="p-3 text-right">{s.pending}</td>
+                      <td className="p-3 text-right">{s.tokens.toLocaleString("pt-BR")}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </>
+      )}
+    </div>
+  );
+}
+
+function StatTile({ label, value, hint }: { label: string; value: string; hint?: string }) {
+  return (
+    <div className="rounded-xl border bg-card p-4">
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <p className="mt-1 text-2xl font-semibold tabular-nums">{value}</p>
+      {hint && <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>}
+    </div>
+  );
+}
+
+function formatDuration(seconds: number) {
+  if (seconds < 60) return `${seconds}s`;
+  const m = Math.floor(seconds / 60);
+  if (m < 60) return `${m}min`;
+  return `${Math.floor(m / 60)}h ${m % 60}min`;
+}
