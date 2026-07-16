@@ -232,7 +232,7 @@ function NewTask() {
             }`}
           >
             <Upload className="mb-2 h-6 w-6" />
-            <p>Arraste arquivos aqui ou clique para selecionar</p>
+            <p>Arraste, cole (Ctrl+V) ou clique para selecionar</p>
             <input
               ref={inputRef}
               type="file"
