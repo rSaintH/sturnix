@@ -79,7 +79,7 @@ function SystemPage() {
   const [tab, setTab] = useState<TaskStatus>("pending");
 
   if (!system) {
-    return <Skeleton className="h-64 w-full rounded-xl" />;
+    return <Skeleton className="h-64 w-full rounded-lg" />;
   }
 
   const filtered = (tasks ?? []).filter((t) => t.status === tab);
@@ -139,7 +139,7 @@ function SystemPage() {
               <Skeleton className="h-16 w-full rounded-lg" />
             </div>
           ) : filtered.length === 0 ? (
-            <div className="rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground">
+            <div className="rounded-lg border border-dashed p-10 text-center text-sm text-muted-foreground">
               {tab === "pending"
                 ? "Nenhuma tarefa pendente 🎉"
                 : tab === "in_progress"
@@ -151,7 +151,7 @@ function SystemPage() {
                       : "Sem falhas por aqui."}
             </div>
           ) : (
-            <ul className="divide-y rounded-xl border bg-card">
+            <ul className="divide-y rounded-lg border bg-card">
               {filtered.map((t) => (
                 <li key={t.id}>
                   <Link

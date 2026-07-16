@@ -1,10 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import {
-  Outlet,
-  createRootRouteWithContext,
-  HeadContent,
-  Scripts,
-} from "@tanstack/react-router";
+import { Outlet, createRootRouteWithContext, HeadContent, Scripts } from "@tanstack/react-router";
 import { type ReactNode } from "react";
 import { Toaster } from "@/components/ui/sonner";
 
@@ -18,25 +13,29 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { title: "Agents Queue" },
       {
         name: "description",
-        content:
-          "Create tasks for AI agents consume using the API.",
+        content: "Create tasks for AI agents consume using the API.",
       },
       { property: "og:title", content: "Agents Queue" },
       {
         property: "og:description",
-        content:
-          "Create tasks for AI agents consume using the API.",
+        content: "Create tasks for AI agents consume using the API.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "twitter:title", content: "Agents Queue" },
       { name: "twitter:description", content: "Create tasks for AI agents consume using the API." },
-      { property: "og:image", content: "https://storage.googleapis.com/gpt-engineer-file-uploads/attachments/og-images/e7cba946-bf3d-46dc-935e-f968e5d70604" },
-      { name: "twitter:image", content: "https://storage.googleapis.com/gpt-engineer-file-uploads/attachments/og-images/e7cba946-bf3d-46dc-935e-f968e5d70604" },
+      {
+        property: "og:image",
+        content:
+          "https://storage.googleapis.com/gpt-engineer-file-uploads/attachments/og-images/e7cba946-bf3d-46dc-935e-f968e5d70604",
+      },
+      {
+        name: "twitter:image",
+        content:
+          "https://storage.googleapis.com/gpt-engineer-file-uploads/attachments/og-images/e7cba946-bf3d-46dc-935e-f968e5d70604",
+      },
     ],
-    links: [
-      { rel: "stylesheet", href: appCss },
-    ],
+    links: [{ rel: "stylesheet", href: appCss }],
   }),
   shellComponent: RootShell,
   component: RootComponent,

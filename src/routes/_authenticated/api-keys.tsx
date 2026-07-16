@@ -69,10 +69,7 @@ function ApiKeysPage() {
 
   const revoke = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase
-        .from("api_keys")
-        .update({ revoked: true })
-        .eq("id", id);
+      const { error } = await supabase.from("api_keys").update({ revoked: true }).eq("id", id);
       if (error) throw error;
     },
     onSuccess: () => {
@@ -127,9 +124,9 @@ function ApiKeysPage() {
       </div>
 
       {isLoading ? (
-        <Skeleton className="h-32 w-full rounded-xl" />
+        <Skeleton className="h-32 w-full rounded-lg" />
       ) : data && data.length > 0 ? (
-        <div className="overflow-hidden rounded-xl border bg-card">
+        <div className="overflow-hidden rounded-lg border bg-card">
           <table className="w-full text-sm">
             <thead className="bg-muted/50 text-left text-xs uppercase text-muted-foreground">
               <tr>
@@ -167,11 +164,7 @@ function ApiKeysPage() {
                   </td>
                   <td className="px-4 py-3 text-right">
                     {!k.revoked && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => revoke.mutate(k.id)}
-                      >
+                      <Button variant="ghost" size="sm" onClick={() => revoke.mutate(k.id)}>
                         Revogar
                       </Button>
                     )}
@@ -182,7 +175,7 @@ function ApiKeysPage() {
           </table>
         </div>
       ) : (
-        <div className="rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground">
+        <div className="rounded-lg border border-dashed p-10 text-center text-sm text-muted-foreground">
           Nenhuma chave ainda. Gere uma para conectar seu agente.
         </div>
       )}

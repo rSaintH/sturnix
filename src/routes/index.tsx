@@ -15,8 +15,6 @@ function IndexRedirect() {
     });
   }, [navigate]);
   return (
-    <div className="grid min-h-screen place-items-center text-muted-foreground">
-      Carregando…
-    </div>
+    <div className="grid min-h-screen place-items-center text-muted-foreground">Carregando…</div>
   );
 }

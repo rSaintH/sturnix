@@ -127,7 +127,7 @@ function TaskDetail() {
   });
 
   if (isLoading || !task) {
-    return <Skeleton className="h-96 w-full rounded-xl" />;
+    return <Skeleton className="h-96 w-full rounded-lg" />;
   }
 
   const copyPrompt = () => {
@@ -187,7 +187,7 @@ function TaskDetail() {
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
-          <section className="rounded-xl border bg-card p-4">
+          <section className="rounded-lg border bg-card p-4">
             <div className="mb-2 flex items-center justify-between">
               <h2 className="text-sm font-semibold">Prompt</h2>
               <Button variant="ghost" size="sm" onClick={copyPrompt}>
@@ -216,7 +216,7 @@ function TaskDetail() {
           )}
 
           {task.pr_url && (
-            <section className="rounded-xl border bg-card p-4">
+            <section className="rounded-lg border bg-card p-4">
               <h2 className="mb-2 flex items-center gap-1.5 text-sm font-semibold">
                 <GitPullRequest className="h-4 w-4 text-status-in-review" />
                 Pull Request
@@ -247,7 +247,7 @@ function TaskDetail() {
           )}
 
           {hasExecution && (
-            <section className="rounded-xl border bg-card p-4">
+            <section className="rounded-lg border bg-card p-4">
               <h2 className="mb-3 text-sm font-semibold">Execução</h2>
               <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
                 {task.duration_seconds != null && (
@@ -289,14 +289,14 @@ function TaskDetail() {
           )}
 
           {task.result_notes && (
-            <section className="rounded-xl border bg-card p-4">
+            <section className="rounded-lg border bg-card p-4">
               <h2 className="mb-2 text-sm font-semibold text-status-completed">Relato do agente</h2>
               <p className="whitespace-pre-wrap text-sm">{task.result_notes}</p>
             </section>
           )}
 
           {task.error_message && (
-            <section className="rounded-xl border bg-card p-4">
+            <section className="rounded-lg border bg-card p-4">
               <h2 className="mb-2 text-sm font-semibold text-status-failed">Erro</h2>
               <p className="whitespace-pre-wrap text-sm">{task.error_message}</p>
             </section>
@@ -304,7 +304,7 @@ function TaskDetail() {
         </div>
 
         <aside className="space-y-4">
-          <div className="rounded-xl border bg-card p-4">
+          <div className="rounded-lg border bg-card p-4">
             <h2 className="mb-3 text-sm font-semibold">Linha do tempo</h2>
             <ol className="space-y-3 text-sm">
               <TimelineItem
@@ -372,7 +372,7 @@ function TaskDetail() {
             )}
           </div>
 
-          <div className="rounded-xl border bg-card p-4">
+          <div className="rounded-lg border bg-card p-4">
             <h2 className="mb-3 text-sm font-semibold">Ações</h2>
             <div className="space-y-2">
               <Button
@@ -431,7 +431,7 @@ function AttachmentSection({
   onDownload: (path: string, fileName: string) => void;
 }) {
   return (
-    <section className="rounded-xl border bg-card p-4">
+    <section className="rounded-lg border bg-card p-4">
       <h2 className="mb-3 text-sm font-semibold">{title}</h2>
       <ul className="space-y-2">
         {attachments.map((a) => (

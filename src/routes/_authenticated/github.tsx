@@ -55,7 +55,7 @@ function GithubPage() {
       </div>
 
       {isLoading ? (
-        <Skeleton className="h-48 w-full rounded-xl" />
+        <Skeleton className="h-48 w-full rounded-lg" />
       ) : (
         <>
           <StepCard step={1} title="GitHub App" done doneLabel="Criado">
@@ -124,7 +124,7 @@ function StepCard({
   children: React.ReactNode;
 }) {
   return (
-    <section className="rounded-xl border bg-card p-4">
+    <section className="rounded-lg border bg-card p-4">
       <div className="mb-2 flex items-center gap-2">
         <span
           className={`grid h-6 w-6 place-items-center rounded-full text-xs font-semibold ${

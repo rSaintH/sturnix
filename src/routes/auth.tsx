@@ -59,7 +59,7 @@ function AuthPage() {
     <div className="grid min-h-screen place-items-center px-4">
       <div className="w-full max-w-sm">
         <div className="mb-8 text-center">
-          <div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-xl bg-primary text-primary-foreground text-lg font-semibold">
+          <div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-lg bg-primary text-primary-foreground text-lg font-semibold">
             AQ
           </div>
           <h1 className="text-2xl font-semibold tracking-tight">AgentQueue</h1>
@@ -67,13 +67,8 @@ function AuthPage() {
             Fila de tarefas para agentes de código
           </p>
         </div>
-        <div className="rounded-xl border bg-card p-6">
-          <Button
-            type="button"
-            className="w-full"
-            onClick={signInGoogle}
-            disabled={loading}
-          >
+        <div className="rounded-lg border bg-card p-6">
+          <Button type="button" className="w-full" onClick={signInGoogle} disabled={loading}>
             {loading ? "Aguarde…" : "Entrar com Google"}
           </Button>
           <p className="mt-4 text-center text-xs text-muted-foreground">

@@ -199,11 +199,11 @@ function InsightsPage() {
       {isLoading ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {Array.from({ length: 4 }).map((_, i) => (
-            <Skeleton key={i} className="h-24 rounded-xl" />
+            <Skeleton key={i} className="h-24 rounded-lg" />
           ))}
         </div>
       ) : filtered.length === 0 ? (
-        <div className="rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground">
+        <div className="rounded-lg border border-dashed p-10 text-center text-sm text-muted-foreground">
           Nenhuma tarefa no período selecionado.
         </div>
       ) : (
@@ -223,7 +223,7 @@ function InsightsPage() {
           </div>
 
           <div className="grid gap-4 lg:grid-cols-2">
-            <section className="rounded-xl border bg-card p-4">
+            <section className="rounded-lg border bg-card p-4">
               <h2 className="mb-4 text-sm font-semibold">Tarefas por status</h2>
               <ResponsiveContainer width="100%" height={240}>
                 <BarChart data={byStatus} margin={{ top: 4, right: 8, left: -24, bottom: 0 }}>
@@ -250,7 +250,7 @@ function InsightsPage() {
               </ResponsiveContainer>
             </section>
 
-            <section className="rounded-xl border bg-card p-4">
+            <section className="rounded-lg border bg-card p-4">
               <h2 className="mb-4 text-sm font-semibold">Tarefas por agente</h2>
               {byAgent.length === 0 ? (
                 <div className="grid h-60 place-items-center text-sm text-muted-foreground">
@@ -297,7 +297,7 @@ function InsightsPage() {
             </section>
           </div>
 
-          <section className="rounded-xl border bg-card">
+          <section className="rounded-lg border bg-card">
             <h2 className="border-b p-4 text-sm font-semibold">Por sistema</h2>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
@@ -334,7 +334,7 @@ function InsightsPage() {
 
 function StatTile({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
-    <div className="rounded-xl border bg-card p-4">
+    <div className="rounded-lg border bg-card p-4">
       <p className="text-xs text-muted-foreground">{label}</p>
       <p className="mt-1 text-2xl font-semibold tabular-nums">{value}</p>
       {hint && <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>}

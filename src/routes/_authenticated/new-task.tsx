@@ -43,10 +43,7 @@ function NewTask() {
   const { data: systems } = useQuery({
     queryKey: ["systems-list"],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("systems")
-        .select("id, name, slug")
-        .order("name");
+      const { data, error } = await supabase.from("systems").select("id, name, slug").order("name");
       if (error) throw error;
       return data;
     },
@@ -54,9 +51,7 @@ function NewTask() {
 
   useEffect(() => {
     if (!systemId && systems && systems.length > 0) {
-      const matched = search.system
-        ? systems.find((s) => s.slug === search.system)
-        : undefined;
+      const matched = search.system ? systems.find((s) => s.slug === search.system) : undefined;
       setSystemId((matched ?? systems[0]).id);
     }
   }, [systems, systemId, search.system]);
@@ -86,19 +81,14 @@ function NewTask() {
       if (pasted.length) {
         e.preventDefault();
         addFiles(pasted);
-        toast.success(
-          pasted.length === 1
-            ? "Imagem colada"
-            : `${pasted.length} arquivos colados`,
-        );
+        toast.success(pasted.length === 1 ? "Imagem colada" : `${pasted.length} arquivos colados`);
       }
     };
     window.addEventListener("paste", onPaste);
     return () => window.removeEventListener("paste", onPaste);
   }, []);
 
-  const removeFile = (i: number) =>
-    setFiles((prev) => prev.filter((_, idx) => idx !== i));
+  const removeFile = (i: number) => setFiles((prev) => prev.filter((_, idx) => idx !== i));
 
   const create = useMutation({
     mutationFn: async () => {
@@ -261,12 +251,7 @@ function NewTask() {
                       {(f.size / 1024).toFixed(1)} KB
                     </span>
                   </div>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => removeFile(i)}
-                  >
+                  <Button type="button" variant="ghost" size="icon" onClick={() => removeFile(i)}>
                     <X className="h-4 w-4" />
                   </Button>
                 </li>
@@ -276,11 +261,7 @@ function NewTask() {
         </div>
 
         <div className="flex justify-end gap-2">
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={() => navigate({ to: "/dashboard" })}
-          >
+          <Button type="button" variant="ghost" onClick={() => navigate({ to: "/dashboard" })}>
             Cancelar
           </Button>
           <Button type="submit" disabled={create.isPending}>

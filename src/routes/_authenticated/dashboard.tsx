@@ -94,7 +94,7 @@ function Dashboard() {
       {isLoading ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {Array.from({ length: 3 }).map((_, i) => (
-            <Skeleton key={i} className="h-36 rounded-xl" />
+            <Skeleton key={i} className="h-36 rounded-lg" />
           ))}
         </div>
       ) : (
@@ -128,16 +128,18 @@ function StatChip({
   value: number;
   tone: "pending" | "in-progress" | "in-review" | "completed" | "failed";
 }) {
-  const toneClass = {
-    pending: "bg-status-pending/20 text-status-pending",
-    "in-progress": "bg-status-in-progress/20 text-status-in-progress",
-    "in-review": "bg-status-in-review/20 text-status-in-review",
-    completed: "bg-status-completed/20 text-status-completed",
-    failed: "bg-status-failed/20 text-status-failed",
+  const dotClass = {
+    pending: "bg-status-pending",
+    "in-progress": "bg-status-in-progress",
+    "in-review": "bg-status-in-review",
+    completed: "bg-status-completed",
+    failed: "bg-status-failed",
   }[tone];
   return (
-    <div className={`rounded-md px-2 py-1 text-xs ${toneClass}`}>
-      <span className="font-medium">{value}</span> <span className="opacity-80">{label}</span>
+    <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+      <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotClass}`} />
+      <span className="font-medium text-foreground tabular-nums">{value}</span>
+      {label}
     </div>
   );
 }
@@ -146,7 +148,7 @@ function AllTasksCard({ counts }: { counts: Counts }) {
   const total =
     counts.pending + counts.in_progress + counts.in_review + counts.completed + counts.failed;
   return (
-    <div className="rounded-xl border bg-card p-5">
+    <div className="rounded-lg border bg-card p-5">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="grid h-10 w-10 place-items-center rounded-lg bg-primary/15 text-primary">
@@ -161,7 +163,7 @@ function AllTasksCard({ counts }: { counts: Counts }) {
           Nova tarefa →
         </Link>
       </div>
-      <div className="mt-4 flex flex-wrap gap-2">
+      <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1.5">
         <StatChip label="pendentes" value={counts.pending} tone="pending" />
         <StatChip label="em andamento" value={counts.in_progress} tone="in-progress" />
         <StatChip label="em revisão" value={counts.in_review} tone="in-review" />
@@ -177,7 +179,7 @@ function SystemCard({ system, counts }: { system: SystemRow; counts: Counts }) {
     <Link
       to="/system/$slug"
       params={{ slug: system.slug }}
-      className="group rounded-xl border bg-card p-5 transition-colors hover:border-primary/50"
+      className="group rounded-lg border bg-card p-5 transition-colors hover:border-primary/50"
     >
       <div className="flex items-start justify-between">
         <div>
@@ -189,7 +191,7 @@ function SystemCard({ system, counts }: { system: SystemRow; counts: Counts }) {
       {system.description && (
         <p className="mt-2 line-clamp-2 text-sm text-muted-foreground">{system.description}</p>
       )}
-      <div className="mt-4 flex flex-wrap gap-1.5">
+      <div className="mt-4 flex flex-wrap gap-x-3 gap-y-1.5">
         <StatChip label="pend." value={counts.pending} tone="pending" />
         <StatChip label="and." value={counts.in_progress} tone="in-progress" />
         {counts.in_review > 0 && (
@@ -204,7 +206,7 @@ function SystemCard({ system, counts }: { system: SystemRow; counts: Counts }) {
 
 function EmptyState() {
   return (
-    <div className="rounded-xl border border-dashed p-10 text-center">
+    <div className="rounded-lg border border-dashed p-10 text-center">
       <p className="text-lg font-medium">Nenhum sistema ainda</p>
       <p className="mt-1 text-sm text-muted-foreground">
         Crie seu primeiro sistema para começar a organizar tarefas.
