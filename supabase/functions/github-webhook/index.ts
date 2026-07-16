@@ -1,5 +1,7 @@
 // AgentQueue — webhook do GitHub para o loop de PR.
-// Valida X-Hub-Signature-256 (HMAC SHA-256 com GITHUB_WEBHOOK_SECRET).
+// Valida X-Hub-Signature-256 (HMAC SHA-256). O secret vem do GitHub App
+// registrado (github_app_secrets) ou, como fallback, do secret
+// GITHUB_WEBHOOK_SECRET (webhooks manuais por repositório).
 // pull_request closed+merged  → tarefa 'in_review' vira 'completed'.
 // pull_request closed sem merge → tarefa volta para 'pending' (fila).
 // Idempotente via X-GitHub-Delivery gravado em task_events.github_delivery.
@@ -8,7 +10,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-const WEBHOOK_SECRET = Deno.env.get("GITHUB_WEBHOOK_SECRET") ?? "";
+const ENV_WEBHOOK_SECRET = Deno.env.get("GITHUB_WEBHOOK_SECRET") ?? "";
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -17,41 +19,95 @@ function json(body: unknown, status = 200) {
   });
 }
 
-async function verifySignature(rawBody: string, signature: string | null) {
-  if (!WEBHOOK_SECRET || !signature?.startsWith("sha256=")) return false;
+function admin() {
+  return createClient(SUPABASE_URL, SERVICE_ROLE, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
+
+async function hmacHex(secret: string, rawBody: string) {
   const key = await crypto.subtle.importKey(
     "raw",
-    new TextEncoder().encode(WEBHOOK_SECRET),
+    new TextEncoder().encode(secret),
     { name: "HMAC", hash: "SHA-256" },
     false,
     ["sign"],
   );
   const mac = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(rawBody));
-  const expected =
+  return (
     "sha256=" +
     Array.from(new Uint8Array(mac))
       .map((b) => b.toString(16).padStart(2, "0"))
-      .join("");
-  // comparação em tempo constante
-  if (expected.length !== signature.length) return false;
+      .join("")
+  );
+}
+
+function timingSafeEqual(a: string, b: string) {
+  if (a.length !== b.length) return false;
   let diff = 0;
-  for (let i = 0; i < expected.length; i++) {
-    diff |= expected.charCodeAt(i) ^ signature.charCodeAt(i);
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
   }
   return diff === 0;
+}
+
+async function verifySignature(
+  sb: ReturnType<typeof admin>,
+  rawBody: string,
+  signature: string | null,
+) {
+  if (!signature?.startsWith("sha256=")) return false;
+  const secrets: string[] = [];
+  const { data } = await sb
+    .from("github_app_secrets")
+    .select("webhook_secret")
+    .eq("id", 1)
+    .maybeSingle();
+  if (data?.webhook_secret) secrets.push(data.webhook_secret);
+  if (ENV_WEBHOOK_SECRET) secrets.push(ENV_WEBHOOK_SECRET);
+  for (const secret of secrets) {
+    if (timingSafeEqual(await hmacHex(secret, rawBody), signature)) return true;
+  }
+  return false;
 }
 
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
 
+  const sb = admin();
   const rawBody = await req.text();
-  const ok = await verifySignature(rawBody, req.headers.get("x-hub-signature-256"));
+  const ok = await verifySignature(sb, rawBody, req.headers.get("x-hub-signature-256"));
   if (!ok) return json({ error: "invalid_signature" }, 401);
 
   const event = req.headers.get("x-github-event") ?? "";
   const delivery = req.headers.get("x-github-delivery") ?? crypto.randomUUID();
 
   if (event === "ping") return json({ ok: true, pong: true });
+
+  // Instalação/remoção do GitHub App — mantém o status no banco.
+  if (event === "installation") {
+    type InstallationPayload = {
+      action?: string;
+      installation?: { id?: number };
+    };
+    let p: InstallationPayload;
+    try {
+      p = JSON.parse(rawBody);
+    } catch {
+      return json({ error: "invalid_json" }, 400);
+    }
+    if (p.action === "created" && p.installation?.id) {
+      await sb
+        .from("github_app")
+        .update({ installation_id: p.installation.id, installed_at: new Date().toISOString() })
+        .eq("id", 1);
+    }
+    if (p.action === "deleted") {
+      await sb.from("github_app").update({ installation_id: null, installed_at: null }).eq("id", 1);
+    }
+    return json({ ok: true, installation: p.action });
+  }
+
   if (event !== "pull_request") return json({ ok: true, ignored: event });
 
   type PullRequestPayload = {
@@ -73,10 +129,6 @@ Deno.serve(async (req) => {
 
   const htmlUrl = String(pr.html_url);
   const prNumber = pr.number;
-
-  const sb = createClient(SUPABASE_URL, SERVICE_ROLE, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
 
   // Localiza a tarefa pelo pr_url; fallback: URL construída de repo + número.
   let { data: task } = await sb

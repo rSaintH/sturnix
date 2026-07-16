@@ -35,25 +35,40 @@ in_progress ──fail──▶ failed        in_progress ──release──▶
 | Função | Autenticação | Papel |
 |---|---|---|
 | `agent-api` | header `X-API-Key` (chave `aq_...` gerada em /api-keys) | API dos agentes: systems, tasks, claim, complete, fail, release, output-attachment |
-| `github-webhook` | HMAC `X-Hub-Signature-256` | Recebe eventos `pull_request` e transiciona as tarefas |
+| `github-webhook` | HMAC `X-Hub-Signature-256` | Recebe eventos `pull_request`/`installation` e transiciona as tarefas |
+| `github-app` | redirects do GitHub (manifest flow) | Cria/registra o GitHub App e a instalação |
 
-Deploy: `supabase functions deploy agent-api github-webhook` (ou push via
-former-tool).
+Deploy: `supabase functions deploy agent-api github-webhook github-app`
+(ou push via former-tool).
 
 ## Secrets (Supabase → Edge Functions → Secrets)
 
 | Secret | Uso |
 |---|---|
-| `GITHUB_WEBHOOK_SECRET` | valida a assinatura HMAC dos webhooks do GitHub |
+| `GITHUB_WEBHOOK_SECRET` | (opcional se usar o GitHub App) valida a assinatura HMAC de webhooks manuais |
 | `GMAIL_USER` | (fase de notificações — ainda não implementada) conta Gmail remetente |
 | `GMAIL_APP_PASSWORD` | (fase de notificações — ainda não implementada) App Password do Gmail; exige 2FA ativado na conta Google para gerar em https://myaccount.google.com/apppasswords |
 
 Defina com: `supabase secrets set GITHUB_WEBHOOK_SECRET=<valor>`.
 
-## Webhook do GitHub (um por repositório)
+## Integração GitHub
 
-Para cada repositório configurado em um sistema (`Configurar` na página do
-sistema, formato `org/nome-repo`):
+### Opção A — GitHub App (recomendada)
+
+Na página **/github** do site:
+
+1. **Criar GitHub App** — redireciona ao GitHub (fluxo de manifest, 1
+   clique). Webhook e secret são configurados automaticamente; as
+   credenciais ficam em `github_app_secrets` (acessível só pelo service
+   role).
+2. **Instalar App** — escolha os repositórios. Todos os repos instalados
+   passam a enviar eventos de PR, sem webhook manual.
+3. Configurar o `repo` de cada sistema na UI.
+
+Edge function `github-app` (rotas `/callback` e `/setup`) cuida da troca do
+código do manifest pelas credenciais e do registro da instalação.
+
+### Opção B — webhook manual (por repositório)
 
 1. No GitHub: **Settings → Webhooks → Add webhook**.
 2. **Payload URL**: `https://<project-ref>.supabase.co/functions/v1/github-webhook`
@@ -61,8 +76,10 @@ sistema, formato `org/nome-repo`):
 4. **Secret**: o mesmo valor de `GITHUB_WEBHOOK_SECRET`
 5. **Events**: selecione somente **Pull requests**.
 
-O processamento é idempotente (eventos repetidos não duplicam transições,
-via `X-GitHub-Delivery`).
+Nos dois casos o processamento é idempotente (eventos repetidos não
+duplicam transições, via `X-GitHub-Delivery`). A validação de assinatura
+aceita o secret do App (banco) e o `GITHUB_WEBHOOK_SECRET` (env) — os dois
+caminhos podem coexistir.
 
 ## Convenções do agente
 

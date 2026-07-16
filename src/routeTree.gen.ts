@@ -14,6 +14,7 @@ import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedNewTaskRouteImport } from './routes/_authenticated/new-task'
 import { Route as AuthenticatedInsightsRouteImport } from './routes/_authenticated/insights'
+import { Route as AuthenticatedGithubRouteImport } from './routes/_authenticated/github'
 import { Route as AuthenticatedDocsRouteImport } from './routes/_authenticated/docs'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedApiKeysRouteImport } from './routes/_authenticated/api-keys'
@@ -42,6 +43,11 @@ const AuthenticatedNewTaskRoute = AuthenticatedNewTaskRouteImport.update({
 const AuthenticatedInsightsRoute = AuthenticatedInsightsRouteImport.update({
   id: '/insights',
   path: '/insights',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedGithubRoute = AuthenticatedGithubRouteImport.update({
+  id: '/github',
+  path: '/github',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedDocsRoute = AuthenticatedDocsRouteImport.update({
@@ -76,6 +82,7 @@ export interface FileRoutesByFullPath {
   '/api-keys': typeof AuthenticatedApiKeysRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/docs': typeof AuthenticatedDocsRoute
+  '/github': typeof AuthenticatedGithubRoute
   '/insights': typeof AuthenticatedInsightsRoute
   '/new-task': typeof AuthenticatedNewTaskRoute
   '/system/$slug': typeof AuthenticatedSystemSlugRoute
@@ -87,6 +94,7 @@ export interface FileRoutesByTo {
   '/api-keys': typeof AuthenticatedApiKeysRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/docs': typeof AuthenticatedDocsRoute
+  '/github': typeof AuthenticatedGithubRoute
   '/insights': typeof AuthenticatedInsightsRoute
   '/new-task': typeof AuthenticatedNewTaskRoute
   '/system/$slug': typeof AuthenticatedSystemSlugRoute
@@ -100,6 +108,7 @@ export interface FileRoutesById {
   '/_authenticated/api-keys': typeof AuthenticatedApiKeysRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/docs': typeof AuthenticatedDocsRoute
+  '/_authenticated/github': typeof AuthenticatedGithubRoute
   '/_authenticated/insights': typeof AuthenticatedInsightsRoute
   '/_authenticated/new-task': typeof AuthenticatedNewTaskRoute
   '/_authenticated/system/$slug': typeof AuthenticatedSystemSlugRoute
@@ -113,6 +122,7 @@ export interface FileRouteTypes {
     | '/api-keys'
     | '/dashboard'
     | '/docs'
+    | '/github'
     | '/insights'
     | '/new-task'
     | '/system/$slug'
@@ -124,6 +134,7 @@ export interface FileRouteTypes {
     | '/api-keys'
     | '/dashboard'
     | '/docs'
+    | '/github'
     | '/insights'
     | '/new-task'
     | '/system/$slug'
@@ -136,6 +147,7 @@ export interface FileRouteTypes {
     | '/_authenticated/api-keys'
     | '/_authenticated/dashboard'
     | '/_authenticated/docs'
+    | '/_authenticated/github'
     | '/_authenticated/insights'
     | '/_authenticated/new-task'
     | '/_authenticated/system/$slug'
@@ -185,6 +197,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedInsightsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/github': {
+      id: '/_authenticated/github'
+      path: '/github'
+      fullPath: '/github'
+      preLoaderRoute: typeof AuthenticatedGithubRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/docs': {
       id: '/_authenticated/docs'
       path: '/docs'
@@ -227,6 +246,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedApiKeysRoute: typeof AuthenticatedApiKeysRoute
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedDocsRoute: typeof AuthenticatedDocsRoute
+  AuthenticatedGithubRoute: typeof AuthenticatedGithubRoute
   AuthenticatedInsightsRoute: typeof AuthenticatedInsightsRoute
   AuthenticatedNewTaskRoute: typeof AuthenticatedNewTaskRoute
   AuthenticatedSystemSlugRoute: typeof AuthenticatedSystemSlugRoute
@@ -237,6 +257,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedApiKeysRoute: AuthenticatedApiKeysRoute,
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedDocsRoute: AuthenticatedDocsRoute,
+  AuthenticatedGithubRoute: AuthenticatedGithubRoute,
   AuthenticatedInsightsRoute: AuthenticatedInsightsRoute,
   AuthenticatedNewTaskRoute: AuthenticatedNewTaskRoute,
   AuthenticatedSystemSlugRoute: AuthenticatedSystemSlugRoute,
