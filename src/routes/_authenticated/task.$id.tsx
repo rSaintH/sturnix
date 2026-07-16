@@ -52,7 +52,7 @@ function TaskDetail() {
       const { data, error } = await supabase
         .from("tasks")
         .select(
-          "id, title, prompt, status, priority, agent_name, result_notes, error_message, pr_url, branch, commit_sha, git_diff_stat, tokens_used, duration_seconds, files_touched, created_at, started_at, completed_at, systems(slug, name, repo)",
+          "id, title, prompt, status, priority, agent_name, result_notes, error_message, pr_url, branch, commit_sha, git_diff_stat, tokens_used, duration_seconds, files_touched, model, reasoning_effort, created_at, started_at, completed_at, systems(slug, name, repo)",
         )
         .eq("id", id)
         .maybeSingle();
@@ -103,6 +103,8 @@ function TaskDetail() {
           tokens_used: null,
           duration_seconds: null,
           files_touched: null,
+          model: null,
+          reasoning_effort: null,
         })
         .eq("id", id);
       if (error) throw error;
@@ -153,6 +155,7 @@ function TaskDetail() {
     task.tokens_used != null ||
     task.git_diff_stat ||
     task.commit_sha ||
+    task.model ||
     (task.files_touched?.length ?? 0) > 0;
 
   return (
@@ -252,6 +255,10 @@ function TaskDetail() {
                 )}
                 {task.tokens_used != null && (
                   <ExecFact label="Tokens" value={task.tokens_used.toLocaleString("pt-BR")} />
+                )}
+                {task.model && <ExecFact label="Modelo" value={task.model} mono />}
+                {task.reasoning_effort && (
+                  <ExecFact label="Reasoning effort" value={task.reasoning_effort} mono />
                 )}
                 {task.branch && <ExecFact label="Branch" value={task.branch} mono />}
                 {task.commit_sha && (

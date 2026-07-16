@@ -227,6 +227,8 @@ export type Database = {
           error_message: string | null;
           files_touched: string[] | null;
           git_diff_stat: string | null;
+          model: string | null;
+          reasoning_effort: string | null;
           id: string;
           pr_url: string | null;
           priority: number;
@@ -249,6 +251,8 @@ export type Database = {
           error_message?: string | null;
           files_touched?: string[] | null;
           git_diff_stat?: string | null;
+          model?: string | null;
+          reasoning_effort?: string | null;
           id?: string;
           pr_url?: string | null;
           priority?: number;
@@ -271,6 +275,8 @@ export type Database = {
           error_message?: string | null;
           files_touched?: string[] | null;
           git_diff_stat?: string | null;
+          model?: string | null;
+          reasoning_effort?: string | null;
           id?: string;
           pr_url?: string | null;
           priority?: number;

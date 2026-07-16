@@ -49,7 +49,9 @@ const FLOW_COMMON = `## Fluxo
 - Sem \`pr_url\` num sistema com require_pr, a API responde 422.
 
 ## Ao concluir — POST /tasks/{id}/complete
-Envie sempre \`result_notes\` (o que fez, como validou). Métricas opcionais:
+Envie sempre \`result_notes\` (o que fez, como validou) e TODAS as métricas
+que conseguir apurar — em especial \`tokens_used\`, \`model\` (id exato do
+modelo, ex.: claude-fable-5) e \`reasoning_effort\` (low/medium/high/max):
 \`\`\`json
 {
   "result_notes": "resumo do que foi feito",
@@ -59,7 +61,9 @@ Envie sempre \`result_notes\` (o que fez, como validou). Métricas opcionais:
   "git_diff_stat": "3 files changed, 40 insertions(+), 7 deletions(-)",
   "tokens_used": 15000,
   "duration_seconds": 300,
-  "files_touched": ["src/a.ts", "src/b.ts"]
+  "files_touched": ["src/a.ts", "src/b.ts"],
+  "model": "claude-fable-5",
+  "reasoning_effort": "high"
 }
 \`\`\`
 

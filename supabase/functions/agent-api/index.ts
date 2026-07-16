@@ -273,6 +273,8 @@ Deno.serve(async (req) => {
         // Métricas de execução (todas opcionais)
         if (body?.git_diff_stat) update.git_diff_stat = String(body.git_diff_stat);
         if (body?.commit_sha) update.commit_sha = String(body.commit_sha);
+        if (body?.model) update.model = String(body.model);
+        if (body?.reasoning_effort) update.reasoning_effort = String(body.reasoning_effort);
         if (body?.tokens_used != null && Number.isFinite(Number(body.tokens_used))) {
           update.tokens_used = Math.round(Number(body.tokens_used));
         }
