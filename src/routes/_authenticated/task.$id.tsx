@@ -4,7 +4,20 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusBadge, type TaskStatus } from "@/components/status-badge";
-import { Copy, RotateCcw, Trash2, Download, Bot, Calendar, Play, CheckCircle2, AlertCircle } from "lucide-react";
+import {
+  Copy,
+  RotateCcw,
+  Trash2,
+  Download,
+  Bot,
+  Calendar,
+  Play,
+  CheckCircle2,
+  AlertCircle,
+  GitPullRequest,
+  GitMerge,
+  ExternalLink,
+} from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -37,7 +50,7 @@ function TaskDetail() {
       const { data, error } = await supabase
         .from("tasks")
         .select(
-          "id, title, prompt, status, priority, agent_name, result_notes, error_message, created_at, started_at, completed_at, systems(slug, name)",
+          "id, title, prompt, status, priority, agent_name, result_notes, error_message, pr_url, branch, created_at, started_at, completed_at, systems(slug, name, repo)",
         )
         .eq("id", id)
         .maybeSingle();
@@ -58,6 +71,19 @@ function TaskDetail() {
     },
   });
 
+  const { data: events } = useQuery({
+    queryKey: ["task-events", id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("task_events")
+        .select("id, event, detail, created_at")
+        .eq("task_id", id)
+        .order("created_at", { ascending: true });
+      if (error) throw error;
+      return data;
+    },
+  });
+
   const reopen = useMutation({
     mutationFn: async () => {
       const { error } = await supabase
@@ -68,6 +94,8 @@ function TaskDetail() {
           started_at: null,
           completed_at: null,
           error_message: null,
+          pr_url: null,
+          branch: null,
         })
         .eq("id", id);
       if (error) throw error;
@@ -99,9 +127,7 @@ function TaskDetail() {
   };
 
   const download = async (path: string, fileName: string) => {
-    const { data, error } = await supabase.storage
-      .from(BUCKET)
-      .createSignedUrl(path, 60);
+    const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(path, 60);
     if (error) {
       toast.error(error.message);
       return;
@@ -118,7 +144,9 @@ function TaskDetail() {
     <div className="space-y-6">
       <div>
         <div className="text-xs text-muted-foreground">
-          <Link to="/dashboard" className="hover:underline">Sistemas</Link>
+          <Link to="/dashboard" className="hover:underline">
+            Sistemas
+          </Link>
           {sys && (
             <>
               {" / "}
@@ -155,9 +183,7 @@ function TaskDetail() {
 
           {attachments && attachments.length > 0 && (
             <section className="rounded-xl border bg-card p-4">
-              <h2 className="mb-3 text-sm font-semibold">
-                Anexos ({attachments.length})
-              </h2>
+              <h2 className="mb-3 text-sm font-semibold">Anexos ({attachments.length})</h2>
               <ul className="space-y-2">
                 {attachments.map((a) => (
                   <li
@@ -184,11 +210,40 @@ function TaskDetail() {
             </section>
           )}
 
+          {task.pr_url && (
+            <section className="rounded-xl border bg-card p-4">
+              <h2 className="mb-2 flex items-center gap-1.5 text-sm font-semibold">
+                <GitPullRequest className="h-4 w-4 text-status-in-review" />
+                Pull Request
+              </h2>
+              <div className="space-y-1 text-sm">
+                <a
+                  href={task.pr_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex items-center gap-1 text-primary hover:underline"
+                >
+                  {task.pr_url} <ExternalLink className="h-3 w-3" />
+                </a>
+                {task.branch && (
+                  <p className="text-xs text-muted-foreground">
+                    Branch: <code className="rounded bg-muted px-1">{task.branch}</code>
+                  </p>
+                )}
+                <p className="text-xs text-muted-foreground">
+                  {task.status === "in_review"
+                    ? "Aguardando merge — a tarefa será concluída automaticamente quando o PR for mergeado."
+                    : task.status === "completed"
+                      ? "PR mergeado."
+                      : "PR registrado."}
+                </p>
+              </div>
+            </section>
+          )}
+
           {task.result_notes && (
             <section className="rounded-xl border bg-card p-4">
-              <h2 className="mb-2 text-sm font-semibold text-status-completed">
-                Relato do agente
-              </h2>
+              <h2 className="mb-2 text-sm font-semibold text-status-completed">Relato do agente</h2>
               <p className="whitespace-pre-wrap text-sm">{task.result_notes}</p>
             </section>
           )}
@@ -217,6 +272,35 @@ function TaskDetail() {
                   at={task.started_at}
                 />
               )}
+              {(events ?? [])
+                .filter((e) =>
+                  ["pr_submitted", "pr_opened", "pr_merged", "pr_closed"].includes(e.event),
+                )
+                // pr_submitted (agente) e pr_opened (webhook) são o mesmo momento
+                .filter(
+                  (e, _, all) =>
+                    e.event !== "pr_opened" || !all.some((o) => o.event === "pr_submitted"),
+                )
+                .map((e) => (
+                  <TimelineItem
+                    key={e.id}
+                    icon={
+                      e.event === "pr_merged" ? (
+                        <GitMerge className="h-3.5 w-3.5 text-status-completed" />
+                      ) : (
+                        <GitPullRequest className="h-3.5 w-3.5 text-status-in-review" />
+                      )
+                    }
+                    label={
+                      e.event === "pr_merged"
+                        ? "PR mergeado"
+                        : e.event === "pr_closed"
+                          ? "PR fechado sem merge"
+                          : "PR aberto"
+                    }
+                    at={e.created_at}
+                  />
+                ))}
               {task.completed_at && task.status === "completed" && (
                 <TimelineItem
                   icon={<CheckCircle2 className="h-3.5 w-3.5 text-status-completed" />}
@@ -267,9 +351,7 @@ function TaskDetail() {
                   </AlertDialogHeader>
                   <AlertDialogFooter>
                     <AlertDialogCancel>Cancelar</AlertDialogCancel>
-                    <AlertDialogAction onClick={() => del.mutate()}>
-                      Excluir
-                    </AlertDialogAction>
+                    <AlertDialogAction onClick={() => del.mutate()}>Excluir</AlertDialogAction>
                   </AlertDialogFooter>
                 </AlertDialogContent>
               </AlertDialog>
@@ -281,20 +363,10 @@ function TaskDetail() {
   );
 }
 
-function TimelineItem({
-  icon,
-  label,
-  at,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  at: string;
-}) {
+function TimelineItem({ icon, label, at }: { icon: React.ReactNode; label: string; at: string }) {
   return (
     <li className="flex items-center gap-2">
-      <span className="grid h-6 w-6 place-items-center rounded-full bg-muted">
-        {icon}
-      </span>
+      <span className="grid h-6 w-6 place-items-center rounded-full bg-muted">{icon}</span>
       <div>
         <p className="font-medium">{label}</p>
         <p className="text-xs text-muted-foreground">

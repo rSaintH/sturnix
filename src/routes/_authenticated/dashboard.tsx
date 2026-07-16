@@ -30,30 +30,41 @@ type SystemRow = {
   description: string | null;
 };
 
-type Counts = { pending: number; in_progress: number; completed: number; failed: number };
+type Counts = {
+  pending: number;
+  in_progress: number;
+  in_review: number;
+  completed: number;
+  failed: number;
+};
+
+const emptyCounts = (): Counts => ({
+  pending: 0,
+  in_progress: 0,
+  in_review: 0,
+  completed: 0,
+  failed: 0,
+});
 
 async function fetchDashboard() {
-  const [{ data: systems, error: se }, { data: tasks, error: te }] =
-    await Promise.all([
-      supabase
-        .from("systems")
-        .select("id, name, slug, description")
-        .order("created_at", { ascending: false }),
-      supabase.from("tasks").select("system_id, status"),
-    ]);
+  const [{ data: systems, error: se }, { data: tasks, error: te }] = await Promise.all([
+    supabase
+      .from("systems")
+      .select("id, name, slug, description")
+      .order("created_at", { ascending: false }),
+    supabase.from("tasks").select("system_id, status"),
+  ]);
   if (se) throw se;
   if (te) throw te;
   const countsBySystem = new Map<string, Counts>();
-  const global: Counts = { pending: 0, in_progress: 0, completed: 0, failed: 0 };
+  const global: Counts = emptyCounts();
   for (const t of tasks ?? []) {
-    const c =
-      countsBySystem.get(t.system_id) ||
-      { pending: 0, in_progress: 0, completed: 0, failed: 0 };
-    // deno-lint-ignore no-explicit-any
-    (c as any)[t.status]++;
+    const c = countsBySystem.get(t.system_id) || emptyCounts();
+    if (t.status in c) {
+      c[t.status as keyof Counts]++;
+      global[t.status as keyof Counts]++;
+    }
     countsBySystem.set(t.system_id, c);
-    // deno-lint-ignore no-explicit-any
-    (global as any)[t.status]++;
   }
   return {
     systems: (systems ?? []) as SystemRow[],
@@ -97,12 +108,7 @@ function Dashboard() {
                 <SystemCard
                   key={s.id}
                   system={s}
-                  counts={data!.countsBySystem.get(s.id) || {
-                    pending: 0,
-                    in_progress: 0,
-                    completed: 0,
-                    failed: 0,
-                  }}
+                  counts={data!.countsBySystem.get(s.id) || emptyCounts()}
                 />
               ))}
             </div>
@@ -120,24 +126,25 @@ function StatChip({
 }: {
   label: string;
   value: number;
-  tone: "pending" | "in-progress" | "completed" | "failed";
+  tone: "pending" | "in-progress" | "in-review" | "completed" | "failed";
 }) {
   const toneClass = {
     pending: "bg-status-pending/20 text-status-pending",
     "in-progress": "bg-status-in-progress/20 text-status-in-progress",
+    "in-review": "bg-status-in-review/20 text-status-in-review",
     completed: "bg-status-completed/20 text-status-completed",
     failed: "bg-status-failed/20 text-status-failed",
   }[tone];
   return (
     <div className={`rounded-md px-2 py-1 text-xs ${toneClass}`}>
-      <span className="font-medium">{value}</span>{" "}
-      <span className="opacity-80">{label}</span>
+      <span className="font-medium">{value}</span> <span className="opacity-80">{label}</span>
     </div>
   );
 }
 
 function AllTasksCard({ counts }: { counts: Counts }) {
-  const total = counts.pending + counts.in_progress + counts.completed + counts.failed;
+  const total =
+    counts.pending + counts.in_progress + counts.in_review + counts.completed + counts.failed;
   return (
     <div className="rounded-xl border bg-card p-5">
       <div className="flex items-center justify-between">
@@ -157,6 +164,7 @@ function AllTasksCard({ counts }: { counts: Counts }) {
       <div className="mt-4 flex flex-wrap gap-2">
         <StatChip label="pendentes" value={counts.pending} tone="pending" />
         <StatChip label="em andamento" value={counts.in_progress} tone="in-progress" />
+        <StatChip label="em revisão" value={counts.in_review} tone="in-review" />
         <StatChip label="concluídas" value={counts.completed} tone="completed" />
         <StatChip label="falhas" value={counts.failed} tone="failed" />
       </div>
@@ -179,17 +187,16 @@ function SystemCard({ system, counts }: { system: SystemRow; counts: Counts }) {
         <ArrowRight className="h-4 w-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
       </div>
       {system.description && (
-        <p className="mt-2 line-clamp-2 text-sm text-muted-foreground">
-          {system.description}
-        </p>
+        <p className="mt-2 line-clamp-2 text-sm text-muted-foreground">{system.description}</p>
       )}
       <div className="mt-4 flex flex-wrap gap-1.5">
         <StatChip label="pend." value={counts.pending} tone="pending" />
         <StatChip label="and." value={counts.in_progress} tone="in-progress" />
-        <StatChip label="conc." value={counts.completed} tone="completed" />
-        {counts.failed > 0 && (
-          <StatChip label="falhas" value={counts.failed} tone="failed" />
+        {counts.in_review > 0 && (
+          <StatChip label="rev." value={counts.in_review} tone="in-review" />
         )}
+        <StatChip label="conc." value={counts.completed} tone="completed" />
+        {counts.failed > 0 && <StatChip label="falhas" value={counts.failed} tone="failed" />}
       </div>
     </Link>
   );

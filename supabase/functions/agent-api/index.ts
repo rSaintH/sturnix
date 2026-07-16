@@ -23,10 +23,7 @@ function json(body: unknown, status = 200) {
 }
 
 async function sha256Hex(input: string): Promise<string> {
-  const buf = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(input),
-  );
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input));
   return Array.from(new Uint8Array(buf))
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");
@@ -51,10 +48,7 @@ async function resolveUserFromKey(req: Request) {
   if (error || !data || data.revoked) {
     return { error: json({ error: "invalid_api_key" }, 401) };
   }
-  await sb
-    .from("api_keys")
-    .update({ last_used_at: new Date().toISOString() })
-    .eq("id", data.id);
+  await sb.from("api_keys").update({ last_used_at: new Date().toISOString() }).eq("id", data.id);
   return { userId: data.user_id as string, sb };
 }
 
@@ -75,28 +69,33 @@ async function taskStateError(
   return json({ error: conflictError }, 409);
 }
 
-async function attachmentsFor(
-  sb: ReturnType<typeof admin>,
-  taskId: string,
-) {
+async function attachmentsFor(sb: ReturnType<typeof admin>, taskId: string) {
   const { data: rows } = await sb
     .from("task_attachments")
     .select("id, file_name, storage_path, mime_type, size_bytes")
     .eq("task_id", taskId);
   if (!rows) return [];
   return await Promise.all(
-    rows.map(async (r: Record<string, any>) => {
-      const { data: signed } = await sb.storage
-        .from(BUCKET)
-        .createSignedUrl(r.storage_path, 60 * 60);
-      return {
-        id: r.id,
-        file_name: r.file_name,
-        mime_type: r.mime_type,
-        size_bytes: r.size_bytes,
-        signed_url: signed?.signedUrl ?? null,
-      };
-    }),
+    rows.map(
+      async (r: {
+        id: string;
+        file_name: string;
+        storage_path: string;
+        mime_type: string | null;
+        size_bytes: number | null;
+      }) => {
+        const { data: signed } = await sb.storage
+          .from(BUCKET)
+          .createSignedUrl(r.storage_path, 60 * 60);
+        return {
+          id: r.id,
+          file_name: r.file_name,
+          mime_type: r.mime_type,
+          size_bytes: r.size_bytes,
+          signed_url: signed?.signedUrl ?? null,
+        };
+      },
+    ),
   );
 }
 
@@ -141,9 +140,7 @@ Deno.serve(async (req) => {
       const systemSlug = url.searchParams.get("system");
       let query = sb
         .from("tasks")
-        .select(
-          "id, title, prompt, status, priority, created_at, system_id, systems!inner(slug)",
-        )
+        .select("id, title, prompt, status, priority, created_at, system_id, systems!inner(slug)")
         .eq("user_id", userId)
         .eq("status", status)
         .order("priority", { ascending: false })
@@ -157,8 +154,7 @@ Deno.serve(async (req) => {
           .from("task_attachments")
           .select("id", { count: "exact", head: true })
           .eq("task_id", t.id);
-        // deno-lint-ignore no-explicit-any
-        const sys = (t as any).systems;
+        const sys = (t as { systems?: { slug?: string } }).systems;
         tasks.push({
           id: t.id,
           title: t.title,
@@ -184,7 +180,7 @@ Deno.serve(async (req) => {
         const { data: task, error } = await sb
           .from("tasks")
           .select(
-            "id, title, prompt, status, priority, agent_name, result_notes, error_message, created_at, started_at, completed_at, system_id, systems(slug, name)",
+            "id, title, prompt, status, priority, agent_name, result_notes, error_message, pr_url, branch, created_at, started_at, completed_at, system_id, systems(slug, name, repo, require_pr)",
           )
           .eq("id", taskId)
           .eq("user_id", userId)
@@ -195,9 +191,7 @@ Deno.serve(async (req) => {
         return json({ task: { ...task, attachments } });
       }
 
-      const body = req.method === "POST"
-        ? await req.json().catch(() => ({}))
-        : {};
+      const body = req.method === "POST" ? await req.json().catch(() => ({})) : {};
 
       // POST /tasks/:id/claim
       if (req.method === "POST" && action === "/claim") {
@@ -221,7 +215,7 @@ Deno.serve(async (req) => {
         const { data: task } = await sb
           .from("tasks")
           .select(
-            "id, title, prompt, status, priority, agent_name, started_at, systems(slug, name)",
+            "id, title, prompt, status, priority, agent_name, started_at, systems(slug, name, repo, require_pr)",
           )
           .eq("id", taskId)
           .maybeSingle();
@@ -232,23 +226,68 @@ Deno.serve(async (req) => {
       // POST /tasks/:id/complete
       if (req.method === "POST" && action === "/complete") {
         const notes = String(body?.result_notes ?? "");
+        const prUrl = body?.pr_url ? String(body.pr_url) : null;
+
+        const { data: current, error: fetchErr } = await sb
+          .from("tasks")
+          .select("id, status, systems(require_pr, repo)")
+          .eq("id", taskId)
+          .eq("user_id", userId)
+          .maybeSingle();
+        if (fetchErr) return json({ error: fetchErr.message }, 500);
+        if (!current) return json({ error: "not_found" }, 404);
+        if (current.status !== "in_progress") {
+          return json({ error: "invalid_state" }, 409);
+        }
+
+        const sysInfo = (
+          current as unknown as {
+            systems: { require_pr: boolean; repo: string | null } | null;
+          }
+        ).systems;
+        const requirePr = sysInfo?.require_pr === true;
+        if (requirePr && !prUrl) {
+          return json(
+            {
+              error: "pr_required",
+              message:
+                "Este sistema exige PR: crie a branch agentqueue/{task_id_curto}, abra o PR e envie pr_url no complete.",
+            },
+            422,
+          );
+        }
+
+        // Com PR num sistema que exige PR, a tarefa entra em revisão;
+        // o webhook do GitHub conclui quando o PR for mergeado.
+        const goesToReview = requirePr && !!prUrl;
+        const update: Record<string, unknown> = {
+          status: goesToReview ? "in_review" : "completed",
+          result_notes: notes,
+          pr_url: prUrl,
+          branch: body?.branch ? String(body.branch) : null,
+        };
+        if (!goesToReview) update.completed_at = new Date().toISOString();
+
         const { data: updated, error } = await sb
           .from("tasks")
-          .update({
-            status: "completed",
-            result_notes: notes,
-            completed_at: new Date().toISOString(),
-          })
+          .update(update)
           .eq("id", taskId)
           .eq("user_id", userId)
           .eq("status", "in_progress")
-          .select("id")
+          .select("id, status")
           .maybeSingle();
         if (error) return json({ error: error.message }, 500);
         if (!updated) {
           return await taskStateError(sb, taskId, userId, "invalid_state");
         }
-        return json({ ok: true });
+        if (goesToReview) {
+          await sb.from("task_events").insert({
+            task_id: taskId,
+            event: "pr_submitted",
+            detail: { pr_url: prUrl, branch: update.branch },
+          });
+        }
+        return json({ ok: true, status: updated.status });
       }
 
       // POST /tasks/:id/fail

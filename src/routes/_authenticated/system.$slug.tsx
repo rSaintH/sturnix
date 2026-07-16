@@ -1,14 +1,26 @@
 import { createFileRoute, Link, useParams } from "@tanstack/react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusBadge, type TaskStatus } from "@/components/status-badge";
-import { Plus, Bot, Clock } from "lucide-react";
+import { Plus, Bot, Clock, Settings2, GitBranch } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/system/$slug")({
   component: SystemPage,
@@ -23,7 +35,7 @@ function SystemPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("systems")
-        .select("id, name, slug, description")
+        .select("id, name, slug, description, repo, require_pr")
         .eq("slug", slug)
         .maybeSingle();
       if (error) throw error;
@@ -77,27 +89,46 @@ function SystemPage() {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <div className="text-xs text-muted-foreground">
-            <Link to="/dashboard" className="hover:underline">Sistemas</Link> / {system.slug}
+            <Link to="/dashboard" className="hover:underline">
+              Sistemas
+            </Link>{" "}
+            / {system.slug}
           </div>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight">{system.name}</h1>
           {system.description && (
             <p className="mt-1 text-sm text-muted-foreground">{system.description}</p>
           )}
+          {system.repo && (
+            <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
+              <GitBranch className="h-3 w-3" />
+              {system.repo}
+              {system.require_pr && (
+                <span className="rounded bg-muted px-1.5 py-0.5">PR obrigatório</span>
+              )}
+            </p>
+          )}
         </div>
-        <Link
-          to="/new-task"
-          search={{ system: system.slug }}
-        >
-          <Button>
-            <Plus className="mr-1 h-4 w-4" /> Nova tarefa
-          </Button>
-        </Link>
+        <div className="flex items-center gap-2">
+          <SystemSettingsDialog
+            system={system}
+            onSaved={() => {
+              qc.invalidateQueries({ queryKey: ["system", slug] });
+              qc.invalidateQueries({ queryKey: ["dashboard"] });
+            }}
+          />
+          <Link to="/new-task" search={{ system: system.slug }}>
+            <Button>
+              <Plus className="mr-1 h-4 w-4" /> Nova tarefa
+            </Button>
+          </Link>
+        </div>
       </div>
 
       <Tabs value={tab} onValueChange={(v) => setTab(v as TaskStatus)}>
         <TabsList>
           <TabsTrigger value="pending">Pendentes</TabsTrigger>
           <TabsTrigger value="in_progress">Em andamento</TabsTrigger>
+          <TabsTrigger value="in_review">Em revisão</TabsTrigger>
           <TabsTrigger value="completed">Concluídas</TabsTrigger>
           <TabsTrigger value="failed">Falhas</TabsTrigger>
         </TabsList>
@@ -112,10 +143,12 @@ function SystemPage() {
               {tab === "pending"
                 ? "Nenhuma tarefa pendente 🎉"
                 : tab === "in_progress"
-                ? "Nada em andamento agora."
-                : tab === "completed"
-                ? "Nenhuma tarefa concluída ainda."
-                : "Sem falhas por aqui."}
+                  ? "Nada em andamento agora."
+                  : tab === "in_review"
+                    ? "Nenhum PR aguardando revisão."
+                    : tab === "completed"
+                      ? "Nenhuma tarefa concluída ainda."
+                      : "Sem falhas por aqui."}
             </div>
           ) : (
             <ul className="divide-y rounded-xl border bg-card">
@@ -159,5 +192,99 @@ function SystemPage() {
         </TabsContent>
       </Tabs>
     </div>
+  );
+}
+
+function SystemSettingsDialog({
+  system,
+  onSaved,
+}: {
+  system: {
+    id: string;
+    name: string;
+    description: string | null;
+    repo: string | null;
+    require_pr: boolean;
+  };
+  onSaved: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [repo, setRepo] = useState(system.repo ?? "");
+  const [requirePr, setRequirePr] = useState(system.require_pr);
+
+  useEffect(() => {
+    if (open) {
+      setRepo(system.repo ?? "");
+      setRequirePr(system.require_pr);
+    }
+  }, [open, system.repo, system.require_pr]);
+
+  const mut = useMutation({
+    mutationFn: async () => {
+      const trimmed = repo.trim();
+      if (trimmed && !/^[\w.-]+\/[\w.-]+$/.test(trimmed)) {
+        throw new Error("Repositório deve estar no formato org/nome-repo");
+      }
+      const { error } = await supabase
+        .from("systems")
+        .update({ repo: trimmed || null, require_pr: requirePr })
+        .eq("id", system.id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success("Configurações salvas");
+      setOpen(false);
+      onSaved();
+    },
+    onError: (e) => toast.error((e as Error).message),
+  });
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button variant="outline">
+          <Settings2 className="mr-1 h-4 w-4" /> Configurar
+        </Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Configurações — {system.name}</DialogTitle>
+        </DialogHeader>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            mut.mutate();
+          }}
+          className="space-y-4"
+        >
+          <div className="space-y-1.5">
+            <Label htmlFor="repo">Repositório GitHub (org/nome-repo)</Label>
+            <Input
+              id="repo"
+              value={repo}
+              onChange={(e) => setRepo(e.target.value)}
+              placeholder="minha-org/meu-repo"
+            />
+            <p className="text-xs text-muted-foreground">
+              Usado pelo loop de PR: o webhook do GitHub conclui a tarefa quando o PR é mergeado.
+            </p>
+          </div>
+          <div className="flex items-center justify-between rounded-lg border p-3">
+            <div>
+              <Label htmlFor="require-pr">Exigir PR</Label>
+              <p className="text-xs text-muted-foreground">
+                Agentes não podem concluir sem abrir um PR (status vira "Em revisão").
+              </p>
+            </div>
+            <Switch id="require-pr" checked={requirePr} onCheckedChange={setRequirePr} />
+          </div>
+          <DialogFooter>
+            <Button type="submit" disabled={mut.isPending}>
+              Salvar
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }

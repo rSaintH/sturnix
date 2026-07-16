@@ -53,6 +53,8 @@ export type Database = {
           description: string | null
           id: string
           name: string
+          repo: string | null
+          require_pr: boolean
           slug: string
           user_id: string
         }
@@ -61,6 +63,8 @@ export type Database = {
           description?: string | null
           id?: string
           name: string
+          repo?: string | null
+          require_pr?: boolean
           slug: string
           user_id: string
         }
@@ -69,10 +73,47 @@ export type Database = {
           description?: string | null
           id?: string
           name?: string
+          repo?: string | null
+          require_pr?: boolean
           slug?: string
           user_id?: string
         }
         Relationships: []
+      }
+      task_events: {
+        Row: {
+          created_at: string
+          detail: Json | null
+          event: string
+          github_delivery: string | null
+          id: string
+          task_id: string
+        }
+        Insert: {
+          created_at?: string
+          detail?: Json | null
+          event: string
+          github_delivery?: string | null
+          id?: string
+          task_id: string
+        }
+        Update: {
+          created_at?: string
+          detail?: Json | null
+          event?: string
+          github_delivery?: string | null
+          id?: string
+          task_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "task_events_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "tasks"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       task_attachments: {
         Row: {
@@ -118,10 +159,12 @@ export type Database = {
       tasks: {
         Row: {
           agent_name: string | null
+          branch: string | null
           completed_at: string | null
           created_at: string
           error_message: string | null
           id: string
+          pr_url: string | null
           priority: number
           prompt: string
           result_notes: string | null
@@ -133,10 +176,12 @@ export type Database = {
         }
         Insert: {
           agent_name?: string | null
+          branch?: string | null
           completed_at?: string | null
           created_at?: string
           error_message?: string | null
           id?: string
+          pr_url?: string | null
           priority?: number
           prompt: string
           result_notes?: string | null
@@ -148,10 +193,12 @@ export type Database = {
         }
         Update: {
           agent_name?: string | null
+          branch?: string | null
           completed_at?: string | null
           created_at?: string
           error_message?: string | null
           id?: string
+          pr_url?: string | null
           priority?: number
           prompt?: string
           result_notes?: string | null
