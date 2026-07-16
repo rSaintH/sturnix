@@ -38,22 +38,10 @@ Deno.serve(async (req) => {
     if (!code) return htmlPage("Erro", "Parâmetro <code>code</code> ausente.", 400);
 
     const db = sb();
-    const { data: existing } = await db
-      .from("github_app")
-      .select("app_id")
-      .eq("id", 1)
-      .maybeSingle();
-    if (existing?.app_id) {
-      return htmlPage(
-        "App já configurado",
-        "Já existe um GitHub App registrado para este site. Remova o registro no banco antes de criar outro.",
-        409,
-      );
-    }
 
-    // Troca o código temporário pelas credenciais do App recém-criado.
-    // GitHub exige User-Agent em toda request; o code é de uso único e
-    // expira em ~1h.
+    // Troca o código IMEDIATAMENTE — ele é de uso único e expira rápido.
+    // O check de "já configurado" fica depois, para não gastar tempo antes.
+    // GitHub exige User-Agent em toda request.
     const ghRes = await fetch(`https://api.github.com/app-manifest/${code}/conversions`, {
       method: "POST",
       headers: {
