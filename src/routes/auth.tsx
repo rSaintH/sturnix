@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/supabase-browser";
 import { former-tool } from "@/integrations/former-tool";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";

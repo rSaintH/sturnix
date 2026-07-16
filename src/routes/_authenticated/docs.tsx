@@ -2,12 +2,13 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { Copy } from "lucide-react";
 import { toast } from "sonner";
+import { SUPABASE_PROJECT_REF } from "@/lib/supabase-browser";
 
 export const Route = createFileRoute("/_authenticated/docs")({
   component: DocsPage,
 });
 
-const PROJECT_REF = import.meta.env.VITE_SUPABASE_PROJECT_ID as string;
+const PROJECT_REF = (import.meta.env.VITE_SUPABASE_PROJECT_ID as string | undefined) || SUPABASE_PROJECT_REF;
 const API_BASE = `https://${PROJECT_REF}.supabase.co/functions/v1/agent-api`;
 
 function CodeBlock({ children }: { children: string }) {
