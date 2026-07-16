@@ -47,6 +47,69 @@ export type Database = {
         }
         Relationships: []
       }
+      github_app: {
+        Row: {
+          app_id: number | null
+          created_at: string
+          html_url: string | null
+          id: number
+          installation_id: number | null
+          installed_at: string | null
+          org: string | null
+          site_origin: string | null
+          slug: string | null
+        }
+        Insert: {
+          app_id?: number | null
+          created_at?: string
+          html_url?: string | null
+          id?: number
+          installation_id?: number | null
+          installed_at?: string | null
+          org?: string | null
+          site_origin?: string | null
+          slug?: string | null
+        }
+        Update: {
+          app_id?: number | null
+          created_at?: string
+          html_url?: string | null
+          id?: number
+          installation_id?: number | null
+          installed_at?: string | null
+          org?: string | null
+          site_origin?: string | null
+          slug?: string | null
+        }
+        Relationships: []
+      }
+      github_app_secrets: {
+        Row: {
+          client_id: string | null
+          client_secret: string | null
+          created_at: string
+          id: number
+          pem: string
+          webhook_secret: string
+        }
+        Insert: {
+          client_id?: string | null
+          client_secret?: string | null
+          created_at?: string
+          id?: number
+          pem: string
+          webhook_secret: string
+        }
+        Update: {
+          client_id?: string | null
+          client_secret?: string | null
+          created_at?: string
+          id?: number
+          pem?: string
+          webhook_secret?: string
+        }
+        Relationships: []
+      }
       systems: {
         Row: {
           created_at: string
