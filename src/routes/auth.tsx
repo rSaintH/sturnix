@@ -20,14 +20,32 @@ function AuthPage() {
   const [loading, setLoading] = useState(false);
   const [mode, setMode] = useState<"signin" | "signup">("signin");
 
+  const ALLOWED_DOMAIN = "giacomoni.com.br";
+
+  const enforceDomain = async (email: string | null | undefined) => {
+    if (!email || !email.toLowerCase().endsWith(`@${ALLOWED_DOMAIN}`)) {
+      await supabase.auth.signOut();
+      toast.error(`Acesso restrito a contas @${ALLOWED_DOMAIN}`);
+      return false;
+    }
+    return true;
+  };
+
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      if (data.session) navigate({ to: "/dashboard", replace: true });
+    supabase.auth.getSession().then(async ({ data }) => {
+      if (!data.session) return;
+      if (await enforceDomain(data.session.user.email)) {
+        navigate({ to: "/dashboard", replace: true });
+      }
     });
   }, [navigate]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!email.toLowerCase().endsWith(`@${ALLOWED_DOMAIN}`)) {
+      toast.error(`Use um email @${ALLOWED_DOMAIN}`);
+      return;
+    }
     setLoading(true);
     try {
       if (mode === "signin") {
@@ -43,6 +61,27 @@ function AuthPage() {
         });
         if (error) throw error;
         toast.success("Conta criada! Verifique seu email se necessário.");
+        navigate({ to: "/dashboard", replace: true });
+      }
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const signInGoogle = async () => {
+    setLoading(true);
+    try {
+      const result = await former-tool.auth.signInWithOAuth("google", {
+        redirect_uri: window.location.origin,
+        extraParams: { hd: ALLOWED_DOMAIN, prompt: "select_account" },
+      });
+      if (result.error) throw new Error(result.error.message ?? "Falha no login com Google");
+      if (result.redirected) return;
+      const { data } = await supabase.auth.getUser();
+      if (await enforceDomain(data.user?.email)) {
+        toast.success("Bem-vindo!");
         navigate({ to: "/dashboard", replace: true });
       }
     } catch (err) {
