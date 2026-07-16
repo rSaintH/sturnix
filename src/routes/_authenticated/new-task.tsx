@@ -54,7 +54,9 @@ function NewTask() {
 
   useEffect(() => {
     if (!systemId && systems && systems.length > 0) {
-      const matched = search.system && systems.find((s) => s.slug === search.system);
+      const matched = search.system
+        ? systems.find((s) => s.slug === search.system)
+        : undefined;
       setSystemId((matched ?? systems[0]).id);
     }
   }, [systems, systemId, search.system]);
