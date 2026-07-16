@@ -15,24 +15,27 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "AgentQueue — Fila de tarefas para agentes de código" },
+      { title: "Agents Queue" },
       {
         name: "description",
         content:
-          "Crie tarefas para agentes de código como Claude Code e Codex consumirem via API.",
+          "Create tasks for AI agents consume using the API.",
       },
-      { property: "og:title", content: "AgentQueue" },
+      { property: "og:title", content: "Agents Queue" },
       {
         property: "og:description",
         content:
-          "Fila de tarefas para agentes de IA. Humanos criam, agentes executam via API.",
+          "Create tasks for AI agents consume using the API.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
+      { name: "twitter:title", content: "Agents Queue" },
+      { name: "twitter:description", content: "Create tasks for AI agents consume using the API." },
+      { property: "og:image", content: "https://storage.googleapis.com/gpt-engineer-file-uploads/attachments/og-images/e7cba946-bf3d-46dc-935e-f968e5d70604" },
+      { name: "twitter:image", content: "https://storage.googleapis.com/gpt-engineer-file-uploads/attachments/og-images/e7cba946-bf3d-46dc-935e-f968e5d70604" },
     ],
     links: [
       { rel: "stylesheet", href: appCss },
-      { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
     ],
   }),
   shellComponent: RootShell,
