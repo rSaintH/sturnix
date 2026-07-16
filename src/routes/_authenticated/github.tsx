@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase, SUPABASE_PROJECT_REF } from "@/lib/supabase-browser";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -13,7 +13,7 @@ export const Route = createFileRoute("/_authenticated/github")({
   component: GithubPage,
 });
 
-const PROJECT_REF = import.meta.env.VITE_SUPABASE_PROJECT_ID as string;
+const PROJECT_REF = (import.meta.env.VITE_SUPABASE_PROJECT_ID as string | undefined) || SUPABASE_PROJECT_REF;
 const FUNCTIONS_BASE = `https://${PROJECT_REF}.supabase.co/functions/v1`;
 const DEFAULT_ORG = "Giacomoni-Contabilidade";
 
