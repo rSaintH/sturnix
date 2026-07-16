@@ -138,6 +138,27 @@ function AuthPage() {
                   {loading ? "Aguarde…" : mode === "signin" ? "Entrar" : "Criar conta"}
                 </Button>
               </form>
+                <Button type="submit" className="w-full" disabled={loading}>
+                  {loading ? "Aguarde…" : mode === "signin" ? "Entrar" : "Criar conta"}
+                </Button>
+              </form>
+              <div className="my-4 flex items-center gap-2 text-xs text-muted-foreground">
+                <div className="h-px flex-1 bg-border" />
+                ou
+                <div className="h-px flex-1 bg-border" />
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full"
+                onClick={signInGoogle}
+                disabled={loading}
+              >
+                Entrar com Google
+              </Button>
+              <p className="mt-4 text-center text-xs text-muted-foreground">
+                Acesso restrito a contas <span className="font-medium">@giacomoni.com.br</span>
+              </p>
             </TabsContent>
           </Tabs>
         </div>
