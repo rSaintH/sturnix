@@ -1,10 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
-import { supabase, SUPABASE_PROJECT_REF } from "@/lib/supabase-browser";
+import { useEffect } from "react";
+import { supabase } from "@/lib/supabase-browser";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CheckCircle2, ExternalLink, Github } from "lucide-react";
 import { toast } from "sonner";
@@ -13,13 +11,12 @@ export const Route = createFileRoute("/_authenticated/github")({
   component: GithubPage,
 });
 
-const PROJECT_REF = (import.meta.env.VITE_SUPABASE_PROJECT_ID as string | undefined) || SUPABASE_PROJECT_REF;
-const FUNCTIONS_BASE = `https://${PROJECT_REF}.supabase.co/functions/v1`;
 const DEFAULT_ORG = "Giacomoni-Contabilidade";
+// App criado manualmente na org. O banco (se preenchido pelo fluxo de
+// manifest) tem prioridade; senão usa este slug fixo.
+const FALLBACK_APP_SLUG = "agentqueue-giacomoni";
 
 function GithubPage() {
-  const [org, setOrg] = useState(DEFAULT_ORG);
-
   const { data: app, isLoading } = useQuery({
     queryKey: ["github-app"],
     queryFn: async () => {
@@ -41,20 +38,9 @@ function GithubPage() {
     }
   }, []);
 
-  const configured = !!app?.app_id;
+  const appSlug = app?.slug ?? FALLBACK_APP_SLUG;
   const installed = !!app?.installation_id;
-
-  const manifest = JSON.stringify({
-    name: "AgentQueue Giacomoni",
-    url: typeof window !== "undefined" ? window.location.origin : "",
-    hook_attributes: { url: `${FUNCTIONS_BASE}/github-webhook` },
-    redirect_url: `${FUNCTIONS_BASE}/github-app/callback`,
-    setup_url: `${FUNCTIONS_BASE}/github-app/setup`,
-    setup_on_update: false,
-    public: false,
-    default_permissions: { pull_requests: "read", metadata: "read" },
-    default_events: ["pull_request"],
-  });
+  const installUrl = `https://github.com/apps/${appSlug}/installations/new`;
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
@@ -72,66 +58,38 @@ function GithubPage() {
         <Skeleton className="h-48 w-full rounded-xl" />
       ) : (
         <>
-          <StepCard
-            step={1}
-            title="Criar o GitHub App na organização"
-            done={configured}
-            doneLabel={
-              app?.slug
-                ? `App "${app.slug}" criado${app.org ? ` em ${app.org}` : ""}`
-                : "App criado"
-            }
-          >
+          <StepCard step={1} title="GitHub App" done doneLabel="Criado">
             <p className="text-sm text-muted-foreground">
-              Você será redirecionado ao GitHub para confirmar a criação (1 clique). O webhook e o
-              secret são configurados automaticamente.
+              App <code className="rounded bg-muted px-1">{appSlug}</code> criado na organização{" "}
+              {DEFAULT_ORG}. O webhook aponta para esta função e a assinatura é validada pelo secret
+              guardado no Supabase.
             </p>
-            <form
-              method="post"
-              action={`https://github.com/organizations/${org.trim()}/settings/apps/new?state=${encodeURIComponent(
-                typeof window !== "undefined" ? window.location.origin : "",
-              )}`}
-              className="mt-3 space-y-3"
+            <a
+              href={`https://github.com/organizations/${DEFAULT_ORG}/settings/apps/${appSlug}`}
+              target="_blank"
+              rel="noreferrer"
+              className="mt-2 inline-flex items-center gap-1 text-sm text-primary hover:underline"
             >
-              <div className="space-y-1.5">
-                <Label htmlFor="org">Organização</Label>
-                <Input id="org" value={org} onChange={(e) => setOrg(e.target.value)} required />
-              </div>
-              <input type="hidden" name="manifest" value={manifest} />
-              <Button type="submit" disabled={!org.trim()}>
-                <Github className="mr-1 h-4 w-4" /> Criar GitHub App
-              </Button>
-            </form>
+              Abrir configurações do App <ExternalLink className="h-3 w-3" />
+            </a>
           </StepCard>
 
           <StepCard
             step={2}
-            title="Instalar nos repositórios"
+            title="Escolher repositórios"
             done={installed}
-            doneLabel={
-              installed
-                ? `Instalado (installation ${app!.installation_id})`
-                : "Aguardando instalação"
-            }
+            doneLabel={installed ? `Instalado (installation ${app!.installation_id})` : ""}
           >
             <p className="text-sm text-muted-foreground">
-              Escolha em quais repositórios o App atua. PRs mergeados nesses repos concluem as
-              tarefas automaticamente.
+              Escolha no GitHub em quais repositórios o App atua (por segurança, essa seleção é
+              sempre feita lá). PRs mergeados nesses repos concluem as tarefas automaticamente.
             </p>
-            {configured && (
-              <a
-                href={`https://github.com/apps/${app!.slug}/installations/new`}
-                className="mt-3 inline-block"
-              >
-                <Button variant={installed ? "outline" : "default"}>
-                  <ExternalLink className="mr-1 h-4 w-4" />
-                  {installed ? "Gerenciar repositórios" : "Instalar App"}
-                </Button>
-              </a>
-            )}
-            {!configured && (
-              <p className="mt-3 text-sm text-muted-foreground">Complete o passo 1 primeiro.</p>
-            )}
+            <a href={installUrl} target="_blank" rel="noreferrer" className="mt-3 inline-block">
+              <Button variant={installed ? "outline" : "default"}>
+                <ExternalLink className="mr-1 h-4 w-4" />
+                {installed ? "Gerenciar repositórios no GitHub" : "Escolher repositórios no GitHub"}
+              </Button>
+            </a>
           </StepCard>
 
           <StepCard
@@ -146,20 +104,6 @@ function GithubPage() {
               ciclo fecha: agente abre PR → tarefa em revisão → merge → concluída.
             </p>
           </StepCard>
-
-          {app?.html_url && (
-            <p className="text-xs text-muted-foreground">
-              App no GitHub:{" "}
-              <a
-                href={app.html_url}
-                target="_blank"
-                rel="noreferrer"
-                className="text-primary hover:underline"
-              >
-                {app.html_url}
-              </a>
-            </p>
-          )}
         </>
       )}
     </div>
