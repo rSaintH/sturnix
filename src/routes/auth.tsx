@@ -138,10 +138,6 @@ function AuthPage() {
                   {loading ? "Aguarde…" : mode === "signin" ? "Entrar" : "Criar conta"}
                 </Button>
               </form>
-                <Button type="submit" className="w-full" disabled={loading}>
-                  {loading ? "Aguarde…" : mode === "signin" ? "Entrar" : "Criar conta"}
-                </Button>
-              </form>
               <div className="my-4 flex items-center gap-2 text-xs text-muted-foreground">
                 <div className="h-px flex-1 bg-border" />
                 ou
