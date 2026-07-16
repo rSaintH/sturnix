@@ -82,45 +82,48 @@ Deno.serve(async (req) => {
   const event = req.headers.get("x-github-event") ?? "";
   const delivery = req.headers.get("x-github-delivery") ?? crypto.randomUUID();
 
-  if (event === "ping") return json({ ok: true, pong: true });
-
-  // Instalação/remoção do GitHub App — mantém o status no banco.
-  if (event === "installation") {
-    type InstallationPayload = {
-      action?: string;
-      installation?: { id?: number };
-    };
-    let p: InstallationPayload;
-    try {
-      p = JSON.parse(rawBody);
-    } catch {
-      return json({ error: "invalid_json" }, 400);
-    }
-    if (p.action === "created" && p.installation?.id) {
-      await sb
-        .from("github_app")
-        .update({ installation_id: p.installation.id, installed_at: new Date().toISOString() })
-        .eq("id", 1);
-    }
-    if (p.action === "deleted") {
-      await sb.from("github_app").update({ installation_id: null, installed_at: null }).eq("id", 1);
-    }
-    return json({ ok: true, installation: p.action });
-  }
-
-  if (event !== "pull_request") return json({ ok: true, ignored: event });
-
-  type PullRequestPayload = {
+  type WebhookPayload = {
     action?: string;
+    installation?: {
+      id?: number;
+      app_id?: number;
+      app_slug?: string;
+      account?: { login?: string };
+    };
     pull_request?: { html_url?: string; number?: number; merged?: boolean };
     repository?: { full_name?: string };
   };
-  let payload: PullRequestPayload;
-  try {
-    payload = JSON.parse(rawBody);
-  } catch {
-    return json({ error: "invalid_json" }, 400);
+  let payload: WebhookPayload = {};
+  if (rawBody) {
+    try {
+      payload = JSON.parse(rawBody);
+    } catch {
+      return json({ error: "invalid_json" }, 400);
+    }
   }
+
+  // Auto-registro do status de instalação: qualquer evento de um App
+  // instalado carrega o objeto installation. Assim a página /github reflete
+  // "instalado" sem depender do fluxo de manifest.
+  const inst = payload.installation;
+  if (event === "installation" && payload.action === "deleted") {
+    await sb.from("github_app").update({ installation_id: null, installed_at: null }).eq("id", 1);
+    return json({ ok: true, installation: "deleted" });
+  }
+  if (inst?.id) {
+    await sb.from("github_app").upsert({
+      id: 1,
+      app_id: inst.app_id ?? undefined,
+      slug: inst.app_slug ?? undefined,
+      org: inst.account?.login ?? undefined,
+      installation_id: inst.id,
+      installed_at: new Date().toISOString(),
+    });
+  }
+
+  if (event === "ping") return json({ ok: true, pong: true });
+  if (event === "installation") return json({ ok: true, installation: payload.action });
+  if (event !== "pull_request") return json({ ok: true, ignored: event });
 
   const pr = payload.pull_request;
   const repoFullName = payload.repository?.full_name;

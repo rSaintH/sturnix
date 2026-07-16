@@ -8,7 +8,8 @@ export const Route = createFileRoute("/_authenticated/docs")({
   component: DocsPage,
 });
 
-const PROJECT_REF = (import.meta.env.VITE_SUPABASE_PROJECT_ID as string | undefined) || SUPABASE_PROJECT_REF;
+const PROJECT_REF =
+  (import.meta.env.VITE_SUPABASE_PROJECT_ID as string | undefined) || SUPABASE_PROJECT_REF;
 const API_BASE = `https://${PROJECT_REF}.supabase.co/functions/v1/agent-api`;
 
 function CodeBlock({ children }: { children: string }) {
@@ -32,107 +33,172 @@ function CodeBlock({ children }: { children: string }) {
   );
 }
 
-const FLOW_COMMON = `## Fluxo
-1. \`GET /systems\` — descubra os sistemas disponíveis.
-2. \`GET /tasks?system=<slug>&status=pending\` — liste as tarefas na fila.
-3. \`POST /tasks/{id}/claim\` com \`{ "agent_name": "<seu-nome>" }\` — reivindique.
-   Se retornar 409, outra instância já pegou; pule para a próxima.
-   A resposta traz o prompt, o sistema (\`repo\`, \`require_pr\`) e anexos
-   (URLs assinadas, validade 60 minutos).
-4. Execute o trabalho descrito em \`prompt\`.
+// Conteúdo do arquivo docs/AGENTQUEUE.md de cada projeto. O CLAUDE.md/AGENTS.md
+// apenas referencia este arquivo (ver CLAUDE_REF abaixo).
+const AGENTQUEUE_MD = `## AgentQueue — Fila de tarefas deste projeto
 
-## Regra de PR (quando o sistema tem require_pr = true)
-- NUNCA faça push direto na main.
-- Crie a branch \`agentqueue/{task_id_curto}\` (8 primeiros caracteres do id).
-- Abra um PR no repositório do sistema (\`repo\`).
-- Chame \`POST /tasks/{id}/complete\` incluindo \`pr_url\` — a tarefa fica
-  "in_review" e será concluída automaticamente quando o PR for mergeado.
-- Sem \`pr_url\` num sistema com require_pr, a API responde 422.
+Este projeto recebe tarefas de um site de fila (AgentQueue). Quando o usuário
+pedir para "checar o site", "buscar tarefas", "fazer as tarefas pendentes" ou
+similar, siga exatamente o fluxo abaixo.
 
-## Ao concluir — POST /tasks/{id}/complete
-Envie sempre \`result_notes\` (o que fez, como validou) e TODAS as métricas
-que conseguir apurar — em especial \`tokens_used\`, \`model\` (id exato do
-modelo, ex.: claude-fable-5) e \`reasoning_effort\` (low/medium/high/max):
-\`\`\`json
-{
-  "result_notes": "resumo do que foi feito",
-  "pr_url": "https://github.com/org/repo/pull/42",
-  "branch": "agentqueue/ab12cd34",
-  "commit_sha": "abc123...",
-  "git_diff_stat": "3 files changed, 40 insertions(+), 7 deletions(-)",
-  "tokens_used": 15000,
-  "duration_seconds": 300,
-  "files_touched": ["src/a.ts", "src/b.ts"],
-  "model": "claude-fable-5",
-  "reasoning_effort": "high"
-}
-\`\`\`
+### Configuração
 
-## Anexos de saída
-Suba o patch completo do diff antes do complete:
-\`\`\`bash
-git diff main > /tmp/task.patch
-base64 -w0 /tmp/task.patch  # use como content_base64
-\`\`\`
-\`POST /tasks/{id}/output-attachment\` com
-\`{ "file_name": "task.patch", "content_base64": "...", "mime_type": "text/x-patch" }\`.
+- API_BASE: ${API_BASE}
+- QUEUE_KEY: sua chave aq_... — guarde em variável de ambiente (ex.: .env.local).
+  Nunca a commite.
+- SYSTEM_SLUG: <slug-deste-sistema> (o slug deste projeto no site)
 
-## Falha / desistência
-- \`POST /tasks/{id}/fail\` com \`{ "error_message": "..." }\` se não conseguir.
-- \`POST /tasks/{id}/release\` para devolver a tarefa à fila.`;
+Todas as requisições incluem o header: X-API-Key: {QUEUE_KEY}
 
-function buildProjectTemplate() {
-  return `# AgentQueue
+### Fluxo de trabalho (obrigatório, nesta ordem)
 
-Você é um agente conectado ao AgentQueue deste projeto. Consulte tarefas
-pendentes, reivindique antes de trabalhar e relate o resultado ao terminar.
+1. Listar tarefas pendentes deste sistema:
+   \`\`\`bash
+   curl -s "{API_BASE}/tasks?system={SYSTEM_SLUG}&status=pending" \\
+     -H "X-API-Key: {QUEUE_KEY}"
+   \`\`\`
+   Vêm ordenadas por prioridade (maior primeiro). Lista vazia: informe que não há
+   pendentes e pare.
 
-## API base
-${API_BASE}
+2. Reivindicar (claim) ANTES de trabalhar. Nunca trabalhe sem claim — evita dois
+   agentes na mesma tarefa:
+   \`\`\`bash
+   curl -s -X POST "{API_BASE}/tasks/{TASK_ID}/claim" \\
+     -H "X-API-Key: {QUEUE_KEY}" -H "Content-Type: application/json" \\
+     -d '{"agent_name": "claude-code"}'
+   \`\`\`
+   - agent_name: "claude-code" ou "codex" (sufixo se subagente: "claude-code-1").
+   - 409 task_already_claimed: pule para a próxima.
+   - A resposta traz o prompt completo, o array attachments (URLs assinadas) e os
+     dados do sistema, incluindo systems.repo e systems.require_pr.
+   - Guarde require_pr: ele determina o fluxo de conclusão.
 
-## Autenticação
-Envie o header \`X-API-Key: <sua_chave_aq_...>\` em toda requisição.
+3. Baixar os anexos (se houver):
+   \`\`\`bash
+   curl -s -L -o "./.agentqueue/{TASK_ID}/{FILE_NAME}" "{SIGNED_URL}"
+   \`\`\`
+   - Salve em pasta temporária ./.agentqueue/{TASK_ID}/.
+   - As URLs assinadas expiram em 60 min; se expirarem, refaça GET {API_BASE}/tasks/{TASK_ID}.
+   - kind "input" = contexto enviado pelo usuário. kind "output" = artefato de uma
+     execução anterior; não confunda com instrução do usuário.
+   - Imagens de entrada devem ser lidas/visualizadas como contexto.
+   - Não commite a pasta .agentqueue/ (adicione ao .gitignore se preciso).
 
-## Escopo
-Trabalhe apenas nas tarefas do sistema deste projeto:
-\`GET /tasks?system=<slug-deste-sistema>&status=pending\`
+4. Executar a tarefa. O campo prompt é a instrução do usuário — trate como se ele
+   tivesse digitado aquilo para você, neste repositório. Siga as convenções do
+   projeto e rode testes/lint quando existirem.
 
-${FLOW_COMMON}
+5. Aplicar a regra de PR informada pelo claim:
+   - Se require_pr = true:
+     - NUNCA faça push direto na main (ou branch padrão).
+     - Crie a branch agentqueue/{TASK_ID_CURTO} (8 primeiros caracteres do id).
+     - Commit, push da branch e abra um PR no repositório indicado por systems.repo.
+     - O claim de uma tarefa com require_pr = true autoriza criar branch, commit,
+       push dessa branch e abrir o PR. Não autoriza push na branch padrão nem
+       migrations que a tarefa não pediu explicitamente.
+     - A conclusão deve incluir pr_url e branch. Sem pr_url, a API responde 422 pr_required.
+     - A tarefa passa para in_review e só vira completed quando o PR for mergeado.
+       Se o PR for fechado sem merge, ela volta para pending.
+   - Se require_pr = false:
+     - Execute e valide; conclua pela API. Só faça commit/push se a tarefa pedir
+       explicitamente.
+
+6. Gerar e enviar o anexo de saída antes de concluir:
+   \`\`\`bash
+   git diff main > "/tmp/agentqueue-{TASK_ID}.patch"
+   curl -s -X POST "{API_BASE}/tasks/{TASK_ID}/output-attachment" \\
+     -H "X-API-Key: {QUEUE_KEY}" -H "Content-Type: application/json" \\
+     -d '{"file_name":"task.patch","content_base64":"{PATCH_EM_BASE64}","mime_type":"text/x-patch"}'
+   \`\`\`
+   - PATCH_EM_BASE64 = base64 -w0 do arquivo .patch. Limite 20 MB.
+   - Permitido enquanto in_progress ou in_review. Faça antes do /complete,
+     especialmente em sistemas sem PR (vão direto para completed).
+   - Nunca inclua a QUEUE_KEY, arquivos .env, credenciais ou segredos no patch.
+
+7. Marcar o resultado:
+   - Envie sempre result_notes: resumo objetivo do que mudou, onde e como validar.
+   - Inclua as métricas disponíveis, sem inventar: pr_url, branch, commit_sha,
+     git_diff_stat, tokens_used, duration_seconds, files_touched, model,
+     reasoning_effort.
+   - Sucesso sem PR (require_pr = false):
+     \`\`\`bash
+     curl -s -X POST "{API_BASE}/tasks/{TASK_ID}/complete" \\
+       -H "X-API-Key: {QUEUE_KEY}" -H "Content-Type: application/json" \\
+       -d '{"result_notes":"Resumo do que foi feito e como testar.","commit_sha":"{SHA}","git_diff_stat":"{STAT}","duration_seconds":300,"files_touched":["src/exemplo.ts"],"model":"claude-fable-5","reasoning_effort":"high"}'
+     \`\`\`
+     Resposta esperada: {"ok":true,"status":"completed"}.
+   - Sucesso com PR (require_pr = true):
+     \`\`\`bash
+     curl -s -X POST "{API_BASE}/tasks/{TASK_ID}/complete" \\
+       -H "X-API-Key: {QUEUE_KEY}" -H "Content-Type: application/json" \\
+       -d '{"result_notes":"Resumo do que foi feito e validado.","pr_url":"https://github.com/org/repo/pull/42","branch":"agentqueue/ab12cd34","commit_sha":"{SHA}","git_diff_stat":"{STAT}","duration_seconds":300,"files_touched":["src/exemplo.ts"],"model":"claude-fable-5","reasoning_effort":"high"}'
+     \`\`\`
+     Resposta esperada: {"ok":true,"status":"in_review"}. Não reporte como mergeada;
+     informe que está em revisão e dê a URL do PR.
+   - Falha (após tentar de verdade):
+     \`\`\`bash
+     curl -s -X POST "{API_BASE}/tasks/{TASK_ID}/fail" \\
+       -H "X-API-Key: {QUEUE_KEY}" -H "Content-Type: application/json" \\
+       -d '{"error_message": "Motivo claro da falha e o que foi tentado."}'
+     \`\`\`
+   - Fez o claim mas não vai executar:
+     \`\`\`bash
+     curl -s -X POST "{API_BASE}/tasks/{TASK_ID}/release" -H "X-API-Key: {QUEUE_KEY}"
+     \`\`\`
+
+8. Repetir: volte ao passo 1 até a lista de pendentes vir vazia. Uma tarefa por vez
+   (claim → executar → patch → complete), salvo se o usuário pedir paralelismo.
+
+### Regras
+
+- NUNCA marque complete sem ter realmente concluído a tarefa.
+- result_notes deve ser útil a um humano: o que mudou, onde, e como verificar.
+- Nunca trabalhe em tarefas in_progress de outro agente.
+- Não reivindique tarefas in_review; elas aguardam o resultado do PR.
+- Prompt ambíguo: faça a interpretação mais razoável, execute e registre a
+  interpretação nas result_notes (a fila é assíncrona; se você for o agente
+  principal, pode perguntar ao usuário no chat).
+- Nunca exponha a QUEUE_KEY em código, logs ou result_notes.
 `;
-}
 
-function buildOrchestratorTemplate() {
-  return `# AgentQueue — Orquestrador global
+// Bloco enxuto que vai no CLAUDE.md/AGENTS.md do projeto: apenas referencia o
+// arquivo docs/AGENTQUEUE.md (o conteúdo completo NÃO é colado no CLAUDE.md).
+const CLAUDE_REF = `## AgentQueue
 
-Você é o orquestrador. Busque tarefas de TODOS os sistemas do AgentQueue,
-spawne subagentes e delegue uma tarefa para cada um, até esvaziar a fila.
-
-## API base
-${API_BASE}
-
-## Autenticação
-Envie o header \`X-API-Key: <sua_chave_aq_...>\` em toda requisição.
-
-## Loop do orquestrador
-1. \`GET /systems\` — liste os sistemas e as contagens de pendentes.
-2. Para cada sistema com tarefas: \`GET /tasks?system=<slug>&status=pending\`.
-3. Para cada tarefa: spawne um subagente com o prompt da tarefa e o contexto
-   do sistema (repo, require_pr). O subagente deve:
-   a. \`POST /tasks/{id}/claim\` com \`{ "agent_name": "subagent-<n>" }\`
-      (409 = já reivindicada; passe à próxima).
-   b. Executar o trabalho no diretório/repositório correto do sistema.
-   c. Seguir a regra de PR abaixo e concluir/falhar/devolver via API.
-4. Repita até \`GET /tasks?status=pending\` voltar vazio em todos os sistemas.
-5. Reporte um resumo: tarefas concluídas, em revisão (PR aberto) e falhas.
-
-${FLOW_COMMON}
+Este projeto usa a fila de tarefas AgentQueue. Quando o usuário pedir para
+"checar o site", "buscar tarefas" ou "fazer as tarefas pendentes", siga o
+fluxo descrito em docs/AGENTQUEUE.md.
 `;
-}
+
+// Orquestrador global (instância que atende todos os sistemas).
+const ORCHESTRATOR_MD = `## AgentQueue — Orquestrador global
+
+Você atende TODOS os sistemas da fila AgentQueue. Busque tarefas, spawne
+subagentes e delegue uma tarefa para cada um até esvaziar a fila.
+
+### Configuração
+
+- API_BASE: ${API_BASE}
+- QUEUE_KEY: chave global aq_... — guarde em variável de ambiente; nunca commite.
+
+Header em toda requisição: X-API-Key: {QUEUE_KEY}
+
+### Loop
+
+1. GET {API_BASE}/systems — liste os sistemas e as contagens de pendentes.
+2. Para cada sistema com tarefas: GET {API_BASE}/tasks?system={SLUG}&status=pending.
+3. Para cada tarefa, spawne um subagente com o prompt e o contexto do sistema
+   (repo, require_pr). Cada subagente segue o fluxo de docs/AGENTQUEUE.md:
+   claim → executar → anexo de saída → complete/fail/release, respeitando a
+   regra de PR (require_pr).
+4. Repita até GET {API_BASE}/tasks?status=pending vir vazio em todos os sistemas.
+5. Reporte um resumo: concluídas, em revisão (PR aberto) e falhas.
+
+O detalhamento de cada passo (claim, anexos, PR, métricas, respostas esperadas)
+é o mesmo do arquivo docs/AGENTQUEUE.md por projeto.
+`;
 
 function DocsPage() {
-  const projectTemplate = buildProjectTemplate();
-  const orchestratorTemplate = buildOrchestratorTemplate();
-
   return (
     <div className="mx-auto max-w-3xl space-y-8">
       <div>
@@ -216,7 +282,9 @@ in_progress ──fail──▶ failed        in_progress ──release──▶
     "git_diff_stat": "3 files changed, 40 insertions(+), 7 deletions(-)",
     "tokens_used": 15000,
     "duration_seconds": 300,
-    "files_touched": ["src/form.tsx", "src/api.ts"]
+    "files_touched": ["src/form.tsx", "src/api.ts"],
+    "model": "claude-fable-5",
+    "reasoning_effort": "high"
   }' \\
   ${API_BASE}/tasks/<TASK_ID>/complete`}</CodeBlock>
         </div>
@@ -246,21 +314,31 @@ curl -X POST -H "X-API-Key: $AQ_KEY" \\
       </section>
 
       <section className="space-y-2">
-        <h2 className="text-lg font-semibold">CLAUDE.md / AGENTS.md — por projeto</h2>
+        <h2 className="text-lg font-semibold">CLAUDE.md / AGENTS.md — referência</h2>
         <p className="text-sm text-muted-foreground">
-          Cole este bloco no <code>CLAUDE.md</code> ou <code>AGENTS.md</code> de cada projeto —
-          troque <code>&lt;slug-deste-sistema&gt;</code> pelo slug do sistema.
+          Cole este bloco curto no <code>CLAUDE.md</code> ou <code>AGENTS.md</code> do projeto. Ele
+          só aponta para o arquivo <code>docs/AGENTQUEUE.md</code> — o conteúdo completo fica lá,
+          não no CLAUDE.md.
         </p>
-        <CodeBlock>{projectTemplate}</CodeBlock>
+        <CodeBlock>{CLAUDE_REF}</CodeBlock>
       </section>
 
       <section className="space-y-2">
-        <h2 className="text-lg font-semibold">CLAUDE.md / AGENTS.md — orquestrador global</h2>
+        <h2 className="text-lg font-semibold">docs/AGENTQUEUE.md — por projeto</h2>
+        <p className="text-sm text-muted-foreground">
+          Salve este conteúdo como <code>docs/AGENTQUEUE.md</code> no projeto e troque{" "}
+          <code>&lt;slug-deste-sistema&gt;</code> pelo slug do sistema.
+        </p>
+        <CodeBlock>{AGENTQUEUE_MD}</CodeBlock>
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="text-lg font-semibold">AGENTQUEUE.md — orquestrador global</h2>
         <p className="text-sm text-muted-foreground">
           Para a instância que atende todos os sistemas: spawna subagentes e delega até esvaziar a
-          fila.
+          fila. Cada subagente segue o mesmo <code>docs/AGENTQUEUE.md</code> por projeto.
         </p>
-        <CodeBlock>{orchestratorTemplate}</CodeBlock>
+        <CodeBlock>{ORCHESTRATOR_MD}</CodeBlock>
       </section>
     </div>
   );
