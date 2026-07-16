@@ -51,12 +51,28 @@ async function resolveUserFromKey(req: Request) {
   if (error || !data || data.revoked) {
     return { error: json({ error: "invalid_api_key" }, 401) };
   }
-  // fire-and-forget last_used_at update
-  sb.from("api_keys")
+  await sb
+    .from("api_keys")
     .update({ last_used_at: new Date().toISOString() })
-    .eq("id", data.id)
-    .then(() => {});
+    .eq("id", data.id);
   return { userId: data.user_id as string, sb };
+}
+
+// Distingue 404 (task não existe / não é do usuário) de 409 (estado inválido).
+async function taskStateError(
+  sb: ReturnType<typeof admin>,
+  taskId: string,
+  userId: string,
+  conflictError: string,
+) {
+  const { data } = await sb
+    .from("tasks")
+    .select("id")
+    .eq("id", taskId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (!data) return json({ error: "not_found" }, 404);
+  return json({ error: conflictError }, 409);
 }
 
 async function attachmentsFor(
@@ -68,26 +84,20 @@ async function attachmentsFor(
     .select("id, file_name, storage_path, mime_type, size_bytes")
     .eq("task_id", taskId);
   if (!rows) return [];
-  const out = [] as Array<{
-    id: string;
-    file_name: string;
-    mime_type: string | null;
-    size_bytes: number | null;
-    signed_url: string | null;
-  }>;
-  for (const r of rows) {
-    const { data: signed } = await sb.storage
-      .from(BUCKET)
-      .createSignedUrl(r.storage_path, 60 * 60);
-    out.push({
-      id: r.id,
-      file_name: r.file_name,
-      mime_type: r.mime_type,
-      size_bytes: r.size_bytes,
-      signed_url: signed?.signedUrl ?? null,
-    });
-  }
-  return out;
+  return await Promise.all(
+    rows.map(async (r: Record<string, any>) => {
+      const { data: signed } = await sb.storage
+        .from(BUCKET)
+        .createSignedUrl(r.storage_path, 60 * 60);
+      return {
+        id: r.id,
+        file_name: r.file_name,
+        mime_type: r.mime_type,
+        size_bytes: r.size_bytes,
+        signed_url: signed?.signedUrl ?? null,
+      };
+    }),
+  );
 }
 
 Deno.serve(async (req) => {
@@ -205,7 +215,9 @@ Deno.serve(async (req) => {
           .select("id")
           .maybeSingle();
         if (error) return json({ error: error.message }, 500);
-        if (!updated) return json({ error: "task_already_claimed" }, 409);
+        if (!updated) {
+          return await taskStateError(sb, taskId, userId, "task_already_claimed");
+        }
         const { data: task } = await sb
           .from("tasks")
           .select(
@@ -233,7 +245,9 @@ Deno.serve(async (req) => {
           .select("id")
           .maybeSingle();
         if (error) return json({ error: error.message }, 500);
-        if (!updated) return json({ error: "invalid_state" }, 409);
+        if (!updated) {
+          return await taskStateError(sb, taskId, userId, "invalid_state");
+        }
         return json({ ok: true });
       }
 
@@ -249,10 +263,13 @@ Deno.serve(async (req) => {
           })
           .eq("id", taskId)
           .eq("user_id", userId)
+          .eq("status", "in_progress")
           .select("id")
           .maybeSingle();
         if (error) return json({ error: error.message }, 500);
-        if (!updated) return json({ error: "not_found" }, 404);
+        if (!updated) {
+          return await taskStateError(sb, taskId, userId, "invalid_state");
+        }
         return json({ ok: true });
       }
 
@@ -267,10 +284,13 @@ Deno.serve(async (req) => {
           })
           .eq("id", taskId)
           .eq("user_id", userId)
+          .eq("status", "in_progress")
           .select("id")
           .maybeSingle();
         if (error) return json({ error: error.message }, 500);
-        if (!updated) return json({ error: "not_found" }, 404);
+        if (!updated) {
+          return await taskStateError(sb, taskId, userId, "invalid_state");
+        }
         return json({ ok: true });
       }
     }
