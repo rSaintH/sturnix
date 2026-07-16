@@ -1,0 +1,4 @@
+project_id = "dirrpchpvnfeoucadwcc"
+
+[functions.agent-api]
+verify_jwt = false

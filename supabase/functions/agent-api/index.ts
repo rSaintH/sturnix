@@ -1,0 +1,282 @@
+// AgentQueue — API pública para agentes de IA.
+// Autenticação via header X-API-Key. Todas as queries usam service role
+// mas SEMPRE são filtradas por user_id resolvido a partir da chave.
+
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
+const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const BUCKET = "task-attachments";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers":
+    "authorization, x-client-info, apikey, content-type, x-api-key, X-API-Key",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+};
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
+
+async function sha256Hex(input: string): Promise<string> {
+  const buf = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(input),
+  );
+  return Array.from(new Uint8Array(buf))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+function admin() {
+  return createClient(SUPABASE_URL, SERVICE_ROLE, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
+
+async function resolveUserFromKey(req: Request) {
+  const key = req.headers.get("x-api-key") || req.headers.get("X-API-Key");
+  if (!key) return { error: json({ error: "missing_api_key" }, 401) };
+  const hash = await sha256Hex(key);
+  const sb = admin();
+  const { data, error } = await sb
+    .from("api_keys")
+    .select("id, user_id, revoked")
+    .eq("key_hash", hash)
+    .maybeSingle();
+  if (error || !data || data.revoked) {
+    return { error: json({ error: "invalid_api_key" }, 401) };
+  }
+  // fire-and-forget last_used_at update
+  sb.from("api_keys")
+    .update({ last_used_at: new Date().toISOString() })
+    .eq("id", data.id)
+    .then(() => {});
+  return { userId: data.user_id as string, sb };
+}
+
+async function attachmentsFor(
+  sb: ReturnType<typeof admin>,
+  taskId: string,
+) {
+  const { data: rows } = await sb
+    .from("task_attachments")
+    .select("id, file_name, storage_path, mime_type, size_bytes")
+    .eq("task_id", taskId);
+  if (!rows) return [];
+  const out = [] as Array<{
+    id: string;
+    file_name: string;
+    mime_type: string | null;
+    size_bytes: number | null;
+    signed_url: string | null;
+  }>;
+  for (const r of rows) {
+    const { data: signed } = await sb.storage
+      .from(BUCKET)
+      .createSignedUrl(r.storage_path, 60 * 60);
+    out.push({
+      id: r.id,
+      file_name: r.file_name,
+      mime_type: r.mime_type,
+      size_bytes: r.size_bytes,
+      signed_url: signed?.signedUrl ?? null,
+    });
+  }
+  return out;
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") {
+    return new Response(null, { headers: corsHeaders });
+  }
+
+  const url = new URL(req.url);
+  // Strip both /agent-api and /functions/v1/agent-api prefixes.
+  let path = url.pathname.replace(/^\/functions\/v1/, "");
+  path = path.replace(/^\/agent-api/, "") || "/";
+
+  const auth = await resolveUserFromKey(req);
+  if ("error" in auth) return auth.error;
+  const { userId, sb } = auth;
+
+  try {
+    // GET /systems
+    if (req.method === "GET" && path === "/systems") {
+      const { data: systems, error } = await sb
+        .from("systems")
+        .select("id, name, slug, description")
+        .eq("user_id", userId)
+        .order("created_at", { ascending: true });
+      if (error) return json({ error: error.message }, 500);
+      const withCounts = [] as Array<Record<string, unknown>>;
+      for (const s of systems ?? []) {
+        const { count } = await sb
+          .from("tasks")
+          .select("id", { count: "exact", head: true })
+          .eq("system_id", s.id)
+          .eq("status", "pending");
+        withCounts.push({ ...s, pending_tasks: count ?? 0 });
+      }
+      return json({ systems: withCounts });
+    }
+
+    // GET /tasks
+    if (req.method === "GET" && path === "/tasks") {
+      const status = url.searchParams.get("status") ?? "pending";
+      const systemSlug = url.searchParams.get("system");
+      let query = sb
+        .from("tasks")
+        .select(
+          "id, title, prompt, status, priority, created_at, system_id, systems!inner(slug)",
+        )
+        .eq("user_id", userId)
+        .eq("status", status)
+        .order("priority", { ascending: false })
+        .order("created_at", { ascending: true });
+      if (systemSlug) query = query.eq("systems.slug", systemSlug);
+      const { data, error } = await query;
+      if (error) return json({ error: error.message }, 500);
+      const tasks = [] as Array<Record<string, unknown>>;
+      for (const t of data ?? []) {
+        const { count } = await sb
+          .from("task_attachments")
+          .select("id", { count: "exact", head: true })
+          .eq("task_id", t.id);
+        // deno-lint-ignore no-explicit-any
+        const sys = (t as any).systems;
+        tasks.push({
+          id: t.id,
+          title: t.title,
+          prompt: t.prompt,
+          status: t.status,
+          priority: t.priority,
+          system_slug: sys?.slug ?? null,
+          created_at: t.created_at,
+          has_attachments: (count ?? 0) > 0,
+        });
+      }
+      return json({ tasks });
+    }
+
+    // Task-specific routes
+    const taskMatch = path.match(/^\/tasks\/([0-9a-f-]{36})(\/[a-z]+)?$/i);
+    if (taskMatch) {
+      const taskId = taskMatch[1];
+      const action = taskMatch[2] ?? "";
+
+      // GET /tasks/:id
+      if (req.method === "GET" && !action) {
+        const { data: task, error } = await sb
+          .from("tasks")
+          .select(
+            "id, title, prompt, status, priority, agent_name, result_notes, error_message, created_at, started_at, completed_at, system_id, systems(slug, name)",
+          )
+          .eq("id", taskId)
+          .eq("user_id", userId)
+          .maybeSingle();
+        if (error) return json({ error: error.message }, 500);
+        if (!task) return json({ error: "not_found" }, 404);
+        const attachments = await attachmentsFor(sb, taskId);
+        return json({ task: { ...task, attachments } });
+      }
+
+      const body = req.method === "POST"
+        ? await req.json().catch(() => ({}))
+        : {};
+
+      // POST /tasks/:id/claim
+      if (req.method === "POST" && action === "/claim") {
+        const agentName = String(body?.agent_name ?? "unknown");
+        const { data: updated, error } = await sb
+          .from("tasks")
+          .update({
+            status: "in_progress",
+            agent_name: agentName,
+            started_at: new Date().toISOString(),
+          })
+          .eq("id", taskId)
+          .eq("user_id", userId)
+          .eq("status", "pending")
+          .select("id")
+          .maybeSingle();
+        if (error) return json({ error: error.message }, 500);
+        if (!updated) return json({ error: "task_already_claimed" }, 409);
+        const { data: task } = await sb
+          .from("tasks")
+          .select(
+            "id, title, prompt, status, priority, agent_name, started_at, systems(slug, name)",
+          )
+          .eq("id", taskId)
+          .maybeSingle();
+        const attachments = await attachmentsFor(sb, taskId);
+        return json({ task: { ...task, attachments } });
+      }
+
+      // POST /tasks/:id/complete
+      if (req.method === "POST" && action === "/complete") {
+        const notes = String(body?.result_notes ?? "");
+        const { data: updated, error } = await sb
+          .from("tasks")
+          .update({
+            status: "completed",
+            result_notes: notes,
+            completed_at: new Date().toISOString(),
+          })
+          .eq("id", taskId)
+          .eq("user_id", userId)
+          .eq("status", "in_progress")
+          .select("id")
+          .maybeSingle();
+        if (error) return json({ error: error.message }, 500);
+        if (!updated) return json({ error: "invalid_state" }, 409);
+        return json({ ok: true });
+      }
+
+      // POST /tasks/:id/fail
+      if (req.method === "POST" && action === "/fail") {
+        const errMsg = String(body?.error_message ?? "");
+        const { data: updated, error } = await sb
+          .from("tasks")
+          .update({
+            status: "failed",
+            error_message: errMsg,
+            completed_at: new Date().toISOString(),
+          })
+          .eq("id", taskId)
+          .eq("user_id", userId)
+          .select("id")
+          .maybeSingle();
+        if (error) return json({ error: error.message }, 500);
+        if (!updated) return json({ error: "not_found" }, 404);
+        return json({ ok: true });
+      }
+
+      // POST /tasks/:id/release
+      if (req.method === "POST" && action === "/release") {
+        const { data: updated, error } = await sb
+          .from("tasks")
+          .update({
+            status: "pending",
+            agent_name: null,
+            started_at: null,
+          })
+          .eq("id", taskId)
+          .eq("user_id", userId)
+          .select("id")
+          .maybeSingle();
+        if (error) return json({ error: error.message }, 500);
+        if (!updated) return json({ error: "not_found" }, 404);
+        return json({ ok: true });
+      }
+    }
+
+    return json({ error: "not_found" }, 404);
+  } catch (e) {
+    return json({ error: (e as Error).message }, 500);
+  }
+});
