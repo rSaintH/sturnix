@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { former-tool } from "@/integrations/former-tool";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -19,14 +20,32 @@ function AuthPage() {
   const [loading, setLoading] = useState(false);
   const [mode, setMode] = useState<"signin" | "signup">("signin");
 
+  const ALLOWED_DOMAIN = "giacomoni.com.br";
+
+  const enforceDomain = async (email: string | null | undefined) => {
+    if (!email || !email.toLowerCase().endsWith(`@${ALLOWED_DOMAIN}`)) {
+      await supabase.auth.signOut();
+      toast.error(`Acesso restrito a contas @${ALLOWED_DOMAIN}`);
+      return false;
+    }
+    return true;
+  };
+
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      if (data.session) navigate({ to: "/dashboard", replace: true });
+    supabase.auth.getSession().then(async ({ data }) => {
+      if (!data.session) return;
+      if (await enforceDomain(data.session.user.email)) {
+        navigate({ to: "/dashboard", replace: true });
+      }
     });
   }, [navigate]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!email.toLowerCase().endsWith(`@${ALLOWED_DOMAIN}`)) {
+      toast.error(`Use um email @${ALLOWED_DOMAIN}`);
+      return;
+    }
     setLoading(true);
     try {
       if (mode === "signin") {
@@ -42,6 +61,27 @@ function AuthPage() {
         });
         if (error) throw error;
         toast.success("Conta criada! Verifique seu email se necessário.");
+        navigate({ to: "/dashboard", replace: true });
+      }
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const signInGoogle = async () => {
+    setLoading(true);
+    try {
+      const result = await former-tool.auth.signInWithOAuth("google", {
+        redirect_uri: window.location.origin,
+        extraParams: { hd: ALLOWED_DOMAIN, prompt: "select_account" },
+      });
+      if (result.error) throw new Error(result.error.message ?? "Falha no login com Google");
+      if (result.redirected) return;
+      const { data } = await supabase.auth.getUser();
+      if (await enforceDomain(data.user?.email)) {
+        toast.success("Bem-vindo!");
         navigate({ to: "/dashboard", replace: true });
       }
     } catch (err) {
@@ -98,6 +138,23 @@ function AuthPage() {
                   {loading ? "Aguarde…" : mode === "signin" ? "Entrar" : "Criar conta"}
                 </Button>
               </form>
+              <div className="my-4 flex items-center gap-2 text-xs text-muted-foreground">
+                <div className="h-px flex-1 bg-border" />
+                ou
+                <div className="h-px flex-1 bg-border" />
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full"
+                onClick={signInGoogle}
+                disabled={loading}
+              >
+                Entrar com Google
+              </Button>
+              <p className="mt-4 text-center text-xs text-muted-foreground">
+                Acesso restrito a contas <span className="font-medium">@giacomoni.com.br</span>
+              </p>
             </TabsContent>
           </Tabs>
         </div>
