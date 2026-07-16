@@ -52,13 +52,24 @@ Deno.serve(async (req) => {
     }
 
     // Troca o código temporário pelas credenciais do App recém-criado.
+    // GitHub exige User-Agent em toda request; o code é de uso único e
+    // expira em ~1h.
     const ghRes = await fetch(`https://api.github.com/app-manifest/${code}/conversions`, {
       method: "POST",
-      headers: { Accept: "application/vnd.github+json" },
+      headers: {
+        Accept: "application/vnd.github+json",
+        "User-Agent": "AgentQueue",
+        "X-GitHub-Api-Version": "2022-11-28",
+      },
     });
     if (!ghRes.ok) {
       const detail = await ghRes.text();
-      return htmlPage("Erro na conversão", `GitHub respondeu ${ghRes.status}: ${detail}`, 502);
+      console.error("manifest conversion failed", ghRes.status, "code_len", code.length, detail);
+      const hint =
+        ghRes.status === 404
+          ? "O código de criação expirou ou já foi usado (ele vale por poucos minutos e uma única vez). Volte ao AgentQueue e clique em \"Criar GitHub App\" novamente. Se você já criou um App na organização, apague-o em Settings → Developer settings → GitHub Apps antes de refazer."
+          : detail;
+      return htmlPage("Erro na conversão", `GitHub respondeu ${ghRes.status}. ${hint}`, 502);
     }
     const app = (await ghRes.json()) as {
       id: number;
