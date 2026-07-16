@@ -171,9 +171,11 @@ export type Database = {
           files_touched: string[] | null
           git_diff_stat: string | null
           id: string
+          model: string | null
           pr_url: string | null
           priority: number
           prompt: string
+          reasoning_effort: string | null
           result_notes: string | null
           started_at: string | null
           status: string
@@ -193,9 +195,11 @@ export type Database = {
           files_touched?: string[] | null
           git_diff_stat?: string | null
           id?: string
+          model?: string | null
           pr_url?: string | null
           priority?: number
           prompt: string
+          reasoning_effort?: string | null
           result_notes?: string | null
           started_at?: string | null
           status?: string
@@ -215,9 +219,11 @@ export type Database = {
           files_touched?: string[] | null
           git_diff_stat?: string | null
           id?: string
+          model?: string | null
           pr_url?: string | null
           priority?: number
           prompt?: string
+          reasoning_effort?: string | null
           result_notes?: string | null
           started_at?: string | null
           status?: string
