@@ -53,6 +53,8 @@ export type Database = {
           description: string | null
           id: string
           name: string
+          repo: string | null
+          require_pr: boolean
           slug: string
           user_id: string
         }
@@ -61,6 +63,8 @@ export type Database = {
           description?: string | null
           id?: string
           name: string
+          repo?: string | null
+          require_pr?: boolean
           slug: string
           user_id: string
         }
@@ -69,6 +73,8 @@ export type Database = {
           description?: string | null
           id?: string
           name?: string
+          repo?: string | null
+          require_pr?: boolean
           slug?: string
           user_id?: string
         }
@@ -79,6 +85,7 @@ export type Database = {
           created_at: string
           file_name: string
           id: string
+          kind: string
           mime_type: string | null
           size_bytes: number | null
           storage_path: string
@@ -89,6 +96,7 @@ export type Database = {
           created_at?: string
           file_name: string
           id?: string
+          kind?: string
           mime_type?: string | null
           size_bytes?: number | null
           storage_path: string
@@ -99,6 +107,7 @@ export type Database = {
           created_at?: string
           file_name?: string
           id?: string
+          kind?: string
           mime_type?: string | null
           size_bytes?: number | null
           storage_path?: string
@@ -115,13 +124,54 @@ export type Database = {
           },
         ]
       }
+      task_events: {
+        Row: {
+          created_at: string
+          detail: Json | null
+          event: string
+          github_delivery: string | null
+          id: string
+          task_id: string
+        }
+        Insert: {
+          created_at?: string
+          detail?: Json | null
+          event: string
+          github_delivery?: string | null
+          id?: string
+          task_id: string
+        }
+        Update: {
+          created_at?: string
+          detail?: Json | null
+          event?: string
+          github_delivery?: string | null
+          id?: string
+          task_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "task_events_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       tasks: {
         Row: {
           agent_name: string | null
+          branch: string | null
+          commit_sha: string | null
           completed_at: string | null
           created_at: string
+          duration_seconds: number | null
           error_message: string | null
+          files_touched: string[] | null
+          git_diff_stat: string | null
           id: string
+          pr_url: string | null
           priority: number
           prompt: string
           result_notes: string | null
@@ -129,14 +179,21 @@ export type Database = {
           status: string
           system_id: string
           title: string
+          tokens_used: number | null
           user_id: string
         }
         Insert: {
           agent_name?: string | null
+          branch?: string | null
+          commit_sha?: string | null
           completed_at?: string | null
           created_at?: string
+          duration_seconds?: number | null
           error_message?: string | null
+          files_touched?: string[] | null
+          git_diff_stat?: string | null
           id?: string
+          pr_url?: string | null
           priority?: number
           prompt: string
           result_notes?: string | null
@@ -144,14 +201,21 @@ export type Database = {
           status?: string
           system_id: string
           title: string
+          tokens_used?: number | null
           user_id: string
         }
         Update: {
           agent_name?: string | null
+          branch?: string | null
+          commit_sha?: string | null
           completed_at?: string | null
           created_at?: string
+          duration_seconds?: number | null
           error_message?: string | null
+          files_touched?: string[] | null
+          git_diff_stat?: string | null
           id?: string
+          pr_url?: string | null
           priority?: number
           prompt?: string
           result_notes?: string | null
@@ -159,6 +223,7 @@ export type Database = {
           status?: string
           system_id?: string
           title?: string
+          tokens_used?: number | null
           user_id?: string
         }
         Relationships: [
