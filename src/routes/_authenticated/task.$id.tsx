@@ -1,4 +1,11 @@
-import { createFileRoute, useParams, useNavigate, Link } from "@tanstack/react-router";
+import {
+  createFileRoute,
+  useParams,
+  useNavigate,
+  useRouter,
+  useCanGoBack,
+  Link,
+} from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { supabase } from "@/lib/supabase-browser";
@@ -19,6 +26,7 @@ import {
   GitMerge,
   ExternalLink,
   FileDiff,
+  ArrowLeft,
 } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
@@ -44,6 +52,8 @@ const BUCKET = "task-attachments";
 function TaskDetail() {
   const { id } = useParams({ from: "/_authenticated/task/$id" });
   const navigate = useNavigate();
+  const router = useRouter();
+  const canGoBack = useCanGoBack();
   const qc = useQueryClient();
 
   const { data: task, isLoading } = useQuery({
@@ -158,9 +168,37 @@ function TaskDetail() {
     task.model ||
     (task.files_touched?.length ?? 0) > 0;
 
+  const goBack = () => {
+    if (canGoBack) {
+      router.history.back();
+      return;
+    }
+
+    if (sys) {
+      navigate({
+        to: "/system/$slug",
+        params: { slug: sys.slug },
+        search: { tab: task.status as TaskStatus },
+      });
+      return;
+    }
+
+    navigate({ to: "/dashboard" });
+  };
+
   return (
     <div className="space-y-6">
       <div>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="mb-2 px-2 text-muted-foreground"
+          onClick={goBack}
+        >
+          <ArrowLeft className="mr-1 h-4 w-4" />
+          Voltar
+        </Button>
         <div className="text-xs text-muted-foreground">
           <Link to="/dashboard" className="hover:underline">
             Sistemas

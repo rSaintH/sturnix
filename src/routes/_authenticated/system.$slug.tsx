@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useParams } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase-browser";
@@ -22,13 +22,26 @@ import { formatDistanceToNow } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { toast } from "sonner";
 
+const TAB_VALUES: TaskStatus[] = ["pending", "in_progress", "in_review", "completed", "failed"];
+
 export const Route = createFileRoute("/_authenticated/system/$slug")({
+  validateSearch: (search: Record<string, unknown>): { tab: TaskStatus } => ({
+    tab: TAB_VALUES.includes(search.tab as TaskStatus) ? (search.tab as TaskStatus) : "pending",
+  }),
   component: SystemPage,
 });
 
 function SystemPage() {
   const { slug } = useParams({ from: "/_authenticated/system/$slug" });
+  const { tab } = Route.useSearch();
+  const navigate = useNavigate({ from: Route.fullPath });
   const qc = useQueryClient();
+
+  const setTab = (value: TaskStatus) => {
+    // replace: mantém um único registro no histórico, então o "Voltar" do
+    // detalhe da tarefa retorna direto para a aba que estava ativa.
+    navigate({ search: { tab: value }, replace: true });
+  };
 
   const { data: system } = useQuery({
     queryKey: ["system", slug],
@@ -75,8 +88,6 @@ function SystemPage() {
       supabase.removeChannel(channel);
     };
   }, [system?.id, qc]);
-
-  const [tab, setTab] = useState<TaskStatus>("pending");
 
   if (!system) {
     return <Skeleton className="h-64 w-full rounded-lg" />;
