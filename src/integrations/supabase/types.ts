@@ -463,7 +463,22 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
-      [_ in never]: never;
+      accept_org_invite: {
+        Args: { p_invite_id?: string | null; p_token?: string | null };
+        Returns: string;
+      };
+      create_org: { Args: { p_name: string; p_slug: string }; Returns: string };
+      create_org_invite: {
+        Args: { p_email?: string | null; p_kind: string; p_org: string; p_role?: string };
+        Returns: Json;
+      };
+      is_org_admin: { Args: { p_org: string }; Returns: boolean };
+      is_org_member: { Args: { p_org: string }; Returns: boolean };
+      org_members_with_email: {
+        Args: { p_org: string };
+        Returns: { created_at: string; email: string; role: string; user_id: string }[];
+      };
+      org_role: { Args: { p_org: string }; Returns: string };
     };
     Enums: {
       [_ in never]: never;
