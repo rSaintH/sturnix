@@ -217,7 +217,12 @@ function TaskDetail() {
           {sys && (
             <>
               {" / "}
-              <Link to="/system/$slug" params={{ slug: sys.slug }} className="hover:underline">
+              <Link
+                to="/system/$slug"
+                params={{ slug: sys.slug }}
+                search={{ tab: task.status as TaskStatus }}
+                className="hover:underline"
+              >
                 {sys.name}
               </Link>
             </>

@@ -185,6 +185,7 @@ function SystemCard({ system, counts }: { system: SystemRow; counts: Counts }) {
     <Link
       to="/system/$slug"
       params={{ slug: system.slug }}
+      search={{ tab: "pending" }}
       className="group rounded-lg border bg-card p-5 transition-colors hover:border-primary/50"
     >
       <div className="flex items-start justify-between">
