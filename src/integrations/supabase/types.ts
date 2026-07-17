@@ -16,6 +16,7 @@ export type Database = {
           key_prefix: string;
           last_used_at: string | null;
           name: string;
+          org_id: string;
           revoked: boolean;
           user_id: string;
         };
@@ -26,6 +27,7 @@ export type Database = {
           key_prefix: string;
           last_used_at?: string | null;
           name: string;
+          org_id: string;
           revoked?: boolean;
           user_id: string;
         };
@@ -36,10 +38,19 @@ export type Database = {
           key_prefix?: string;
           last_used_at?: string | null;
           name?: string;
+          org_id?: string;
           revoked?: boolean;
           user_id?: string;
         };
-        Relationships: [];
+        Relationships: [
+          {
+            foreignKeyName: "api_keys_org_id_fkey";
+            columns: ["org_id"];
+            isOneToOne: false;
+            referencedRelation: "orgs";
+            referencedColumns: ["id"];
+          },
+        ];
       };
       github_app: {
         Row: {
@@ -47,8 +58,6 @@ export type Database = {
           created_at: string;
           html_url: string | null;
           id: number;
-          installation_id: number | null;
-          installed_at: string | null;
           org: string | null;
           site_origin: string | null;
           slug: string | null;
@@ -58,8 +67,6 @@ export type Database = {
           created_at?: string;
           html_url?: string | null;
           id?: number;
-          installation_id?: number | null;
-          installed_at?: string | null;
           org?: string | null;
           site_origin?: string | null;
           slug?: string | null;
@@ -69,8 +76,6 @@ export type Database = {
           created_at?: string;
           html_url?: string | null;
           id?: number;
-          installation_id?: number | null;
-          installed_at?: string | null;
           org?: string | null;
           site_origin?: string | null;
           slug?: string | null;
@@ -104,12 +109,136 @@ export type Database = {
         };
         Relationships: [];
       };
+      github_installations: {
+        Row: {
+          account_login: string | null;
+          id: string;
+          installation_id: number;
+          installed_at: string;
+          org_id: string;
+        };
+        Insert: {
+          account_login?: string | null;
+          id?: string;
+          installation_id: number;
+          installed_at?: string;
+          org_id: string;
+        };
+        Update: {
+          account_login?: string | null;
+          id?: string;
+          installation_id?: number;
+          installed_at?: string;
+          org_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "github_installations_org_id_fkey";
+            columns: ["org_id"];
+            isOneToOne: true;
+            referencedRelation: "orgs";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      org_invites: {
+        Row: {
+          accepted_at: string | null;
+          accepted_by: string | null;
+          created_at: string;
+          email: string | null;
+          expires_at: string;
+          id: string;
+          invited_by: string | null;
+          kind: string;
+          org_id: string;
+          role: string;
+          token_hash: string | null;
+        };
+        Insert: {
+          accepted_at?: string | null;
+          accepted_by?: string | null;
+          created_at?: string;
+          email?: string | null;
+          expires_at?: string;
+          id?: string;
+          invited_by?: string | null;
+          kind: string;
+          org_id: string;
+          role?: string;
+          token_hash?: string | null;
+        };
+        Update: {
+          accepted_at?: string | null;
+          accepted_by?: string | null;
+          created_at?: string;
+          email?: string | null;
+          expires_at?: string;
+          id?: string;
+          invited_by?: string | null;
+          kind?: string;
+          org_id?: string;
+          role?: string;
+          token_hash?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "org_invites_org_id_fkey";
+            columns: ["org_id"];
+            isOneToOne: false;
+            referencedRelation: "orgs";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      org_members: {
+        Row: { created_at: string; org_id: string; role: string; user_id: string };
+        Insert: { created_at?: string; org_id: string; role?: string; user_id: string };
+        Update: { created_at?: string; org_id?: string; role?: string; user_id?: string };
+        Relationships: [
+          {
+            foreignKeyName: "org_members_org_id_fkey";
+            columns: ["org_id"];
+            isOneToOne: false;
+            referencedRelation: "orgs";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      orgs: {
+        Row: {
+          allowed_domains: string[] | null;
+          created_at: string;
+          created_by: string | null;
+          id: string;
+          name: string;
+          slug: string;
+        };
+        Insert: {
+          allowed_domains?: string[] | null;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          name: string;
+          slug: string;
+        };
+        Update: {
+          allowed_domains?: string[] | null;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          name?: string;
+          slug?: string;
+        };
+        Relationships: [];
+      };
       systems: {
         Row: {
           created_at: string;
           description: string | null;
           id: string;
           name: string;
+          org_id: string;
           repo: string | null;
           require_pr: boolean;
           slug: string;
@@ -120,6 +249,7 @@ export type Database = {
           description?: string | null;
           id?: string;
           name: string;
+          org_id: string;
           repo?: string | null;
           require_pr?: boolean;
           slug: string;
@@ -130,12 +260,21 @@ export type Database = {
           description?: string | null;
           id?: string;
           name?: string;
+          org_id?: string;
           repo?: string | null;
           require_pr?: boolean;
           slug?: string;
           user_id?: string;
         };
-        Relationships: [];
+        Relationships: [
+          {
+            foreignKeyName: "systems_org_id_fkey";
+            columns: ["org_id"];
+            isOneToOne: false;
+            referencedRelation: "orgs";
+            referencedColumns: ["id"];
+          },
+        ];
       };
       task_attachments: {
         Row: {
@@ -144,6 +283,7 @@ export type Database = {
           id: string;
           kind: string;
           mime_type: string | null;
+          org_id: string;
           size_bytes: number | null;
           storage_path: string;
           task_id: string;
@@ -155,6 +295,7 @@ export type Database = {
           id?: string;
           kind?: string;
           mime_type?: string | null;
+          org_id: string;
           size_bytes?: number | null;
           storage_path: string;
           task_id: string;
@@ -166,12 +307,20 @@ export type Database = {
           id?: string;
           kind?: string;
           mime_type?: string | null;
+          org_id?: string;
           size_bytes?: number | null;
           storage_path?: string;
           task_id?: string;
           user_id?: string;
         };
         Relationships: [
+          {
+            foreignKeyName: "task_attachments_org_id_fkey";
+            columns: ["org_id"];
+            isOneToOne: false;
+            referencedRelation: "orgs";
+            referencedColumns: ["id"];
+          },
           {
             foreignKeyName: "task_attachments_task_id_fkey";
             columns: ["task_id"];
@@ -229,6 +378,7 @@ export type Database = {
           git_diff_stat: string | null;
           id: string;
           model: string | null;
+          org_id: string;
           pr_url: string | null;
           priority: number;
           prompt: string;
@@ -253,6 +403,7 @@ export type Database = {
           git_diff_stat?: string | null;
           id?: string;
           model?: string | null;
+          org_id: string;
           pr_url?: string | null;
           priority?: number;
           prompt: string;
@@ -277,6 +428,7 @@ export type Database = {
           git_diff_stat?: string | null;
           id?: string;
           model?: string | null;
+          org_id?: string;
           pr_url?: string | null;
           priority?: number;
           prompt?: string;
@@ -290,6 +442,13 @@ export type Database = {
           user_id?: string;
         };
         Relationships: [
+          {
+            foreignKeyName: "tasks_org_id_fkey";
+            columns: ["org_id"];
+            isOneToOne: false;
+            referencedRelation: "orgs";
+            referencedColumns: ["id"];
+          },
           {
             foreignKeyName: "tasks_system_id_fkey";
             columns: ["system_id"];

@@ -55,7 +55,7 @@ Deno.serve(async (req) => {
       console.error("manifest conversion failed", ghRes.status, "code_len", code.length, detail);
       const hint =
         ghRes.status === 404
-          ? "O código de criação expirou ou já foi usado (ele vale por poucos minutos e uma única vez). Volte ao AgentQueue e clique em \"Criar GitHub App\" novamente. Se você já criou um App na organização, apague-o em Settings → Developer settings → GitHub Apps antes de refazer."
+          ? 'O código de criação expirou ou já foi usado (ele vale por poucos minutos e uma única vez). Volte ao AgentQueue e clique em "Criar GitHub App" novamente. Se você já criou um App na organização, apague-o em Settings → Developer settings → GitHub Apps antes de refazer.'
           : detail;
       return htmlPage("Erro na conversão", `GitHub respondeu ${ghRes.status}. ${hint}`, 502);
     }
