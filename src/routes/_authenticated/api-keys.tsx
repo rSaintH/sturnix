@@ -19,6 +19,7 @@ import { toast } from "sonner";
 import { randomApiKey, sha256Hex } from "@/lib/slug";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { useOrg } from "@/hooks/use-org";
 
 export const Route = createFileRoute("/_authenticated/api-keys")({
   component: ApiKeysPage,
@@ -26,16 +27,19 @@ export const Route = createFileRoute("/_authenticated/api-keys")({
 
 function ApiKeysPage() {
   const qc = useQueryClient();
+  const { activeOrg } = useOrg();
   const [name, setName] = useState("");
   const [open, setOpen] = useState(false);
   const [showKey, setShowKey] = useState<string | null>(null);
 
   const { data, isLoading } = useQuery({
-    queryKey: ["api-keys"],
+    queryKey: ["api-keys", activeOrg?.id],
+    enabled: !!activeOrg,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("api_keys")
         .select("id, name, key_prefix, revoked, created_at, last_used_at")
+        .eq("org_id", activeOrg!.id)
         .order("created_at", { ascending: false });
       if (error) throw error;
       return data;
@@ -51,6 +55,7 @@ function ApiKeysPage() {
       const hash = await sha256Hex(key);
       const { error } = await supabase.from("api_keys").insert({
         user_id: user.id,
+        org_id: activeOrg!.id,
         name,
         key_hash: hash,
         key_prefix: key.slice(0, 8),
@@ -69,7 +74,11 @@ function ApiKeysPage() {
 
   const revoke = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from("api_keys").update({ revoked: true }).eq("id", id);
+      const { error } = await supabase
+        .from("api_keys")
+        .update({ revoked: true })
+        .eq("id", id)
+        .eq("org_id", activeOrg!.id);
       if (error) throw error;
     },
     onSuccess: () => {

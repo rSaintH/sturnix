@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AuthenticatedOnboardingRouteImport } from './routes/_authenticated/onboarding'
 import { Route as AuthenticatedNewTaskRouteImport } from './routes/_authenticated/new-task'
 import { Route as AuthenticatedInsightsRouteImport } from './routes/_authenticated/insights'
 import { Route as AuthenticatedGithubRouteImport } from './routes/_authenticated/github'
@@ -20,6 +21,7 @@ import { Route as AuthenticatedDashboardRouteImport } from './routes/_authentica
 import { Route as AuthenticatedApiKeysRouteImport } from './routes/_authenticated/api-keys'
 import { Route as AuthenticatedTaskIdRouteImport } from './routes/_authenticated/task.$id'
 import { Route as AuthenticatedSystemSlugRouteImport } from './routes/_authenticated/system.$slug'
+import { Route as AuthenticatedInviteTokenRouteImport } from './routes/_authenticated/invite.$token'
 
 const AuthRoute = AuthRouteImport.update({
   id: '/auth',
@@ -34,6 +36,11 @@ const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AuthenticatedOnboardingRoute = AuthenticatedOnboardingRouteImport.update({
+  id: '/onboarding',
+  path: '/onboarding',
+  getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedNewTaskRoute = AuthenticatedNewTaskRouteImport.update({
   id: '/new-task',
@@ -75,6 +82,12 @@ const AuthenticatedSystemSlugRoute = AuthenticatedSystemSlugRouteImport.update({
   path: '/system/$slug',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedInviteTokenRoute =
+  AuthenticatedInviteTokenRouteImport.update({
+    id: '/invite/$token',
+    path: '/invite/$token',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -85,6 +98,8 @@ export interface FileRoutesByFullPath {
   '/github': typeof AuthenticatedGithubRoute
   '/insights': typeof AuthenticatedInsightsRoute
   '/new-task': typeof AuthenticatedNewTaskRoute
+  '/onboarding': typeof AuthenticatedOnboardingRoute
+  '/invite/$token': typeof AuthenticatedInviteTokenRoute
   '/system/$slug': typeof AuthenticatedSystemSlugRoute
   '/task/$id': typeof AuthenticatedTaskIdRoute
 }
@@ -97,6 +112,8 @@ export interface FileRoutesByTo {
   '/github': typeof AuthenticatedGithubRoute
   '/insights': typeof AuthenticatedInsightsRoute
   '/new-task': typeof AuthenticatedNewTaskRoute
+  '/onboarding': typeof AuthenticatedOnboardingRoute
+  '/invite/$token': typeof AuthenticatedInviteTokenRoute
   '/system/$slug': typeof AuthenticatedSystemSlugRoute
   '/task/$id': typeof AuthenticatedTaskIdRoute
 }
@@ -111,6 +128,8 @@ export interface FileRoutesById {
   '/_authenticated/github': typeof AuthenticatedGithubRoute
   '/_authenticated/insights': typeof AuthenticatedInsightsRoute
   '/_authenticated/new-task': typeof AuthenticatedNewTaskRoute
+  '/_authenticated/onboarding': typeof AuthenticatedOnboardingRoute
+  '/_authenticated/invite/$token': typeof AuthenticatedInviteTokenRoute
   '/_authenticated/system/$slug': typeof AuthenticatedSystemSlugRoute
   '/_authenticated/task/$id': typeof AuthenticatedTaskIdRoute
 }
@@ -125,6 +144,8 @@ export interface FileRouteTypes {
     | '/github'
     | '/insights'
     | '/new-task'
+    | '/onboarding'
+    | '/invite/$token'
     | '/system/$slug'
     | '/task/$id'
   fileRoutesByTo: FileRoutesByTo
@@ -137,6 +158,8 @@ export interface FileRouteTypes {
     | '/github'
     | '/insights'
     | '/new-task'
+    | '/onboarding'
+    | '/invite/$token'
     | '/system/$slug'
     | '/task/$id'
   id:
@@ -150,6 +173,8 @@ export interface FileRouteTypes {
     | '/_authenticated/github'
     | '/_authenticated/insights'
     | '/_authenticated/new-task'
+    | '/_authenticated/onboarding'
+    | '/_authenticated/invite/$token'
     | '/_authenticated/system/$slug'
     | '/_authenticated/task/$id'
   fileRoutesById: FileRoutesById
@@ -182,6 +207,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_authenticated/onboarding': {
+      id: '/_authenticated/onboarding'
+      path: '/onboarding'
+      fullPath: '/onboarding'
+      preLoaderRoute: typeof AuthenticatedOnboardingRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/new-task': {
       id: '/_authenticated/new-task'
@@ -239,6 +271,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSystemSlugRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/invite/$token': {
+      id: '/_authenticated/invite/$token'
+      path: '/invite/$token'
+      fullPath: '/invite/$token'
+      preLoaderRoute: typeof AuthenticatedInviteTokenRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
   }
 }
 
@@ -249,6 +288,8 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedGithubRoute: typeof AuthenticatedGithubRoute
   AuthenticatedInsightsRoute: typeof AuthenticatedInsightsRoute
   AuthenticatedNewTaskRoute: typeof AuthenticatedNewTaskRoute
+  AuthenticatedOnboardingRoute: typeof AuthenticatedOnboardingRoute
+  AuthenticatedInviteTokenRoute: typeof AuthenticatedInviteTokenRoute
   AuthenticatedSystemSlugRoute: typeof AuthenticatedSystemSlugRoute
   AuthenticatedTaskIdRoute: typeof AuthenticatedTaskIdRoute
 }
@@ -260,6 +301,8 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedGithubRoute: AuthenticatedGithubRoute,
   AuthenticatedInsightsRoute: AuthenticatedInsightsRoute,
   AuthenticatedNewTaskRoute: AuthenticatedNewTaskRoute,
+  AuthenticatedOnboardingRoute: AuthenticatedOnboardingRoute,
+  AuthenticatedInviteTokenRoute: AuthenticatedInviteTokenRoute,
   AuthenticatedSystemSlugRoute: AuthenticatedSystemSlugRoute,
   AuthenticatedTaskIdRoute: AuthenticatedTaskIdRoute,
 }

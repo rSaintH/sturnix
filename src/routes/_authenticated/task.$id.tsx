@@ -42,6 +42,7 @@ import {
   AlertDialogCancel,
   AlertDialogAction,
 } from "@/components/ui/alert-dialog";
+import { useOrg } from "@/hooks/use-org";
 
 export const Route = createFileRoute("/_authenticated/task/$id")({
   component: TaskDetail,
@@ -55,9 +56,11 @@ function TaskDetail() {
   const router = useRouter();
   const canGoBack = useCanGoBack();
   const qc = useQueryClient();
+  const { activeOrg } = useOrg();
 
   const { data: task, isLoading } = useQuery({
-    queryKey: ["task", id],
+    queryKey: ["task", activeOrg?.id, id],
+    enabled: !!activeOrg,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("tasks")
@@ -65,6 +68,7 @@ function TaskDetail() {
           "id, title, prompt, status, priority, agent_name, result_notes, error_message, pr_url, branch, commit_sha, git_diff_stat, tokens_used, duration_seconds, files_touched, model, reasoning_effort, created_at, started_at, completed_at, systems(slug, name, repo)",
         )
         .eq("id", id)
+        .eq("org_id", activeOrg!.id)
         .maybeSingle();
       if (error) throw error;
       return data;
@@ -72,12 +76,14 @@ function TaskDetail() {
   });
 
   const { data: attachments } = useQuery({
-    queryKey: ["task-attachments", id],
+    queryKey: ["task-attachments", activeOrg?.id, id],
+    enabled: !!activeOrg,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("task_attachments")
         .select("id, file_name, storage_path, mime_type, size_bytes, kind")
-        .eq("task_id", id);
+        .eq("task_id", id)
+        .eq("org_id", activeOrg!.id);
       if (error) throw error;
       return data;
     },
@@ -116,18 +122,23 @@ function TaskDetail() {
           model: null,
           reasoning_effort: null,
         })
-        .eq("id", id);
+        .eq("id", id)
+        .eq("org_id", activeOrg!.id);
       if (error) throw error;
     },
     onSuccess: () => {
       toast.success("Tarefa reaberta");
-      qc.invalidateQueries({ queryKey: ["task", id] });
+      qc.invalidateQueries({ queryKey: ["task", activeOrg?.id, id] });
     },
   });
 
   const del = useMutation({
     mutationFn: async () => {
-      const { error } = await supabase.from("tasks").delete().eq("id", id);
+      const { error } = await supabase
+        .from("tasks")
+        .delete()
+        .eq("id", id)
+        .eq("org_id", activeOrg!.id);
       if (error) throw error;
     },
     onSuccess: () => {

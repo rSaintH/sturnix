@@ -21,6 +21,7 @@ import { Plus, Bot, Clock, Settings2, GitBranch } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { toast } from "sonner";
+import { useOrg } from "@/hooks/use-org";
 
 const TAB_VALUES: TaskStatus[] = ["pending", "in_progress", "in_review", "completed", "failed"];
 
@@ -36,6 +37,7 @@ function SystemPage() {
   const { tab } = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const qc = useQueryClient();
+  const { activeOrg, activeRole } = useOrg();
 
   const setTab = (value: TaskStatus) => {
     // replace: mantém um único registro no histórico, então o "Voltar" do
@@ -44,11 +46,13 @@ function SystemPage() {
   };
 
   const { data: system } = useQuery({
-    queryKey: ["system", slug],
+    queryKey: ["system", activeOrg?.id, slug],
+    enabled: !!activeOrg,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("systems")
         .select("id, name, slug, description, repo, require_pr")
+        .eq("org_id", activeOrg!.id)
         .eq("slug", slug)
         .maybeSingle();
       if (error) throw error;
@@ -57,12 +61,13 @@ function SystemPage() {
   });
 
   const { data: tasks, isLoading } = useQuery({
-    queryKey: ["tasks", "system", system?.id],
-    enabled: !!system?.id,
+    queryKey: ["tasks", activeOrg?.id, "system", system?.id],
+    enabled: !!activeOrg && !!system?.id,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("tasks")
         .select("id, title, status, priority, agent_name, created_at")
+        .eq("org_id", activeOrg!.id)
         .eq("system_id", system!.id)
         .order("priority", { ascending: false })
         .order("created_at", { ascending: false });
@@ -77,7 +82,7 @@ function SystemPage() {
       .channel(`tasks:${system.id}`)
       .on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "tasks", filter: `system_id=eq.${system.id}` },
+        { event: "*", schema: "public", table: "tasks", filter: `org_id=eq.${activeOrg!.id}` },
         () => {
           qc.invalidateQueries({ queryKey: ["tasks", "system", system.id] });
           qc.invalidateQueries({ queryKey: ["dashboard"] });
@@ -87,7 +92,7 @@ function SystemPage() {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [system?.id, qc]);
+  }, [activeOrg, system?.id, qc]);
 
   if (!system) {
     return <Skeleton className="h-64 w-full rounded-lg" />;
@@ -120,13 +125,15 @@ function SystemPage() {
           )}
         </div>
         <div className="flex items-center gap-2">
-          <SystemSettingsDialog
-            system={system}
-            onSaved={() => {
-              qc.invalidateQueries({ queryKey: ["system", slug] });
-              qc.invalidateQueries({ queryKey: ["dashboard"] });
-            }}
-          />
+          {(activeRole === "admin" || activeRole === "owner") && (
+            <SystemSettingsDialog
+              system={system}
+              onSaved={() => {
+                qc.invalidateQueries({ queryKey: ["system", activeOrg?.id, slug] });
+                qc.invalidateQueries({ queryKey: ["dashboard"] });
+              }}
+            />
+          )}
           <Link to="/new-task" search={{ system: system.slug }}>
             <Button>
               <Plus className="mr-1 h-4 w-4" /> Nova tarefa
@@ -219,6 +226,7 @@ function SystemSettingsDialog({
   };
   onSaved: () => void;
 }) {
+  const { activeOrg } = useOrg();
   const [open, setOpen] = useState(false);
   const [repo, setRepo] = useState(system.repo ?? "");
   const [requirePr, setRequirePr] = useState(system.require_pr);
@@ -239,7 +247,8 @@ function SystemSettingsDialog({
       const { error } = await supabase
         .from("systems")
         .update({ repo: trimmed || null, require_pr: requirePr })
-        .eq("id", system.id);
+        .eq("id", system.id)
+        .eq("org_id", activeOrg!.id);
       if (error) throw error;
     },
     onSuccess: () => {

@@ -18,6 +18,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Plus, ArrowRight, ListChecks } from "lucide-react";
 import { slugify } from "@/lib/slug";
 import { toast } from "sonner";
+import { useOrg } from "@/hooks/use-org";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   component: Dashboard,
@@ -46,13 +47,14 @@ const emptyCounts = (): Counts => ({
   failed: 0,
 });
 
-async function fetchDashboard() {
+async function fetchDashboard(orgId: string) {
   const [{ data: systems, error: se }, { data: tasks, error: te }] = await Promise.all([
     supabase
       .from("systems")
       .select("id, name, slug, description")
+      .eq("org_id", orgId)
       .order("created_at", { ascending: false }),
-    supabase.from("tasks").select("system_id, status"),
+    supabase.from("tasks").select("system_id, status").eq("org_id", orgId),
   ]);
   if (se) throw se;
   if (te) throw te;
@@ -74,10 +76,14 @@ async function fetchDashboard() {
 }
 
 function Dashboard() {
+  const { activeOrg, activeRole } = useOrg();
   const { data, isLoading } = useQuery({
-    queryKey: ["dashboard"],
-    queryFn: fetchDashboard,
+    queryKey: ["dashboard", activeOrg?.id],
+    queryFn: () => fetchDashboard(activeOrg!.id),
+    enabled: !!activeOrg,
   });
+
+  if (!activeOrg) return <Skeleton className="h-64 w-full rounded-lg" />;
 
   return (
     <div className="space-y-6">
@@ -88,7 +94,7 @@ function Dashboard() {
             Organize suas tarefas por projeto ou sistema.
           </p>
         </div>
-        <NewSystemDialog />
+        {(activeRole === "admin" || activeRole === "owner") && <NewSystemDialog />}
       </div>
 
       {isLoading ? (
@@ -216,6 +222,7 @@ function EmptyState() {
 }
 
 function NewSystemDialog() {
+  const { activeOrg } = useOrg();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -234,7 +241,7 @@ function NewSystemDialog() {
         const { data: existing } = await supabase
           .from("systems")
           .select("id")
-          .eq("user_id", user.id)
+          .eq("org_id", activeOrg!.id)
           .eq("slug", slug)
           .maybeSingle();
         if (!existing) break;
@@ -242,6 +249,7 @@ function NewSystemDialog() {
       }
       const { error } = await supabase.from("systems").insert({
         user_id: user.id,
+        org_id: activeOrg!.id,
         name,
         slug,
         description: description || null,

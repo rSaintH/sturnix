@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase-browser";
 import { former-tool } from "@/integrations/former-tool";
 import { Button } from "@/components/ui/button";
@@ -10,44 +10,40 @@ export const Route = createFileRoute("/auth")({
   component: AuthPage,
 });
 
-const ALLOWED_DOMAIN = "giacomoni.com.br";
+const RETURN_TO_KEY = "agentqueue.auth_return_to";
 
 function AuthPage() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
 
-  const enforceDomain = async (email: string | null | undefined) => {
-    if (!email || !email.toLowerCase().endsWith(`@${ALLOWED_DOMAIN}`)) {
-      await supabase.auth.signOut();
-      toast.error(`Acesso restrito a contas @${ALLOWED_DOMAIN}`);
-      return false;
+  const continueAfterAuth = useCallback(() => {
+    const returnTo = window.sessionStorage.getItem(RETURN_TO_KEY);
+    window.sessionStorage.removeItem(RETURN_TO_KEY);
+    if (returnTo?.startsWith("/") && !returnTo.startsWith("//")) {
+      window.location.assign(returnTo);
+      return;
     }
-    return true;
-  };
+    navigate({ to: "/dashboard", replace: true });
+  }, [navigate]);
 
   useEffect(() => {
     supabase.auth.getSession().then(async ({ data }) => {
       if (!data.session) return;
-      if (await enforceDomain(data.session.user.email)) {
-        navigate({ to: "/dashboard", replace: true });
-      }
+      continueAfterAuth();
     });
-  }, [navigate]);
+  }, [continueAfterAuth]);
 
   const signInGoogle = async () => {
     setLoading(true);
     try {
       const result = await former-tool.auth.signInWithOAuth("google", {
         redirect_uri: window.location.origin,
-        extraParams: { hd: ALLOWED_DOMAIN, prompt: "select_account" },
+        extraParams: { prompt: "select_account" },
       });
       if (result.error) throw new Error(result.error.message ?? "Falha no login com Google");
       if (result.redirected) return;
-      const { data } = await supabase.auth.getUser();
-      if (await enforceDomain(data.user?.email)) {
-        toast.success("Bem-vindo!");
-        navigate({ to: "/dashboard", replace: true });
-      }
+      toast.success("Bem-vindo!");
+      continueAfterAuth();
     } catch (err) {
       toast.error((err as Error).message);
     } finally {
@@ -72,7 +68,7 @@ function AuthPage() {
             {loading ? "Aguarde…" : "Entrar com Google"}
           </Button>
           <p className="mt-4 text-center text-xs text-muted-foreground">
-            Acesso restrito a contas <span className="font-medium">@{ALLOWED_DOMAIN}</span>
+            Use sua conta Google para acessar suas organizações.
           </p>
         </div>
       </div>

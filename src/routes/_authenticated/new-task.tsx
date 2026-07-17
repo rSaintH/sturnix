@@ -17,6 +17,7 @@ import {
 import { Upload, X, ImageIcon, FileText } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
+import { useOrg } from "@/hooks/use-org";
 
 const searchSchema = z.object({ system: z.string().optional() });
 
@@ -31,6 +32,7 @@ function NewTask() {
   const search = useSearch({ from: "/_authenticated/new-task" });
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const { activeOrg } = useOrg();
 
   const [systemId, setSystemId] = useState<string>("");
   const [title, setTitle] = useState("");
@@ -41,9 +43,14 @@ function NewTask() {
   const inputRef = useRef<HTMLInputElement>(null);
 
   const { data: systems } = useQuery({
-    queryKey: ["systems-list"],
+    queryKey: ["systems-list", activeOrg?.id],
+    enabled: !!activeOrg,
     queryFn: async () => {
-      const { data, error } = await supabase.from("systems").select("id, name, slug").order("name");
+      const { data, error } = await supabase
+        .from("systems")
+        .select("id, name, slug")
+        .eq("org_id", activeOrg!.id)
+        .order("name");
       if (error) throw error;
       return data;
     },
@@ -100,6 +107,7 @@ function NewTask() {
         .from("tasks")
         .insert({
           user_id: user.id,
+          org_id: activeOrg!.id,
           system_id: systemId,
           title,
           prompt,
@@ -110,7 +118,7 @@ function NewTask() {
       if (error) throw error;
 
       for (const f of files) {
-        const path = `${user.id}/${task.id}/${f.name}`;
+        const path = `${activeOrg!.id}/${task.id}/${f.name}`;
         const { error: upErr } = await supabase.storage
           .from(BUCKET)
           .upload(path, f, { upsert: true, contentType: f.type });
@@ -118,6 +126,7 @@ function NewTask() {
         const { error: attErr } = await supabase.from("task_attachments").insert({
           task_id: task.id,
           user_id: user.id,
+          org_id: activeOrg!.id,
           file_name: f.name,
           storage_path: path,
           mime_type: f.type,

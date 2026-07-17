@@ -1,13 +1,25 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Moon, Sun, LogOut } from "lucide-react";
+import { Building2, Check, ChevronsUpDown, LogOut, Moon, Plus, Settings, Sun } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/lib/supabase-browser";
 import { getStoredTheme, setStoredTheme, type Theme } from "@/lib/theme";
 import { toast } from "sonner";
+import { useOrg } from "@/hooks/use-org";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 export function AppHeader() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { orgs, activeOrg, activeRole, setActiveOrg, loading } = useOrg();
   const [theme, setTheme] = useState<Theme>("dark");
 
   useEffect(() => {
@@ -43,6 +55,46 @@ export function AppHeader() {
           </span>
           <span className="text-sm font-semibold tracking-tight">AgentQueue</span>
         </Link>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="max-w-52 gap-1.5 px-2 text-muted-foreground"
+              disabled={loading}
+            >
+              <Building2 className="h-3.5 w-3.5" />
+              <span className="truncate text-foreground">{activeOrg?.name ?? "Organização"}</span>
+              <ChevronsUpDown className="h-3.5 w-3.5" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="w-64">
+            <DropdownMenuLabel className="text-xs text-muted-foreground">
+              Organizações
+            </DropdownMenuLabel>
+            {orgs.map((org) => (
+              <DropdownMenuItem
+                key={org.id}
+                onSelect={() => {
+                  setActiveOrg(org.id);
+                  void queryClient.invalidateQueries();
+                }}
+              >
+                <span className="truncate">{org.name}</span>
+                {org.id === activeOrg?.id && <Check className="ml-auto" />}
+              </DropdownMenuItem>
+            ))}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => navigate({ to: "/onboarding" })}>
+              <Plus /> Criar organização
+            </DropdownMenuItem>
+            {(activeRole === "admin" || activeRole === "owner") && (
+              <DropdownMenuItem onSelect={() => navigate({ to: "/org" })}>
+                <Settings /> Configurações da organização
+              </DropdownMenuItem>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
         <nav className="hidden items-center gap-0.5 md:flex">
           {navItems.map((item) => (
             <Link

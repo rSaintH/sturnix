@@ -21,6 +21,7 @@ import {
   Cell,
 } from "recharts";
 import { statusLabel, type TaskStatus } from "@/components/status-badge";
+import { useOrg } from "@/hooks/use-org";
 
 export const Route = createFileRoute("/_authenticated/insights")({
   component: InsightsPage,
@@ -55,20 +56,27 @@ type TaskRow = {
 type SystemRow = { id: string; name: string; slug: string };
 
 function InsightsPage() {
+  const { activeOrg } = useOrg();
   const [systemId, setSystemId] = useState<string>("all");
   const [period, setPeriod] = useState<string>("30");
 
   const { data: systems } = useQuery({
-    queryKey: ["insights-systems"],
+    queryKey: ["insights-systems", activeOrg?.id],
+    enabled: !!activeOrg,
     queryFn: async () => {
-      const { data, error } = await supabase.from("systems").select("id, name, slug").order("name");
+      const { data, error } = await supabase
+        .from("systems")
+        .select("id, name, slug")
+        .eq("org_id", activeOrg!.id)
+        .order("name");
       if (error) throw error;
       return (data ?? []) as SystemRow[];
     },
   });
 
   const { data: tasks, isLoading } = useQuery({
-    queryKey: ["insights-tasks", period],
+    queryKey: ["insights-tasks", activeOrg?.id, period],
+    enabled: !!activeOrg,
     queryFn: async () => {
       const cutoff = new Date();
       cutoff.setDate(cutoff.getDate() - Number(period));
@@ -77,6 +85,7 @@ function InsightsPage() {
         .select(
           "system_id, status, agent_name, tokens_used, duration_seconds, started_at, completed_at",
         )
+        .eq("org_id", activeOrg!.id)
         .gte("created_at", cutoff.toISOString());
       if (error) throw error;
       return (data ?? []) as TaskRow[];
