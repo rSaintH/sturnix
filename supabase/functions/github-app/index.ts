@@ -30,12 +30,17 @@ Deno.serve(async (req) => {
   let path = url.pathname.replace(/^\/functions\/v1/, "");
   path = path.replace(/^\/github-app/, "") || "/";
 
-  // GET /callback?code=...&state=<origin do site>
+  // GET /callback?code=...&state=<origin do site>::<org_id>
   // Redirecionado pelo GitHub após o admin criar o App via manifest.
   if (req.method === "GET" && path === "/callback") {
     const code = url.searchParams.get("code");
-    const siteOrigin = url.searchParams.get("state") ?? "";
+    const state = url.searchParams.get("state") ?? "";
+    const separator = state.lastIndexOf("::");
+    const siteOrigin = separator >= 0 ? state.slice(0, separator) : "";
+    const orgId = separator >= 0 ? state.slice(separator + 2) : "";
     if (!code) return htmlPage("Erro", "Parâmetro <code>code</code> ausente.", 400);
+    if (!siteOrigin || !orgId)
+      return htmlPage("Erro", "Parâmetro <code>state</code> inválido.", 400);
 
     const db = sb();
 
@@ -89,13 +94,17 @@ Deno.serve(async (req) => {
     if (secErr) return htmlPage("Erro", secErr.message, 500);
 
     // Segue direto para a tela de instalação do App nos repositórios.
-    return Response.redirect(`https://github.com/apps/${app.slug}/installations/new`, 302);
+    return Response.redirect(
+      `https://github.com/apps/${app.slug}/installations/new?state=${encodeURIComponent(orgId)}`,
+      302,
+    );
   }
 
   // GET /setup?installation_id=...&setup_action=install
   // Chamado pelo GitHub após o admin instalar o App.
   if (req.method === "GET" && path === "/setup") {
     const installationId = url.searchParams.get("installation_id");
+    const orgId = url.searchParams.get("state");
     const db = sb();
     const { data: app } = await db
       .from("github_app")
@@ -103,14 +112,25 @@ Deno.serve(async (req) => {
       .eq("id", 1)
       .maybeSingle();
 
+    if (!orgId) {
+      return htmlPage(
+        "Instalação sem organização",
+        "Refaça a instalação a partir da página de GitHub do AgentQueue para vinculá-la à organização correta.",
+        400,
+      );
+    }
+
     if (installationId) {
-      await db
-        .from("github_app")
-        .update({
+      const { error } = await db.from("github_installations").upsert(
+        {
+          org_id: orgId,
           installation_id: Number(installationId),
+          account_login: null,
           installed_at: new Date().toISOString(),
-        })
-        .eq("id", 1);
+        },
+        { onConflict: "org_id" },
+      );
+      if (error) return htmlPage("Erro", error.message, 500);
     }
 
     if (app?.site_origin) {

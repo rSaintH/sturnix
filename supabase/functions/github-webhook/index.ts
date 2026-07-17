@@ -102,28 +102,33 @@ Deno.serve(async (req) => {
     }
   }
 
-  // Auto-registro do status de instalação: qualquer evento de um App
-  // instalado carrega o objeto installation. Assim a página /github reflete
-  // "instalado" sem depender do fluxo de manifest.
+  // Atualiza somente installations já vinculadas a uma organização pelo setup.
   const inst = payload.installation;
   if (event === "installation" && payload.action === "deleted") {
-    await sb.from("github_app").update({ installation_id: null, installed_at: null }).eq("id", 1);
+    if (inst?.id) {
+      await sb.from("github_installations").delete().eq("installation_id", inst.id);
+    }
     return json({ ok: true, installation: "deleted" });
   }
   if (inst?.id) {
-    await sb.from("github_app").upsert({
-      id: 1,
-      app_id: inst.app_id ?? undefined,
-      slug: inst.app_slug ?? undefined,
-      org: inst.account?.login ?? undefined,
-      installation_id: inst.id,
-      installed_at: new Date().toISOString(),
-    });
+    await sb
+      .from("github_installations")
+      .update({ account_login: inst.account?.login ?? null })
+      .eq("installation_id", inst.id);
   }
 
   if (event === "ping") return json({ ok: true, pong: true });
   if (event === "installation") return json({ ok: true, installation: payload.action });
   if (event !== "pull_request") return json({ ok: true, ignored: event });
+
+  if (!inst?.id) return json({ ok: true, ignored: "unknown_installation" });
+  const { data: installation } = await sb
+    .from("github_installations")
+    .select("org_id")
+    .eq("installation_id", inst.id)
+    .maybeSingle();
+  if (!installation) return json({ ok: true, ignored: "unknown_installation" });
+  const orgId = installation.org_id as string;
 
   const pr = payload.pull_request;
   const repoFullName = payload.repository?.full_name;
@@ -137,11 +142,17 @@ Deno.serve(async (req) => {
   let { data: task } = await sb
     .from("tasks")
     .select("id, status")
+    .eq("org_id", orgId)
     .eq("pr_url", htmlUrl)
     .maybeSingle();
   if (!task && repoFullName && prNumber) {
     const constructed = `https://github.com/${repoFullName}/pull/${prNumber}`;
-    const res = await sb.from("tasks").select("id, status").eq("pr_url", constructed).maybeSingle();
+    const res = await sb
+      .from("tasks")
+      .select("id, status")
+      .eq("org_id", orgId)
+      .eq("pr_url", constructed)
+      .maybeSingle();
     task = res.data;
   }
   if (!task) return json({ ok: true, ignored: "task_not_found" });
@@ -164,6 +175,7 @@ Deno.serve(async (req) => {
       .from("tasks")
       .update({ status: "completed", completed_at: new Date().toISOString() })
       .eq("id", task.id)
+      .eq("org_id", orgId)
       .eq("status", "in_review");
     return json({ ok: true, transition: "completed" });
   }
@@ -180,6 +192,7 @@ Deno.serve(async (req) => {
         branch: null,
       })
       .eq("id", task.id)
+      .eq("org_id", orgId)
       .eq("status", "in_review");
     return json({ ok: true, transition: "requeued" });
   }

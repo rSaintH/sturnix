@@ -2,9 +2,18 @@
 CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;
 
 DROP POLICY IF EXISTS "org member select" ON public.orgs;
+DROP POLICY IF EXISTS "invited org select" ON public.orgs;
 DROP POLICY IF EXISTS "org admin update" ON public.orgs;
 DROP POLICY IF EXISTS "org owner delete" ON public.orgs;
 CREATE POLICY "org member select" ON public.orgs FOR SELECT USING (public.is_org_member(id));
+CREATE POLICY "invited org select" ON public.orgs FOR SELECT
+  USING (EXISTS (
+    SELECT 1 FROM public.org_invites i
+    WHERE i.org_id = id
+      AND i.kind = 'email'
+      AND i.accepted_at IS NULL
+      AND lower(i.email) = lower(coalesce(auth.jwt() ->> 'email', ''))
+  ));
 CREATE POLICY "org admin update" ON public.orgs FOR UPDATE USING (public.is_org_admin(id)) WITH CHECK (public.is_org_admin(id));
 CREATE POLICY "org owner delete" ON public.orgs FOR DELETE USING (public.org_role(id) = 'owner');
 
