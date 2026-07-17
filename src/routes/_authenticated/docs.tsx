@@ -49,6 +49,7 @@ similar, siga exatamente o fluxo abaixo.
 - SYSTEM_SLUG: <slug-deste-sistema> (o slug deste projeto no site)
 
 Todas as requisições incluem o header: X-API-Key: {QUEUE_KEY}
+A chave acessa as tarefas de toda a sua organização ativa no momento da criação.
 
 ### Fluxo de trabalho (obrigatório, nesta ordem)
 

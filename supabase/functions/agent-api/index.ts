@@ -1,6 +1,6 @@
 // AgentQueue — API pública para agentes de IA.
 // Autenticação via header X-API-Key. Todas as queries usam service role
-// mas SEMPRE são filtradas por user_id resolvido a partir da chave.
+// mas SEMPRE são filtradas por org_id resolvido a partir da chave.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
@@ -42,38 +42,39 @@ async function resolveUserFromKey(req: Request) {
   const sb = admin();
   const { data, error } = await sb
     .from("api_keys")
-    .select("id, user_id, revoked")
+    .select("id, user_id, org_id, revoked")
     .eq("key_hash", hash)
     .maybeSingle();
   if (error || !data || data.revoked) {
     return { error: json({ error: "invalid_api_key" }, 401) };
   }
   await sb.from("api_keys").update({ last_used_at: new Date().toISOString() }).eq("id", data.id);
-  return { userId: data.user_id as string, sb };
+  return { userId: data.user_id as string, orgId: data.org_id as string, sb };
 }
 
-// Distingue 404 (task não existe / não é do usuário) de 409 (estado inválido).
+// Distingue 404 (task não existe / não é da org) de 409 (estado inválido).
 async function taskStateError(
   sb: ReturnType<typeof admin>,
   taskId: string,
-  userId: string,
+  orgId: string,
   conflictError: string,
 ) {
   const { data } = await sb
     .from("tasks")
     .select("id")
     .eq("id", taskId)
-    .eq("user_id", userId)
+    .eq("org_id", orgId)
     .maybeSingle();
   if (!data) return json({ error: "not_found" }, 404);
   return json({ error: conflictError }, 409);
 }
 
-async function attachmentsFor(sb: ReturnType<typeof admin>, taskId: string) {
+async function attachmentsFor(sb: ReturnType<typeof admin>, taskId: string, orgId: string) {
   const { data: rows } = await sb
     .from("task_attachments")
     .select("id, file_name, storage_path, mime_type, size_bytes, kind")
-    .eq("task_id", taskId);
+    .eq("task_id", taskId)
+    .eq("org_id", orgId);
   if (!rows) return [];
   return await Promise.all(
     rows.map(
@@ -113,7 +114,7 @@ Deno.serve(async (req) => {
 
   const auth = await resolveUserFromKey(req);
   if ("error" in auth) return auth.error;
-  const { userId, sb } = auth;
+  const { userId, orgId, sb } = auth;
 
   try {
     // GET /systems
@@ -121,7 +122,7 @@ Deno.serve(async (req) => {
       const { data: systems, error } = await sb
         .from("systems")
         .select("id, name, slug, description")
-        .eq("user_id", userId)
+        .eq("org_id", orgId)
         .order("created_at", { ascending: true });
       if (error) return json({ error: error.message }, 500);
       const withCounts = [] as Array<Record<string, unknown>>;
@@ -130,6 +131,7 @@ Deno.serve(async (req) => {
           .from("tasks")
           .select("id", { count: "exact", head: true })
           .eq("system_id", s.id)
+          .eq("org_id", orgId)
           .eq("status", "pending");
         withCounts.push({ ...s, pending_tasks: count ?? 0 });
       }
@@ -143,7 +145,7 @@ Deno.serve(async (req) => {
       let query = sb
         .from("tasks")
         .select("id, title, prompt, status, priority, created_at, system_id, systems!inner(slug)")
-        .eq("user_id", userId)
+        .eq("org_id", orgId)
         .eq("status", status)
         .order("priority", { ascending: false })
         .order("created_at", { ascending: true });
@@ -155,7 +157,8 @@ Deno.serve(async (req) => {
         const { count } = await sb
           .from("task_attachments")
           .select("id", { count: "exact", head: true })
-          .eq("task_id", t.id);
+          .eq("task_id", t.id)
+          .eq("org_id", orgId);
         const sys = (t as { systems?: { slug?: string } }).systems;
         tasks.push({
           id: t.id,
@@ -185,11 +188,11 @@ Deno.serve(async (req) => {
             "id, title, prompt, status, priority, agent_name, result_notes, error_message, pr_url, branch, created_at, started_at, completed_at, system_id, systems(slug, name, repo, require_pr)",
           )
           .eq("id", taskId)
-          .eq("user_id", userId)
+          .eq("org_id", orgId)
           .maybeSingle();
         if (error) return json({ error: error.message }, 500);
         if (!task) return json({ error: "not_found" }, 404);
-        const attachments = await attachmentsFor(sb, taskId);
+        const attachments = await attachmentsFor(sb, taskId, orgId);
         return json({ task: { ...task, attachments } });
       }
 
@@ -206,13 +209,13 @@ Deno.serve(async (req) => {
             started_at: new Date().toISOString(),
           })
           .eq("id", taskId)
-          .eq("user_id", userId)
+          .eq("org_id", orgId)
           .eq("status", "pending")
           .select("id")
           .maybeSingle();
         if (error) return json({ error: error.message }, 500);
         if (!updated) {
-          return await taskStateError(sb, taskId, userId, "task_already_claimed");
+          return await taskStateError(sb, taskId, orgId, "task_already_claimed");
         }
         const { data: task } = await sb
           .from("tasks")
@@ -220,8 +223,9 @@ Deno.serve(async (req) => {
             "id, title, prompt, status, priority, agent_name, started_at, systems(slug, name, repo, require_pr)",
           )
           .eq("id", taskId)
+          .eq("org_id", orgId)
           .maybeSingle();
-        const attachments = await attachmentsFor(sb, taskId);
+        const attachments = await attachmentsFor(sb, taskId, orgId);
         return json({ task: { ...task, attachments } });
       }
 
@@ -234,7 +238,7 @@ Deno.serve(async (req) => {
           .from("tasks")
           .select("id, status, systems(require_pr, repo)")
           .eq("id", taskId)
-          .eq("user_id", userId)
+          .eq("org_id", orgId)
           .maybeSingle();
         if (fetchErr) return json({ error: fetchErr.message }, 500);
         if (!current) return json({ error: "not_found" }, 404);
@@ -289,13 +293,13 @@ Deno.serve(async (req) => {
           .from("tasks")
           .update(update)
           .eq("id", taskId)
-          .eq("user_id", userId)
+          .eq("org_id", orgId)
           .eq("status", "in_progress")
           .select("id, status")
           .maybeSingle();
         if (error) return json({ error: error.message }, 500);
         if (!updated) {
-          return await taskStateError(sb, taskId, userId, "invalid_state");
+          return await taskStateError(sb, taskId, orgId, "invalid_state");
         }
         if (goesToReview) {
           await sb.from("task_events").insert({
@@ -318,13 +322,13 @@ Deno.serve(async (req) => {
             completed_at: new Date().toISOString(),
           })
           .eq("id", taskId)
-          .eq("user_id", userId)
+          .eq("org_id", orgId)
           .eq("status", "in_progress")
           .select("id")
           .maybeSingle();
         if (error) return json({ error: error.message }, 500);
         if (!updated) {
-          return await taskStateError(sb, taskId, userId, "invalid_state");
+          return await taskStateError(sb, taskId, orgId, "invalid_state");
         }
         return json({ ok: true });
       }
@@ -338,7 +342,7 @@ Deno.serve(async (req) => {
           .from("tasks")
           .select("id, status")
           .eq("id", taskId)
-          .eq("user_id", userId)
+          .eq("org_id", orgId)
           .maybeSingle();
         if (!task) return json({ error: "not_found" }, 404);
         if (!["in_progress", "in_review"].includes(task.status)) {
@@ -365,7 +369,7 @@ Deno.serve(async (req) => {
         }
 
         const mimeType = body?.mime_type ? String(body.mime_type) : "text/plain";
-        const storagePath = `${userId}/${taskId}/output/${fileName}`;
+        const storagePath = `${orgId}/${taskId}/output/${fileName}`;
         const { error: upErr } = await sb.storage
           .from(BUCKET)
           .upload(storagePath, bytes, { contentType: mimeType, upsert: true });
@@ -378,6 +382,7 @@ Deno.serve(async (req) => {
           .insert({
             task_id: taskId,
             user_id: userId,
+            org_id: orgId,
             file_name: fileName,
             storage_path: storagePath,
             mime_type: mimeType,
@@ -400,13 +405,13 @@ Deno.serve(async (req) => {
             started_at: null,
           })
           .eq("id", taskId)
-          .eq("user_id", userId)
+          .eq("org_id", orgId)
           .eq("status", "in_progress")
           .select("id")
           .maybeSingle();
         if (error) return json({ error: error.message }, 500);
         if (!updated) {
-          return await taskStateError(sb, taskId, userId, "invalid_state");
+          return await taskStateError(sb, taskId, orgId, "invalid_state");
         }
         return json({ ok: true });
       }
