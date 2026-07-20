@@ -97,10 +97,16 @@ async function ask(question, { secret = false } = {}) {
 }
 
 // ---------- API ----------
-async function apiGet(apiBase, path, key) {
+// Low-level request. Returns { ok, status, body }; never throws on HTTP errors.
+async function apiRequest(method, apiBase, path, key, jsonBody) {
+  const opts = { method, headers: { "X-API-Key": key } };
+  if (jsonBody !== undefined) {
+    opts.headers["Content-Type"] = "application/json";
+    opts.body = JSON.stringify(jsonBody);
+  }
   let res;
   try {
-    res = await fetch(`${apiBase}${path}`, { headers: { "X-API-Key": key } });
+    res = await fetch(`${apiBase}${path}`, opts);
   } catch (e) {
     die(`Network error calling ${apiBase}: ${e.message}`);
   }
@@ -111,14 +117,66 @@ async function apiGet(apiBase, path, key) {
   } catch {
     body = { raw: text };
   }
-  if (!res.ok) {
-    const err = body?.error || `HTTP ${res.status}`;
-    if (res.status === 401) {
+  return { ok: res.ok, status: res.status, body };
+}
+
+// GET that dies on error — used by login/whoami/init internals.
+async function apiGet(apiBase, path, key) {
+  const { ok, status, body } = await apiRequest("GET", apiBase, path, key);
+  if (!ok) {
+    const err = body?.error || `HTTP ${status}`;
+    if (status === 401) {
       die(`Invalid or revoked key (${err}). Run 'workaegis login' with a valid aq_... key.`);
     }
-    die(`API error (${res.status}): ${err}`);
+    die(`API error (${status}): ${err}`);
   }
   return body;
+}
+
+// Resolve the key or die with a helpful message (used by API subcommands).
+function requireKey(flags) {
+  const key = resolveKey(flags);
+  if (!key) die("No key. Run 'workaegis login' first (or pass --key / set WORKAEGIS_QUEUE_KEY).");
+  return key;
+}
+
+// Run an API call for a subcommand: prints the JSON body to stdout and sets a
+// non-zero exit code on HTTP error, so agents can always parse stdout.
+async function emit(method, path, flags, jsonBody) {
+  const key = requireKey(flags);
+  const apiBase = resolveApiBase(flags);
+  const { ok, status, body } = await apiRequest(method, apiBase, path, key, jsonBody);
+  process.stdout.write(JSON.stringify(body, null, 2) + "\n");
+  if (!ok) {
+    process.exitCode = status === 409 ? 3 : status === 404 ? 4 : 1;
+  }
+  return { ok, status, body };
+}
+
+function requireId(id, what = "task id") {
+  if (!id || !/^[0-9a-f-]{36}$/i.test(id)) die(`Missing or invalid ${what} (expected a UUID).`);
+  return id;
+}
+
+// Collect the optional completion metrics from flags into a body object.
+function completionBody(flags) {
+  const b = {};
+  if (flags.notes != null) b.result_notes = String(flags.notes);
+  if (flags["pr-url"] != null) b.pr_url = String(flags["pr-url"]);
+  if (flags.branch != null) b.branch = String(flags.branch);
+  if (flags.commit != null) b.commit_sha = String(flags.commit);
+  if (flags["diff-stat"] != null) b.git_diff_stat = String(flags["diff-stat"]);
+  if (flags.model != null) b.model = String(flags.model);
+  if (flags.effort != null) b.reasoning_effort = String(flags.effort);
+  if (flags.duration != null) b.duration_seconds = Number(flags.duration);
+  if (flags.tokens != null) b.tokens_used = Number(flags.tokens);
+  if (flags.files != null) {
+    b.files_touched = String(flags.files)
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+  return b;
 }
 
 // ---------- file helpers ----------
@@ -362,6 +420,92 @@ async function cmdInit(flags) {
   );
 }
 
+// ---------- API subcommands (agent-facing) ----------
+async function cmdSystems(flags) {
+  await emit("GET", "/systems", flags);
+}
+
+async function cmdTasks(flags) {
+  const status = flags.status ? String(flags.status) : "pending";
+  const qs = new URLSearchParams({ status });
+  if (flags.system) qs.set("system", String(flags.system));
+  await emit("GET", `/tasks?${qs.toString()}`, flags);
+}
+
+async function cmdTask(flags, id) {
+  requireId(id);
+  await emit("GET", `/tasks/${id}`, flags);
+}
+
+async function cmdClaim(flags, id) {
+  requireId(id);
+  const agent = flags.agent ? String(flags.agent) : "claude-code";
+  await emit("POST", `/tasks/${id}/claim`, flags, { agent_name: agent });
+}
+
+async function cmdComplete(flags, id) {
+  requireId(id);
+  await emit("POST", `/tasks/${id}/complete`, flags, completionBody(flags));
+}
+
+async function cmdFail(flags, id) {
+  requireId(id);
+  const msg = flags.error != null ? String(flags.error) : "";
+  if (!msg) die("Missing --error <message>.");
+  await emit("POST", `/tasks/${id}/fail`, flags, { error_message: msg });
+}
+
+async function cmdRelease(flags, id) {
+  requireId(id);
+  await emit("POST", `/tasks/${id}/release`, flags);
+}
+
+async function cmdOutput(flags, id) {
+  requireId(id);
+  const file = flags.file ? String(flags.file) : "";
+  if (!file) die("Missing --file <path>.");
+  if (!existsSync(file)) die(`File not found: ${file}`);
+  const bytes = readFileSync(file);
+  if (bytes.length > 20 * 1024 * 1024) die("File too large (max 20 MB).");
+  const fileName = flags.name ? String(flags.name) : file.split(/[/\\]/).pop();
+  const mime = flags.mime ? String(flags.mime) : "text/plain";
+  await emit("POST", `/tasks/${id}/output-attachment`, flags, {
+    file_name: fileName,
+    mime_type: mime,
+    content_base64: bytes.toString("base64"),
+  });
+}
+
+// Download a task's attachments (signed URLs) into a local folder.
+async function cmdPull(flags, id) {
+  requireId(id);
+  const key = requireKey(flags);
+  const apiBase = resolveApiBase(flags);
+  const { ok, body } = await apiRequest("GET", apiBase, `/tasks/${id}`, key);
+  if (!ok) {
+    process.stdout.write(JSON.stringify(body, null, 2) + "\n");
+    process.exitCode = 1;
+    return;
+  }
+  const atts = body?.task?.attachments ?? [];
+  const dir = flags.dir ? String(flags.dir) : join(".workaegis", id);
+  mkdirSync(dir, { recursive: true });
+  const saved = [];
+  for (const a of atts) {
+    if (!a.signed_url) continue;
+    const r = await fetch(a.signed_url);
+    if (!r.ok) {
+      saved.push({ file_name: a.file_name, kind: a.kind, error: `HTTP ${r.status}` });
+      continue;
+    }
+    const buf = Buffer.from(await r.arrayBuffer());
+    const dest = join(dir, a.file_name);
+    writeFileSync(dest, buf);
+    saved.push({ file_name: a.file_name, kind: a.kind, path: dest, size_bytes: buf.length });
+  }
+  process.stdout.write(JSON.stringify({ dir, count: saved.length, attachments: saved }, null, 2) + "\n");
+}
+
 // ---------- arg parsing ----------
 function parseArgs(argv) {
   const flags = {};
@@ -381,40 +525,54 @@ function parseArgs(argv) {
       positional.push(a);
     }
   }
-  return { cmd: positional[0], flags };
+  return { cmd: positional[0], flags, positional };
 }
 
 function help() {
-  console.log(`${c.bold("workaegis")} — plug a repository into the Workaegis task queue
+  console.log(`${c.bold("workaegis")} — Workaegis task queue: setup + API from the terminal
 
-${c.bold("Usage:")}
+${c.bold("Setup:")}
   workaegis login [--key aq_...]      Store your key globally (validated)
   workaegis logout                    Remove the stored key
   workaegis whoami                    Validate the key and list the org's systems
-  workaegis init [options]            Configure the current repository
+  workaegis init [options]            Wire the current repository into the queue
 
-${c.bold("init options:")}
-  --system <slug>    This repo's system slug (otherwise, lists systems to choose from)
+${c.bold("Queue (agent-facing, prints JSON; uses the stored key):")}
+  workaegis systems                   List systems + pending counts
+  workaegis tasks [--system S] [--status pending]   List tasks
+  workaegis list-pending [--system S]               Shortcut for --status pending
+  workaegis task <id>                 Task details (attachments with signed URLs)
+  workaegis claim <id> [--agent claude-code]        Claim a task
+  workaegis pull <id> [--dir DIR]     Download attachments (default ./.workaegis/<id>/)
+  workaegis output <id> --file PATH [--mime T] [--name N]   Upload output attachment
+  workaegis complete <id> --notes "..." [metrics]   Complete (see below)
+  workaegis fail <id> --error "..."   Mark as failed
+  workaegis release <id>              Return the task to the queue
+
+${c.bold("complete metrics (all optional):")}
+  --pr-url URL  --branch B  --commit SHA  --diff-stat "..."  --model M
+  --effort high  --duration 300  --tokens 15000  --files "a.ts,b.ts"
+
+${c.bold("Global options:")}
   --key <aq_...>     Use this key (otherwise: env WORKAEGIS_QUEUE_KEY > global config)
   --api-base <url>   Override the API base
 
-${c.bold("init writes (idempotent — run again to update):")}
-  docs/WORKAEGIS.md            full flow (region between workaegis markers)
-  CLAUDE.md / AGENTS.md        short block referencing docs/WORKAEGIS.md
-  .env.local                   WORKAEGIS_QUEUE_KEY (filled in if logged in)
-  .gitignore                   .workaegis/ and .env.local
+Exit codes for queue commands: 0 ok · 1 error · 3 conflict (409) · 4 not found (404).
 
+${c.bold("init writes (idempotent — run again to update):")}
+  docs/WORKAEGIS.md  ·  CLAUDE.md / AGENTS.md  ·  .env.local  ·  .gitignore
 Managed content lives between <!-- workaegis:start --> and <!-- workaegis:end -->.
-Editing OUTSIDE the markers is safe; INSIDE is overwritten on the next init.
 `);
 }
 
 // ---------- main ----------
-const { cmd, flags } = parseArgs(process.argv.slice(2));
+const { cmd, flags, positional } = parseArgs(process.argv.slice(2));
+const id = positional[1];
 if (flags.help || flags.h) {
   help();
 } else {
   switch (cmd) {
+    // setup
     case "login":
       await cmdLogin(flags);
       break;
@@ -427,6 +585,37 @@ if (flags.help || flags.h) {
     case "init":
     case undefined:
       await cmdInit(flags);
+      break;
+    // API wrappers (agent-facing)
+    case "systems":
+      await cmdSystems(flags);
+      break;
+    case "tasks":
+      await cmdTasks(flags);
+      break;
+    case "list-pending":
+      await cmdTasks({ ...flags, status: "pending" });
+      break;
+    case "task":
+      await cmdTask(flags, id);
+      break;
+    case "claim":
+      await cmdClaim(flags, id);
+      break;
+    case "complete":
+      await cmdComplete(flags, id);
+      break;
+    case "fail":
+      await cmdFail(flags, id);
+      break;
+    case "release":
+      await cmdRelease(flags, id);
+      break;
+    case "output":
+      await cmdOutput(flags, id);
+      break;
+    case "pull":
+      await cmdPull(flags, id);
       break;
     default:
       warn(`Unknown command: ${cmd}`);

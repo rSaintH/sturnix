@@ -46,7 +46,28 @@ workaegis whoami             # confirm the key and list the org's systems
 workaegis logout             # remove the stored key
 ```
 
-## Commands
+## Queue commands (agent-facing)
+
+Short wrappers around the API so an agent runs one small command instead of building a giant curl. Each prints JSON to stdout and uses the stored key automatically.
+
+```
+workaegis systems                                 # systems + pending counts
+workaegis tasks [--system S] [--status pending]   # list tasks
+workaegis list-pending [--system S]               # shortcut for --status pending
+workaegis task <id>                               # details (attachments w/ signed URLs)
+workaegis claim <id> [--agent claude-code]        # claim a task
+workaegis pull <id> [--dir DIR]                   # download attachments (./.workaegis/<id>/)
+workaegis output <id> --file PATH [--mime T]      # upload output attachment
+workaegis complete <id> --notes "..." [metrics]   # complete
+workaegis fail <id> --error "..."                 # mark failed
+workaegis release <id>                            # back to the queue
+```
+
+`complete` metrics (all optional): `--pr-url` `--branch` `--commit` `--diff-stat` `--model` `--effort` `--duration` `--tokens` `--files "a.ts,b.ts"`.
+
+Exit codes: `0` ok · `1` error · `3` conflict (409, e.g. already claimed) · `4` not found (404).
+
+## Setup commands
 
 ```
 workaegis login [--key aq_...]
@@ -57,6 +78,7 @@ workaegis init [--system <slug>] [--key <aq_...>] [--api-base <url>]
 
 - `--system <slug>` — this repo's system slug. Without it, the CLI lists the org's systems and you pick one.
 - `--api-base <url>` — point at another instance (default: production).
+- `--key <aq_...>` / env `WORKAEGIS_QUEUE_KEY` override the stored key on any command.
 
 ## Requirements
 
