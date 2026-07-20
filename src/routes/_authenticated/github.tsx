@@ -28,26 +28,26 @@ function GithubPage() {
     },
   });
 
-  const { data: installation, isLoading: loadingInstallation } = useQuery({
-    queryKey: ["github-installation", activeOrg?.id],
+  const { data: installations = [], isLoading: loadingInstallation } = useQuery({
+    queryKey: ["github-installations", activeOrg?.id],
     enabled: !!activeOrg,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("github_installations")
         .select("installation_id, account_login, installed_at")
         .eq("org_id", activeOrg!.id)
-        .maybeSingle();
+        .order("installed_at");
       if (error) throw error;
       return data;
     },
-    refetchInterval: (query) => (query.state.data ? false : 5000),
+    refetchInterval: (query) => (query.state.data?.length ? false : 5000),
   });
 
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("installed") === "1") {
       toast.success("GitHub App instalado!");
       window.history.replaceState(null, "", window.location.pathname);
-      void queryClient.invalidateQueries({ queryKey: ["github-installation"] });
+      void queryClient.invalidateQueries({ queryKey: ["github-installations"] });
     }
   }, [queryClient]);
 
@@ -132,26 +132,46 @@ function GithubPage() {
 
       <StepCard
         step={2}
-        title="Repositórios da organização"
-        done={!!installation}
+        title="Organizações e repositórios conectados"
+        done={installations.length > 0}
         doneLabel={
-          installation ? `Instalado em ${installation.account_login ?? "conta GitHub"}` : ""
+          installations.length
+            ? `${installations.length} ${installations.length === 1 ? "conta conectada" : "contas conectadas"}`
+            : ""
         }
       >
         <p className="text-sm text-muted-foreground">
-          A seleção dos repositórios é feita no GitHub e fica vinculada somente a {activeOrg.name}.
+          A seleção dos repositórios é feita no GitHub. Você pode conectar mais de uma organização
+          GitHub a {activeOrg.name}.
         </p>
-        {installation && (
-          <p className="mt-1 text-xs text-muted-foreground">
-            Installation {installation.installation_id} ·{" "}
-            {new Date(installation.installed_at).toLocaleString("pt-BR")}
-          </p>
-        )}
+        {installations.map((installation) => (
+          <div
+            key={installation.installation_id}
+            className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/50 px-3 py-2"
+          >
+            <div>
+              <p className="text-sm font-medium">{installation.account_login ?? "Conta GitHub"}</p>
+              <p className="text-xs text-muted-foreground">
+                Conectada em {new Date(installation.installed_at).toLocaleString("pt-BR")}
+              </p>
+            </div>
+            <a
+              href={`https://github.com/settings/installations/${installation.installation_id}`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+            >
+              Gerenciar <ExternalLink className="h-3 w-3" />
+            </a>
+          </div>
+        ))}
         {canManage && installUrl && (
           <a href={installUrl} target="_blank" rel="noreferrer" className="mt-3 inline-block">
-            <Button variant={installation ? "outline" : "default"}>
+            <Button variant={installations.length ? "outline" : "default"}>
               <ExternalLink className="mr-1 h-4 w-4" />
-              {installation ? "Gerenciar repositórios no GitHub" : "Instalar nos repositórios"}
+              {installations.length
+                ? "Conectar outra organização do GitHub"
+                : "Instalar nos repositórios"}
             </Button>
           </a>
         )}
@@ -160,8 +180,8 @@ function GithubPage() {
       <StepCard step={3} title="Apontar cada sistema para o repositório" done={false} doneLabel="">
         <p className="text-sm text-muted-foreground">
           Na página de cada sistema, clique em <strong>Configurar</strong> e preencha o repositório
-          (<code className="rounded bg-muted px-1">org/nome-repo</code>). O ciclo fica: agente abre
-          PR → tarefa em revisão → merge → concluída.
+          usando a lista das organizações conectadas. O ciclo fica: agente abre PR → tarefa em
+          revisão → merge → concluída.
         </p>
       </StepCard>
     </div>

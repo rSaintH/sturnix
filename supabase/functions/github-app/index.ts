@@ -5,9 +5,15 @@
 // chama /setup com o installation_id.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import jwt from "npm:jsonwebtoken@9.0.2";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
+};
 
 function sb() {
   return createClient(SUPABASE_URL, SERVICE_ROLE, {
@@ -25,10 +31,160 @@ main{max-width:480px;padding:2rem;text-align:center}a{color:#8ab4f8}</style></he
   );
 }
 
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
+
+async function listInstallationRepositories(req: Request) {
+  const authorization = req.headers.get("Authorization") ?? "";
+  const accessToken = authorization.replace(/^Bearer\s+/i, "");
+  if (!accessToken) return json({ error: "unauthorized" }, 401);
+
+  let body: { org_id?: string } = {};
+  try {
+    body = await req.json();
+  } catch {
+    return json({ error: "invalid_json" }, 400);
+  }
+  if (!body.org_id) return json({ error: "org_id_required" }, 400);
+
+  const db = sb();
+  const { data: authData, error: authError } = await db.auth.getUser(accessToken);
+  if (authError || !authData.user) return json({ error: "unauthorized" }, 401);
+
+  const { data: membership } = await db
+    .from("org_members")
+    .select("role")
+    .eq("org_id", body.org_id)
+    .eq("user_id", authData.user.id)
+    .maybeSingle();
+  if (!membership) return json({ error: "forbidden" }, 403);
+
+  const [{ data: installations }, { data: app }, { data: secrets }] = await Promise.all([
+    db
+      .from("github_installations")
+      .select("installation_id, account_login")
+      .eq("org_id", body.org_id)
+      .order("installed_at"),
+    db.from("github_app").select("app_id, slug").eq("id", 1).maybeSingle(),
+    db.from("github_app_secrets").select("pem").eq("id", 1).maybeSingle(),
+  ]);
+
+  if (!installations?.length) {
+    return json({ installations: [], app_slug: app?.slug ?? null, repositories: [] });
+  }
+  if (!app?.app_id || !secrets?.pem) {
+    return json({ error: "github_app_not_configured" }, 503);
+  }
+
+  const now = Math.floor(Date.now() / 1000);
+  const appJwt = jwt.sign({ iat: now - 60, exp: now + 9 * 60 }, secrets.pem, {
+    algorithm: "RS256",
+    issuer: String(app.app_id),
+  });
+  const repositories: Array<{
+    id: number;
+    full_name: string;
+    private: boolean;
+    account_login: string | null;
+  }> = [];
+  for (const installation of installations) {
+    const repositoryStart = repositories.length;
+    const tokenResponse = await fetch(
+      `https://api.github.com/app/installations/${installation.installation_id}/access_tokens`,
+      {
+        method: "POST",
+        headers: {
+          Accept: "application/vnd.github+json",
+          Authorization: `Bearer ${appJwt}`,
+          "User-Agent": "Workaegis",
+          "X-GitHub-Api-Version": "2022-11-28",
+        },
+      },
+    );
+    if (!tokenResponse.ok) {
+      console.error("installation token failed", tokenResponse.status, await tokenResponse.text());
+      return json({ error: "github_installation_unavailable" }, 502);
+    }
+    const { token } = (await tokenResponse.json()) as { token: string };
+
+    for (let page = 1; ; page += 1) {
+      const repositoriesResponse = await fetch(
+        `https://api.github.com/installation/repositories?per_page=100&page=${page}`,
+        {
+          headers: {
+            Accept: "application/vnd.github+json",
+            Authorization: `Bearer ${token}`,
+            "User-Agent": "Workaegis",
+            "X-GitHub-Api-Version": "2022-11-28",
+          },
+        },
+      );
+      if (!repositoriesResponse.ok) {
+        console.error(
+          "repository list failed",
+          repositoriesResponse.status,
+          await repositoriesResponse.text(),
+        );
+        return json({ error: "github_repositories_unavailable" }, 502);
+      }
+      const pageData = (await repositoriesResponse.json()) as {
+        repositories: Array<{ id: number; full_name: string; private: boolean }>;
+      };
+      repositories.push(
+        ...pageData.repositories.map((repository) => ({
+          ...repository,
+          account_login: installation.account_login,
+        })),
+      );
+      if (pageData.repositories.length < 100) break;
+    }
+
+    const inferredAccount =
+      installation.account_login ?? repositories[repositoryStart]?.full_name.split("/")[0] ?? null;
+    for (let index = repositoryStart; index < repositories.length; index += 1) {
+      repositories[index].account_login = inferredAccount;
+    }
+    if (!installation.account_login && inferredAccount) {
+      await db
+        .from("github_installations")
+        .update({ account_login: inferredAccount })
+        .eq("installation_id", installation.installation_id);
+      installation.account_login = inferredAccount;
+    }
+  }
+
+  return json({
+    installations: installations.map((installation) => ({
+      id: installation.installation_id,
+      account_login: installation.account_login,
+    })),
+    app_slug: app.slug,
+    repositories: repositories.sort((a, b) => a.full_name.localeCompare(b.full_name)),
+  });
+}
+
 Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   const url = new URL(req.url);
   let path = url.pathname.replace(/^\/functions\/v1/, "");
   path = path.replace(/^\/github-app/, "") || "/";
+
+  if (req.method === "POST" && path === "/") {
+    let clonedBody: { action?: string } = {};
+    try {
+      clonedBody = await req.clone().json();
+    } catch {
+      return json({ error: "invalid_json" }, 400);
+    }
+    if (clonedBody.action === "list_repositories") {
+      return listInstallationRepositories(req);
+    }
+    return json({ error: "invalid_action" }, 400);
+  }
 
   // GET /callback?code=...&state=<origin do site>::<org_id>
   // Redirecionado pelo GitHub após o admin criar o App via manifest.
@@ -128,7 +284,7 @@ Deno.serve(async (req) => {
           account_login: null,
           installed_at: new Date().toISOString(),
         },
-        { onConflict: "org_id" },
+        { onConflict: "installation_id" },
       );
       if (error) return htmlPage("Erro", error.message, 500);
     }

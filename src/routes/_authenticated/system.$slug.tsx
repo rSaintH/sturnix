@@ -4,9 +4,18 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase-browser";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+  CommandSeparator,
+} from "@/components/ui/command";
 import {
   Dialog,
   DialogContent,
@@ -17,7 +26,18 @@ import {
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusBadge, type TaskStatus } from "@/components/status-badge";
-import { Plus, Bot, Clock, Settings2, GitBranch } from "lucide-react";
+import {
+  Plus,
+  Bot,
+  Check,
+  ChevronsUpDown,
+  Clock,
+  ExternalLink,
+  Github,
+  LoaderCircle,
+  Settings2,
+  GitBranch,
+} from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { toast } from "sonner";
@@ -230,11 +250,40 @@ function SystemSettingsDialog({
   const [open, setOpen] = useState(false);
   const [repo, setRepo] = useState(system.repo ?? "");
   const [requirePr, setRequirePr] = useState(system.require_pr);
+  const [repoPickerOpen, setRepoPickerOpen] = useState(false);
+  const [repoSearch, setRepoSearch] = useState("");
+
+  const {
+    data: github,
+    isLoading: loadingRepositories,
+    isError: repositoriesUnavailable,
+  } = useQuery({
+    queryKey: ["github-repositories", activeOrg?.id],
+    enabled: open && !!activeOrg,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const { data, error } = await supabase.functions.invoke("github-app", {
+        body: { action: "list_repositories", org_id: activeOrg!.id },
+      });
+      if (error) throw error;
+      return data as {
+        installations: Array<{ id: number; account_login: string | null }>;
+        app_slug: string | null;
+        repositories: Array<{
+          id: number;
+          full_name: string;
+          private: boolean;
+          account_login: string | null;
+        }>;
+      };
+    },
+  });
 
   useEffect(() => {
     if (open) {
       setRepo(system.repo ?? "");
       setRequirePr(system.require_pr);
+      setRepoSearch("");
     }
   }, [open, system.repo, system.require_pr]);
 
@@ -277,17 +326,157 @@ function SystemSettingsDialog({
           }}
           className="space-y-4"
         >
-          <div className="space-y-1.5">
-            <Label htmlFor="repo">Repositório GitHub (org/nome-repo)</Label>
-            <Input
-              id="repo"
-              value={repo}
-              onChange={(e) => setRepo(e.target.value)}
-              placeholder="minha-org/meu-repo"
-            />
+          <div className="space-y-2">
+            <Label id="repo-label">Repositório GitHub</Label>
+            <Popover open={repoPickerOpen} onOpenChange={setRepoPickerOpen}>
+              <PopoverTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  role="combobox"
+                  aria-labelledby="repo-label"
+                  aria-expanded={repoPickerOpen}
+                  className="h-10 w-full justify-between px-3 font-normal"
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <GitBranch className="h-4 w-4 shrink-0 text-muted-foreground" />
+                    <span className={repo ? "truncate" : "truncate text-muted-foreground"}>
+                      {repo || "Selecione um repositório"}
+                    </span>
+                  </span>
+                  {loadingRepositories ? (
+                    <LoaderCircle className="h-4 w-4 shrink-0 animate-spin text-muted-foreground" />
+                  ) : (
+                    <ChevronsUpDown className="h-4 w-4 shrink-0 text-muted-foreground" />
+                  )}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="start" className="w-(--radix-popover-trigger-width) p-0">
+                <Command shouldFilter>
+                  <CommandInput
+                    value={repoSearch}
+                    onValueChange={setRepoSearch}
+                    placeholder="Buscar por organização ou repositório..."
+                  />
+                  <CommandList>
+                    <CommandEmpty>
+                      {loadingRepositories
+                        ? "Carregando repositórios..."
+                        : repositoriesUnavailable
+                          ? "Não foi possível carregar os repositórios."
+                          : github?.installations.length
+                            ? "Nenhum repositório encontrado."
+                            : "Conecte o GitHub para listar repositórios."}
+                    </CommandEmpty>
+                    {Object.entries(
+                      (github?.repositories ?? []).reduce<
+                        Record<string, NonNullable<typeof github>["repositories"]>
+                      >((groups, repository) => {
+                        const account = repository.account_login ?? "Conta GitHub";
+                        (groups[account] ??= []).push(repository);
+                        return groups;
+                      }, {}),
+                    ).map(([account, repositories]) => (
+                      <CommandGroup key={account} heading={account}>
+                        {repositories.map((repository) => (
+                          <CommandItem
+                            key={`${account}-${repository.id}`}
+                            value={repository.full_name}
+                            onSelect={(value) => {
+                              setRepo(value);
+                              setRepoPickerOpen(false);
+                            }}
+                          >
+                            <Github className="text-muted-foreground" />
+                            <span className="min-w-0 flex-1 truncate">{repository.full_name}</span>
+                            {repository.private && (
+                              <span className="text-[11px] text-muted-foreground">privado</span>
+                            )}
+                            <Check
+                              className={
+                                repo === repository.full_name ? "opacity-100" : "opacity-0"
+                              }
+                            />
+                          </CommandItem>
+                        ))}
+                      </CommandGroup>
+                    ))}
+                    <CommandGroup heading="Repositório atual">
+                      {repo && !github?.repositories.some((item) => item.full_name === repo) && (
+                        <CommandItem value={repo} onSelect={() => setRepoPickerOpen(false)}>
+                          <GitBranch className="text-muted-foreground" />
+                          <span className="min-w-0 flex-1 truncate">{repo}</span>
+                          <span className="text-[11px] text-muted-foreground">atual</span>
+                          <Check />
+                        </CommandItem>
+                      )}
+                    </CommandGroup>
+                    {repoSearch && /^[\w.-]+\/[\w.-]+$/.test(repoSearch.trim()) && (
+                      <>
+                        <CommandSeparator />
+                        <CommandGroup heading="Entrada manual">
+                          <CommandItem
+                            value={`manual-${repoSearch}`}
+                            onSelect={() => {
+                              setRepo(repoSearch.trim());
+                              setRepoPickerOpen(false);
+                            }}
+                          >
+                            <Plus /> Usar {repoSearch.trim()}
+                          </CommandItem>
+                        </CommandGroup>
+                      </>
+                    )}
+                  </CommandList>
+                </Command>
+              </PopoverContent>
+            </Popover>
             <p className="text-xs text-muted-foreground">
               Usado pelo loop de PR: o webhook do GitHub conclui a tarefa quando o PR é mergeado.
             </p>
+            {repositoriesUnavailable && (
+              <p className="text-xs text-destructive">
+                A lista está indisponível agora. Digite org/repositório na busca para continuar
+                manualmente.
+              </p>
+            )}
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-xs">
+              {github?.installations.length ? (
+                <>
+                  {github.installations.map((installation) => (
+                    <a
+                      key={installation.id}
+                      href={`https://github.com/settings/installations/${installation.id}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                    >
+                      Gerenciar {installation.account_login ?? "repositórios"}{" "}
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
+                  ))}
+                  {github.app_slug && (
+                    <a
+                      href={`https://github.com/apps/${github.app_slug}/installations/new?state=${encodeURIComponent(activeOrg!.id)}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground"
+                    >
+                      Vincular outra organização do GitHub <ExternalLink className="h-3 w-3" />
+                    </a>
+                  )}
+                </>
+              ) : github?.app_slug ? (
+                <a
+                  href={`https://github.com/apps/${github.app_slug}/installations/new?state=${encodeURIComponent(activeOrg!.id)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                >
+                  Conectar uma organização do GitHub <ExternalLink className="h-3 w-3" />
+                </a>
+              ) : null}
+            </div>
           </div>
           <div className="flex items-center justify-between rounded-lg border p-3">
             <div>
