@@ -1,0 +1,25 @@
+{
+  "name": "workaegis",
+  "version": "0.3.0",
+  "description": "CLI to plug a repository into the Workaegis task queue (docs/WORKAEGIS.md, CLAUDE.md/AGENTS.md, .env).",
+  "type": "module",
+  "bin": {
+    "workaegis": "index.mjs"
+  },
+  "files": [
+    "index.mjs",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "workaegis",
+    "claude-code",
+    "codex",
+    "agent",
+    "task-queue",
+    "cli"
+  ],
+  "license": "MIT"
+}

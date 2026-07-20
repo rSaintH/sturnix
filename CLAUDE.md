@@ -1,0 +1,1 @@
+leia /home/rafa/workspace/agent-queue/docs/CONTEXTO.md para se contextualizar do sistema

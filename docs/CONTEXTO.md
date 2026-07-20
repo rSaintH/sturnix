@@ -1,0 +1,193 @@
+# Workaegis — contexto do sistema (leia antes de qualquer integração)
+
+Este documento explica **como o sistema funciona** para agentes que forem trabalhar
+nele. Leia por inteiro antes de mexer em schema, RLS, edge functions ou frontend.
+Integrações externas específicas (ex.: intake por Google Chat) **não** fazem parte
+deste documento — aqui é só o núcleo do produto.
+
+---
+
+## 1. O que é
+
+Workaegis é uma **fila de tarefas para agentes de código** (Claude Code / Codex),
+multi-tenant por organização. Humanos criam tarefas pela interface web; agentes
+consomem e concluem via API (edge functions do Supabase), com loop de PR no GitHub e
+observabilidade de execução.
+
+- Consumidor da fila = **máquina** (agente), não pessoa. `claim` é atômico.
+- Todo dado de negócio pertence a uma **org**. Usuários têm **roles** por org.
+
+## 2. Stack (não trocar)
+
+- Frontend: **Vite + React + TypeScript**, **TanStack Router** (file-based em
+  `src/routes/`) + **TanStack Query**.
+- Backend: **Supabase** — Auth (Google OAuth **nativo**), Postgres, Storage,
+  Realtime, Edge Functions (**Deno**).
+- Deploy do frontend: Vercel (as env `VITE_SUPABASE_URL` e
+  `VITE_SUPABASE_PUBLISHABLE_KEY` precisam estar setadas lá; senão cai no fallback do
+  projeto antigo em [supabase-browser.ts](../src/lib/supabase-browser.ts)).
+
+## 3. Projeto Supabase
+
+- Projeto atual: **workaegis**, ref `udljbavgkwtikshrejei`
+  (`https://udljbavgkwtikshrejei.supabase.co`).
+- Este repo foi derivado de `agent-whisperer-queue` (single-user). A rewrite
+  multi-org está especificada em [docs/plano2.md](plano2.md) — leitura obrigatória
+  para entender decisões de orgs/roles/RLS.
+- Todas as edge functions têm `verify_jwt = false` em
+  [supabase/config.toml](../supabase/config.toml) — cada função valida sua própria
+  autenticação.
+
+## 4. Modelo multi-org
+
+Tabelas de identidade:
+
+- `orgs` — `id, name, slug (único), allowed_domains text[] (NULL = sem restrição),
+  created_by, created_at`.
+- `org_members` — `(org_id, user_id) PK, role`. Roles: **owner / admin / member**.
+  - `member`: vê tudo da org; cria tarefas; edita/deleta só as próprias; gerencia as
+    próprias API keys.
+  - `admin`: tudo do member + gerencia systems, membros, convites, config da org e
+    qualquer tarefa/attachment/key da org.
+  - `owner`: tudo do admin + deletar a org. Toda org mantém **≥1 owner** (trigger
+    `protect_last_owner`).
+- `org_invites` — convite por `email` **ou** `link` (token hash). `allowed_domains`
+  na org bloqueia link e restringe email por domínio.
+- `github_installations` — instalação do GitHub App vinculada a uma org.
+
+Criação de org é **self-serve** (qualquer usuário autenticado cria e vira owner;
+pode pertencer a várias orgs).
+
+### Acesso ao site vs. acesso à org
+
+- **Site não é restrito por domínio.** Qualquer conta Google loga
+  ([auth.tsx](../src/routes/auth.tsx) — sem `hd`, sem gate). Não reintroduza trava de
+  domínio global.
+- **Org pode se restringir** por `allowed_domains` (feature opcional, por org). É o
+  único mecanismo de domínio; mantê-lo.
+
+## 5. Tabelas de negócio (todas com `org_id`)
+
+`systems`, `tasks`, `task_attachments`, `api_keys` — todas têm `org_id NOT NULL`.
+`task_events` **não** tem `org_id` (visibilidade deriva da task).
+
+- `systems` — um repo/projeto. Colunas: `name, slug (único por org), repo,
+  require_pr, org_id, user_id`.
+- `tasks` — `title, prompt, priority, status, system_id, org_id, user_id` + campos de
+  observabilidade (`agent_name, model, pr_url, branch, commit_sha, files_touched,
+  git_diff_stat, tokens_used, duration_seconds, ...`).
+- `task_attachments` — arquivos da task; `storage_path` no bucket
+  `task-attachments`. Path: `{org_id}/{task_id}/{arquivo}` (inputs) e
+  `{org_id}/{task_id}/output/{arquivo}` (outputs do agente).
+- `api_keys` — `user_id + org_id`. A chave dá ao agente visão das tarefas da **org
+  inteira**. `user_id` = dono (auditoria/revogação). Prefixo da chave: `aq_...`
+  (contrato funcional — não renomear).
+
+### RLS
+
+Helpers `SECURITY DEFINER` evitam recursão: `is_org_member(uuid)`,
+`is_org_admin(uuid)`, `org_role(uuid)`. Padrão geral:
+
+- SELECT de dados da org → `is_org_member(org_id)`.
+- Gerência (systems, config) → `is_org_admin(org_id)`.
+- Tasks/attachments/keys: dono (`user_id = auth.uid()`) ou admin.
+
+RPCs: `create_org`, `create_org_invite`, `accept_org_invite`,
+`org_members_with_email` (todas SECURITY DEFINER, validam permissão internamente).
+
+## 6. Ciclo de vida da task
+
+```
+pending ──claim──▶ in_progress ──complete──▶ completed        (system sem require_pr)
+                     │
+                     └─complete c/ pr_url─▶ in_review ──PR merge──▶ completed
+                                              └──PR fechado s/ merge──▶ pending
+
+in_progress ──fail──▶ failed        in_progress ──release──▶ pending
+```
+
+- Fila visível ao agente = `status = pending`. `claim` é **atômico** (409 se outro
+  levou).
+- `require_pr = true` no system: `complete` exige `pr_url` (senão 422); task fica
+  `in_review` e o `github-webhook` conclui no merge; PR fechado sem merge devolve à
+  fila.
+
+## 7. Edge functions
+
+| Função | Auth | Papel |
+|---|---|---|
+| `agent-api` | header `X-API-Key` (`aq_...`) | API dos agentes, **escopada por `org_id`** resolvido da chave |
+| `github-webhook` | HMAC `X-Hub-Signature-256` | Eventos `pull_request`/`installation`, transiciona tasks |
+| `github-app` | redirects do GitHub | Criação (manifest) + `/setup` da instalação por org |
+
+`agent-api` — endpoints (contrato HTTP estável):
+
+- `GET /systems`, `GET /tasks`, `GET /tasks/:id`
+- `POST /tasks/:id/claim`, `/complete`, `/fail`, `/release`, `/output-attachment`
+
+Tudo filtrado por `org_id` da chave (a chave enxerga a org inteira, inclusive tasks
+de outros membros). Templates de CLAUDE.md/AGENTS.md por projeto ficam na página
+`/docs` do site.
+
+## 8. GitHub App fixo da plataforma
+
+Um **único App** da plataforma; cada org **instala** nos próprios repos.
+
+- Credenciais globais em `github_app` (app_id, slug, site_origin) e
+  `github_app_secrets` (pem, webhook_secret, client_id, client_secret) — **só service
+  role** lê.
+- App atual: slug `workaegis`, app_id `4347842`. Instalação por org grava
+  `github_installations{org_id, installation_id}`.
+- Fluxo: `/github` → "Instalar" →
+  `github.com/apps/{slug}/installations/new?state={org_id}` → GitHub chama a Setup URL
+  (`.../functions/v1/github-app/setup`) → upsert da installation.
+- `github_app.site_origin` é usado no redirect pós-install. Em produção, apontar para
+  a URL do Vercel (hoje pode estar `http://localhost:8080`).
+
+## 9. Autenticação
+
+- Login: `supabase.auth.signInWithOAuth({ provider: "google", ... })` **nativo**.
+  **Não** usar a wrapper `@/integrations/former-tool` (aponta para o former-tool Cloud do
+  projeto antigo → 404).
+- Google OAuth precisa estar habilitado no projeto Supabase + redirect
+  `https://<ref>.supabase.co/auth/v1/callback` no OAuth client do Google +
+  `site_url`/`uri_allow_list` cobrindo a origem do app.
+
+## 10. Frontend
+
+- Guard: [_authenticated/route.tsx](../src/routes/_authenticated/route.tsx) só checa
+  sessão (sem gate de domínio). Layout monta `OrgProvider`.
+- Org ativa: [hooks/use-org.tsx](../src/hooks/use-org.tsx). Persistida em
+  `localStorage` (`agentqueue.active_org`). Sem org → `/onboarding`. Expõe
+  `{ orgs, activeOrg, activeRole, setActiveOrg, loading }`.
+- Toda listagem filtra `.eq("org_id", activeOrg.id)`; todo insert inclui `org_id`.
+  Trocar de org invalida as queries.
+- Header ([app-header.tsx](../src/components/app-header.tsx)): 2 linhas — linha 1
+  contexto (logo Workaegis + seletor de org + tema/sair), linha 2 navegação (dentro
+  da org). Nav é hierarquicamente subordinada à org.
+- Tema: classe `.dark` em `<html>` (Tailwind class-based). Chave `aq-theme`. Logo é
+  theme-aware (`public/logo-light.png` claro, `public/logo-dark.png` escuro; favicon
+  `public/favicon.png`).
+
+## 11. Convenções de desenvolvimento
+
+- **Migrations**: sempre arquivo novo versionado em `supabase/migrations/` (prefixo
+  timestamp), idempotente (`IF NOT EXISTS`, `DROP POLICY IF EXISTS`). Nunca editar
+  migration já aplicada.
+- **Types**: atualizar [src/integrations/supabase/types.ts](../src/integrations/supabase/types.ts)
+  manualmente a cada mudança de schema, mantendo o formato gerado.
+- Comentários e textos em **pt-BR**. Manter padrões de query/erro existentes.
+- **Não** alterar o visual/tema aprovado sem pedido.
+- Validar ao fim de cada mudança: `npm run build` + `npm run lint`.
+
+## 12. Gotchas / regras
+
+- Chaves internas de estado (`agentqueue.active_org`, `agentqueue.auth_return_to`,
+  `aq-theme`, prefixo `aq_` das API keys) são **funcionais** — não renomear em
+  rebrand.
+- Nada de hardcode de org específica. Onde precisar de uma org de destino fora do
+  contexto de usuário, resolver por config/env, não por slug fixo.
+- Ambiente former-tool pode **regenerar/sobrescrever** arquivos auto-gerados; se um edit
+  reverter sozinho, é isso.
+- O arquivo é para dev/agentes; não expõe segredos. Credenciais ficam em
+  Supabase (secrets / tabelas service-role), nunca no repo.

@@ -1,9 +1,9 @@
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 
-const FALLBACK_SUPABASE_URL = "https://dirrpchpvnfeoucadwcc.supabase.co";
-const FALLBACK_SUPABASE_PUBLISHABLE_KEY = "sb_publishable_LmIF_gCiHkONQDg6HLHRIw_rr4Sltd1";
-export const SUPABASE_PROJECT_REF = "dirrpchpvnfeoucadwcc";
+const FALLBACK_SUPABASE_URL = "https://udljbavgkwtikshrejei.supabase.co";
+const FALLBACK_SUPABASE_PUBLISHABLE_KEY = "sb_publishable_b4OvkLN-KoF_8jhGmAxBpw_VzXIeq99";
+export const SUPABASE_PROJECT_REF = "udljbavgkwtikshrejei";
 
 function isNewSupabaseApiKey(value: string): boolean {
   return value.startsWith("sb_publishable_") || value.startsWith("sb_secret_");

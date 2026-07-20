@@ -1,4 +1,4 @@
-// AgentQueue — fluxo de criação do GitHub App via manifest.
+// Workaegis — fluxo de criação do GitHub App via manifest.
 // O site envia o manifest para o GitHub; o GitHub redireciona para
 // /callback com um código temporário, que é trocado pelas credenciais
 // do App (app_id, PEM, webhook_secret). Depois da instalação, o GitHub
@@ -51,7 +51,7 @@ Deno.serve(async (req) => {
       method: "POST",
       headers: {
         Accept: "application/vnd.github+json",
-        "User-Agent": "AgentQueue",
+        "User-Agent": "Workaegis",
         "X-GitHub-Api-Version": "2022-11-28",
       },
     });
@@ -60,7 +60,7 @@ Deno.serve(async (req) => {
       console.error("manifest conversion failed", ghRes.status, "code_len", code.length, detail);
       const hint =
         ghRes.status === 404
-          ? 'O código de criação expirou ou já foi usado (ele vale por poucos minutos e uma única vez). Volte ao AgentQueue e clique em "Criar GitHub App" novamente. Se você já criou um App na organização, apague-o em Settings → Developer settings → GitHub Apps antes de refazer.'
+          ? 'O código de criação expirou ou já foi usado (ele vale por poucos minutos e uma única vez). Volte ao Workaegis e clique em "Criar GitHub App" novamente. Se você já criou um App na organização, apague-o em Settings → Developer settings → GitHub Apps antes de refazer.'
           : detail;
       return htmlPage("Erro na conversão", `GitHub respondeu ${ghRes.status}. ${hint}`, 502);
     }
@@ -115,7 +115,7 @@ Deno.serve(async (req) => {
     if (!orgId) {
       return htmlPage(
         "Instalação sem organização",
-        "Refaça a instalação a partir da página de GitHub do AgentQueue para vinculá-la à organização correta.",
+        "Refaça a instalação a partir da página de GitHub do Workaegis para vinculá-la à organização correta.",
         400,
       );
     }
@@ -138,7 +138,7 @@ Deno.serve(async (req) => {
     }
     return htmlPage(
       "Instalação concluída",
-      "O GitHub App foi instalado. Pode fechar esta aba e voltar ao AgentQueue.",
+      "O GitHub App foi instalado. Pode fechar esta aba e voltar ao Workaegis.",
     );
   }
 

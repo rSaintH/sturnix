@@ -1,4 +1,4 @@
-project_id = "dirrpchpvnfeoucadwcc"
+project_id = "udljbavgkwtikshrejei"
 
 [functions.agent-api]
 verify_jwt = false
@@ -7,4 +7,7 @@ verify_jwt = false
 verify_jwt = false
 
 [functions.github-app]
+verify_jwt = false
+
+[functions.gchat-webhook]
 verify_jwt = false

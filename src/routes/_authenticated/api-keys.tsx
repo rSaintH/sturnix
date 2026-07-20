@@ -93,7 +93,9 @@ function ApiKeysPage() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Chaves de API</h1>
           <p className="text-sm text-muted-foreground">
-            Use estas chaves no header <code>X-API-Key</code> ao chamar a API do agente.
+            Escopadas à organização{" "}
+            <span className="font-medium text-foreground">{activeOrg?.name ?? "—"}</span>. Use no
+            header <code>X-API-Key</code> ao chamar a API do agente.
           </p>
         </div>
         <Dialog open={open} onOpenChange={setOpen}>

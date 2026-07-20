@@ -1,12 +1,14 @@
-// AgentQueue — API pública para agentes de IA.
+// Workaegis — API pública para agentes de IA.
 // Autenticação via header X-API-Key. Todas as queries usam service role
 // mas SEMPRE são filtradas por org_id resolvido a partir da chave.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { claudeRef, workaegisMd } from "../_shared/workaegis-templates.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const BUCKET = "task-attachments";
+const API_BASE = `${SUPABASE_URL}/functions/v1/agent-api`;
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -138,6 +140,41 @@ Deno.serve(async (req) => {
       return json({ systems: withCounts });
     }
 
+    // GET /setup-template?system=<slug>
+    // Used by the `workaegis init` CLI. Returns the files to write into the repo,
+    // with API_BASE already filled in. If `system` matches an org slug, it also
+    // fills in SYSTEM_SLUG and returns the system data.
+    if (req.method === "GET" && path === "/setup-template") {
+      const slugParam = url.searchParams.get("system");
+      let system: {
+        slug: string;
+        name: string;
+        repo: string | null;
+        require_pr: boolean;
+      } | null = null;
+      if (slugParam) {
+        const { data } = await sb
+          .from("systems")
+          .select("slug, name, repo, require_pr")
+          .eq("org_id", orgId)
+          .eq("slug", slugParam)
+          .maybeSingle();
+        system = data ?? null;
+      }
+      return json({
+        api_base: API_BASE,
+        system,
+        system_matched: !!system,
+        files: {
+          "docs/WORKAEGIS.md": workaegisMd({
+            apiBase: API_BASE,
+            systemSlug: system?.slug,
+          }),
+          claude_ref: claudeRef(),
+        },
+      });
+    }
+
     // GET /tasks
     if (req.method === "GET" && path === "/tasks") {
       const status = url.searchParams.get("status") ?? "pending";
@@ -257,7 +294,7 @@ Deno.serve(async (req) => {
             {
               error: "pr_required",
               message:
-                "Este sistema exige PR: crie a branch agentqueue/{task_id_curto}, abra o PR e envie pr_url no complete.",
+                "This system requires a PR: create the workaegis/{short_task_id} branch, open the PR and send pr_url on complete.",
             },
             422,
           );
