@@ -32,6 +32,15 @@ export const github = {
     step3Configure: "Configurar",
     step3After:
       " e preencha o repositório usando a lista das organizações conectadas. O ciclo fica: agente abre PR → tarefa em revisão → merge → concluída.",
+    step4Title: "Integração Vercel",
+    step4Description:
+      "Conecte a Vercel para cruzar o commit de cada tarefa com o deployment correspondente (leitura apenas: Deployments e Projects).",
+    vercelConnected: "Conectado",
+    vercelConnectedTeam: "Time conectado: {{team}}",
+    connectVercel: "Conectar Vercel",
+    reconnectVercel: "Reconectar Vercel",
+    vercelConnectError: "Não foi possível iniciar a conexão com a Vercel.",
+    vercelInstalled: "Vercel conectada!",
   },
   en: {
     appInstalled: "GitHub App installed!",
@@ -66,5 +75,14 @@ export const github = {
     step3Configure: "Configure",
     step3After:
       " and fill in the repository using the list of connected organizations. The cycle: agent opens PR → task in review → merge → completed.",
+    step4Title: "Vercel integration",
+    step4Description:
+      "Connect Vercel to cross-reference each task's commit with its deployment (read-only: Deployments and Projects).",
+    vercelConnected: "Connected",
+    vercelConnectedTeam: "Connected team: {{team}}",
+    connectVercel: "Connect Vercel",
+    reconnectVercel: "Reconnect Vercel",
+    vercelConnectError: "Could not start the Vercel connection.",
+    vercelInstalled: "Vercel connected!",
   },
 } as const;

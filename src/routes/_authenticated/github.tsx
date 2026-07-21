@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { CheckCircle2, ExternalLink, Github } from "lucide-react";
+import { CheckCircle2, ExternalLink, Github, Rocket } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -48,15 +48,51 @@ function GithubPage() {
     refetchInterval: (query) => (query.state.data?.length ? false : 5000),
   });
 
+  const { data: vercelStatus, isLoading: loadingVercel } = useQuery({
+    queryKey: ["vercel-status", activeOrg?.id],
+    enabled: !!activeOrg,
+    queryFn: async () => {
+      const { data, error } = await supabase.functions.invoke("vercel-app", {
+        body: { action: "status", org_id: activeOrg!.id },
+      });
+      if (error) throw error;
+      return data as { connected: boolean; team_id: string | null };
+    },
+  });
+
+  const connectVercel = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await supabase.functions.invoke("vercel-app", {
+        body: {
+          action: "authorize_url",
+          org_id: activeOrg!.id,
+          site_origin: window.location.origin,
+        },
+      });
+      if (error) throw error;
+      return data as { url: string };
+    },
+    onSuccess: (data) => {
+      window.location.href = data.url;
+    },
+    onError: () => toast.error(t("vercelConnectError")),
+  });
+
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("installed") === "1") {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("installed") === "1") {
       toast.success(t("appInstalled"));
       window.history.replaceState(null, "", window.location.pathname);
       void queryClient.invalidateQueries({ queryKey: ["github-installations"] });
     }
+    if (params.get("vercel_installed") === "1") {
+      toast.success(t("vercelInstalled"));
+      window.history.replaceState(null, "", window.location.pathname);
+      void queryClient.invalidateQueries({ queryKey: ["vercel-status"] });
+    }
   }, [queryClient, t]);
 
-  if (!activeOrg || loadingApp || loadingInstallation) {
+  if (!activeOrg || loadingApp || loadingInstallation || loadingVercel) {
     return <Skeleton className="mx-auto h-48 w-full max-w-2xl rounded-lg" />;
   }
 
@@ -181,6 +217,31 @@ function GithubPage() {
           <strong>{t("step3Configure")}</strong>
           {t("step3After")}
         </p>
+      </StepCard>
+
+      <StepCard
+        step={4}
+        title={t("step4Title")}
+        done={!!vercelStatus?.connected}
+        doneLabel={t("vercelConnected")}
+      >
+        <p className="text-sm text-muted-foreground">{t("step4Description")}</p>
+        {vercelStatus?.connected && vercelStatus.team_id && (
+          <p className="mt-2 rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
+            {t("vercelConnectedTeam", { team: vercelStatus.team_id })}
+          </p>
+        )}
+        {canManage && (
+          <Button
+            className="mt-3"
+            variant={vercelStatus?.connected ? "outline" : "default"}
+            onClick={() => connectVercel.mutate()}
+            disabled={connectVercel.isPending}
+          >
+            <Rocket className="mr-1 h-4 w-4" />
+            {vercelStatus?.connected ? t("reconnectVercel") : t("connectVercel")}
+          </Button>
+        )}
       </StepCard>
     </div>
   );
