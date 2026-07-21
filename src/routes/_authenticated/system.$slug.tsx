@@ -41,7 +41,7 @@ function SystemPage() {
   const { tab } = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const qc = useQueryClient();
-  const { activeOrg, activeRole } = useOrg();
+  const { activeOrg, activeRole, setActiveOrg } = useOrg();
   const t = useT("system");
   const { locale } = useLocale();
 
@@ -51,20 +51,29 @@ function SystemPage() {
     navigate({ search: { tab: value }, replace: true });
   };
 
-  const { data: system } = useQuery({
+  const { data: system, isLoading: systemLoading } = useQuery({
     queryKey: ["system", activeOrg?.id, slug],
     enabled: !!activeOrg,
     queryFn: async () => {
+      // Resolve o slug em TODAS as orgs do usuário (RLS já filtra o que ele vê),
+      // priorizando a org ativa. Assim um deep-link para um sistema de outra org
+      // não cai em tela vazia — trocamos a org ativa no efeito abaixo.
       const { data, error } = await supabase
         .from("systems")
-        .select("id, name, slug, description, repo, require_pr")
-        .eq("org_id", activeOrg!.id)
-        .eq("slug", slug)
-        .maybeSingle();
+        .select("id, name, slug, description, repo, require_pr, org_id")
+        .eq("slug", slug);
       if (error) throw error;
-      return data;
+      if (!data?.length) return null;
+      return data.find((s) => s.org_id === activeOrg!.id) ?? data[0];
     },
   });
+
+  // Se o sistema pertence a outra org, ativa essa org (mantém topo e página em sincronia).
+  useEffect(() => {
+    if (system && activeOrg && system.org_id !== activeOrg.id) {
+      setActiveOrg(system.org_id);
+    }
+  }, [system, activeOrg, setActiveOrg]);
 
   const deploymentsQuery = useSystemDeployments({
     orgId: activeOrg?.id,
@@ -75,7 +84,7 @@ function SystemPage() {
 
   const { data: tasks, isLoading } = useQuery({
     queryKey: ["tasks", activeOrg?.id, "system", system?.id],
-    enabled: !!activeOrg && !!system?.id,
+    enabled: !!activeOrg && !!system?.id && system?.org_id === activeOrg?.id,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("tasks")
@@ -107,8 +116,24 @@ function SystemPage() {
     };
   }, [activeOrg, system?.id, qc]);
 
-  if (!system) {
+  // Ainda carregando ou trocando de org (deep-link para outra org).
+  if (systemLoading || (system && activeOrg && system.org_id !== activeOrg.id)) {
     return <Skeleton className="h-64 w-full rounded-lg" />;
+  }
+
+  // Slug não existe em nenhuma org do usuário.
+  if (!system) {
+    return (
+      <div className="rounded-lg border border-dashed p-10 text-center">
+        <p className="text-sm text-muted-foreground">{t("notFound", { slug })}</p>
+        <Link
+          to="/dashboard"
+          className="mt-2 inline-block text-sm font-medium text-primary hover:underline"
+        >
+          {t("breadcrumbSystems")}
+        </Link>
+      </div>
+    );
   }
 
   const filtered = (tasks ?? []).filter((t) => t.status === tab);

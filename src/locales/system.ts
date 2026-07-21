@@ -1,6 +1,7 @@
 export const system = {
   pt: {
     breadcrumbSystems: "Sistemas",
+    notFound: "Sistema “{{slug}}” não encontrado nas suas organizações.",
     prRequired: "PR obrigatório",
     newTask: "Nova tarefa",
     tabPending: "Pendentes",
@@ -25,6 +26,7 @@ export const system = {
   },
   en: {
     breadcrumbSystems: "Systems",
+    notFound: "System “{{slug}}” not found in your organizations.",
     prRequired: "PR required",
     newTask: "New task",
     tabPending: "Pending",
