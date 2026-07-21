@@ -25,6 +25,21 @@ async function errorCode(error: unknown): Promise<string> {
 }
 
 async function syncDeployments(orgId: string, systemId: string) {
+  // Tenta a API oficial da Vercel (token da org) primeiro; se a org ainda não
+  // conectou a Integration, cai para a heurística via GitHub Deployments.
+  const vercel = await supabase.functions.invoke("vercel-app", {
+    body: { action: "sync_deployments", org_id: orgId, system_id: systemId },
+  });
+  if (!vercel.error && !vercel.data?.error) {
+    return (vercel.data?.deployments ?? []) as SystemDeployment[];
+  }
+  const vercelErrorCode = vercel.error
+    ? await errorCode(vercel.error)
+    : String(vercel.data?.error ?? "");
+  if (vercelErrorCode !== "vercel_not_connected") {
+    throw new DeploymentSyncError(vercelErrorCode);
+  }
+
   const { data, error } = await supabase.functions.invoke("github-app", {
     body: { action: "sync_deployments", org_id: orgId, system_id: systemId },
   });

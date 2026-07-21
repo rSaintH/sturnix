@@ -112,6 +112,131 @@ async function status(req: Request) {
   return json({ connected: !!data, team_id: data?.team_id ?? null });
 }
 
+type VercelDeployment = {
+  uid: string;
+  url: string;
+  name: string;
+  readyState: string;
+  target?: string | null;
+  createdAt: number;
+  inspectorUrl?: string | null;
+  meta?: Record<string, string | undefined>;
+};
+
+function mapState(readyState: string) {
+  const value = readyState.toUpperCase();
+  if (value === "READY") return "success";
+  if (value === "ERROR") return "failure";
+  if (value === "CANCELED") return "inactive";
+  if (value === "BUILDING" || value === "INITIALIZING") return "pending";
+  if (value === "QUEUED") return "queued";
+  return "pending";
+}
+
+// POST { action: "sync_deployments", org_id, system_id }
+// Busca deployments direto na API da Vercel (token da org), filtrando pelo
+// repositório do system. Substitui a heurística via GitHub Deployments.
+async function syncDeployments(req: Request) {
+  let body: { org_id?: string; system_id?: string } = {};
+  try {
+    body = await req.json();
+  } catch {
+    return json({ error: "invalid_json" }, 400);
+  }
+  if (!body.org_id) return json({ error: "org_id_required" }, 400);
+  if (!body.system_id) return json({ error: "system_id_required" }, 400);
+
+  const db = sb();
+  const userId = await requireOrgMember(db, req, body.org_id);
+  if (!userId) return json({ error: "forbidden" }, 403);
+
+  const [{ data: installation }, { data: system }] = await Promise.all([
+    db
+      .from("vercel_installations")
+      .select("access_token, team_id")
+      .eq("org_id", body.org_id)
+      .maybeSingle(),
+    db.from("systems").select("id, repo").eq("id", body.system_id).eq("org_id", body.org_id).maybeSingle(),
+  ]);
+
+  if (!installation) return json({ error: "vercel_not_connected" }, 404);
+  if (!system) return json({ error: "system_not_found" }, 404);
+  if (!system.repo) return json({ deployments: [] });
+
+  const [owner, repository, ...extra] = system.repo.split("/");
+  if (!owner || !repository || extra.length) return json({ error: "invalid_repository" }, 400);
+
+  const listUrl = new URL("https://api.vercel.com/v6/deployments");
+  listUrl.searchParams.set("limit", "40");
+  if (installation.team_id) listUrl.searchParams.set("teamId", installation.team_id);
+
+  const vercelRes = await fetch(listUrl, {
+    headers: { Authorization: `Bearer ${installation.access_token}` },
+  });
+  if (vercelRes.status === 401 || vercelRes.status === 403) {
+    return json({ error: "vercel_permission_required" }, 403);
+  }
+  if (!vercelRes.ok) {
+    console.error("vercel deployments list failed", vercelRes.status, await vercelRes.text());
+    return json({ error: "vercel_deployments_unavailable" }, 502);
+  }
+  const vercelBody = (await vercelRes.json()) as { deployments: VercelDeployment[] };
+
+  const matches = vercelBody.deployments.filter((deployment) => {
+    const meta = deployment.meta ?? {};
+    const repoOrg = meta.githubCommitOrg ?? meta.githubOrg;
+    const repoName = meta.githubCommitRepo ?? meta.githubRepo;
+    return (
+      repoOrg?.toLowerCase() === owner.toLowerCase() &&
+      repoName?.toLowerCase() === repository.toLowerCase()
+    );
+  });
+
+  const syncedAt = new Date().toISOString();
+  const rows = matches.map((deployment) => {
+    const meta = deployment.meta ?? {};
+    return {
+      org_id: body.org_id,
+      system_id: system.id,
+      github_deployment_id: deployment.uid,
+      github_status_id: deployment.readyState,
+      provider: "vercel",
+      state: mapState(deployment.readyState),
+      environment: deployment.target ?? "preview",
+      git_ref: meta.githubCommitRef ?? null,
+      commit_sha: meta.githubCommitSha ?? null,
+      description: meta.githubCommitMessage ?? null,
+      environment_url: deployment.url ? `https://${deployment.url}` : null,
+      log_url: deployment.inspectorUrl ?? null,
+      deployed_at: new Date(deployment.createdAt).toISOString(),
+      updated_at: new Date(deployment.createdAt).toISOString(),
+      synced_at: syncedAt,
+    };
+  });
+
+  const { error: deleteError } = await db
+    .from("system_deployments")
+    .delete()
+    .eq("system_id", system.id);
+  if (deleteError) return json({ error: deleteError.message }, 500);
+
+  if (rows.length) {
+    const { error: upsertError } = await db
+      .from("system_deployments")
+      .upsert(rows, { onConflict: "system_id,github_deployment_id" });
+    if (upsertError) return json({ error: upsertError.message }, 500);
+  }
+
+  const { data: deployments, error: selectError } = await db
+    .from("system_deployments")
+    .select("*")
+    .eq("system_id", system.id)
+    .order("updated_at", { ascending: false })
+    .limit(12);
+  if (selectError) return json({ error: selectError.message }, 500);
+  return json({ deployments: deployments ?? [] });
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   const url = new URL(req.url);
@@ -127,6 +252,7 @@ Deno.serve(async (req) => {
     }
     if (clonedBody.action === "authorize_url") return authorizeUrl(req);
     if (clonedBody.action === "status") return status(req);
+    if (clonedBody.action === "sync_deployments") return syncDeployments(req);
     return json({ error: "invalid_action" }, 400);
   }
 
