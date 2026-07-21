@@ -27,22 +27,22 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useOrg, type OrgRole } from "@/hooks/use-org";
 import { supabase } from "@/lib/supabase-browser";
+import { useT } from "@/lib/i18n";
 
 export const Route = createFileRoute("/_authenticated/org")({ component: OrgSettingsPage });
 
 type InviteRole = "admin" | "member";
 
 function OrgSettingsPage() {
+  const t = useT("org");
   const { activeOrg, activeRole } = useOrg();
 
   if (!activeOrg) return <Skeleton className="h-64 w-full rounded-lg" />;
   if (activeRole !== "admin" && activeRole !== "owner") {
     return (
       <div className="rounded-lg border bg-card p-8 text-center">
-        <h1 className="text-lg font-semibold">Acesso negado</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Apenas administradores e owners podem alterar esta organização.
-        </p>
+        <h1 className="text-lg font-semibold">{t("accessDenied")}</h1>
+        <p className="mt-1 text-sm text-muted-foreground">{t("accessDeniedDesc")}</p>
       </div>
     );
   }
@@ -57,6 +57,7 @@ function OrgAdminSettings({
   org: { id: string; name: string; slug: string; allowed_domains: string[] | null };
   activeRole: OrgRole;
 }) {
+  const t = useT("org");
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [name, setName] = useState(org.name);
@@ -112,7 +113,7 @@ function OrgAdminSettings({
       if (error) throw error;
     },
     onSuccess: async () => {
-      toast.success("Organização atualizada");
+      toast.success(t("orgUpdated"));
       setGeneratedLink(null);
       await queryClient.invalidateQueries({ queryKey: ["org-memberships"] });
     },
@@ -129,7 +130,7 @@ function OrgAdminSettings({
       if (error) throw error;
     },
     onSuccess: () => {
-      toast.success("Papel atualizado");
+      toast.success(t("roleUpdated"));
       void queryClient.invalidateQueries({ queryKey: ["org-members", org.id] });
       void queryClient.invalidateQueries({ queryKey: ["org-memberships"] });
     },
@@ -146,7 +147,7 @@ function OrgAdminSettings({
       if (error) throw error;
     },
     onSuccess: () => {
-      toast.success("Membro removido");
+      toast.success(t("memberRemoved"));
       void queryClient.invalidateQueries({ queryKey: ["org-members", org.id] });
       void queryClient.invalidateQueries({ queryKey: ["org-memberships"] });
     },
@@ -164,7 +165,7 @@ function OrgAdminSettings({
       if (error) throw error;
     },
     onSuccess: () => {
-      toast.success("Convite registrado");
+      toast.success(t("inviteCreated"));
       setInviteEmail("");
       void queryClient.invalidateQueries({ queryKey: ["org-invites", org.id] });
     },
@@ -207,7 +208,7 @@ function OrgAdminSettings({
       if (error) throw error;
     },
     onSuccess: () => {
-      toast.success("Convite cancelado");
+      toast.success(t("inviteCancelled"));
       void queryClient.invalidateQueries({ queryKey: ["org-invites", org.id] });
     },
     onError: (error) => toast.error(error.message),
@@ -219,7 +220,7 @@ function OrgAdminSettings({
       if (error) throw error;
     },
     onSuccess: async () => {
-      toast.success("Organização excluída");
+      toast.success(t("orgDeleted"));
       await queryClient.invalidateQueries({ queryKey: ["org-memberships"] });
       navigate({ to: "/onboarding" });
     },
@@ -229,12 +230,12 @@ function OrgAdminSettings({
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Configurações da organização</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">{t("title")}</h1>
         <p className="text-sm text-muted-foreground">{org.slug}</p>
       </div>
 
       <section className="rounded-lg border bg-card p-5">
-        <h2 className="text-sm font-semibold">Dados da organização</h2>
+        <h2 className="text-sm font-semibold">{t("orgData")}</h2>
         <form
           className="mt-4 grid gap-4 sm:grid-cols-2"
           onSubmit={(event) => {
@@ -243,7 +244,7 @@ function OrgAdminSettings({
           }}
         >
           <div className="space-y-1.5">
-            <Label htmlFor="settings-name">Nome</Label>
+            <Label htmlFor="settings-name">{t("nameLabel")}</Label>
             <Input
               id="settings-name"
               value={name}
@@ -252,20 +253,18 @@ function OrgAdminSettings({
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="settings-domains">Domínios permitidos</Label>
+            <Label htmlFor="settings-domains">{t("allowedDomains")}</Label>
             <Input
               id="settings-domains"
               value={domains}
               onChange={(event) => setDomains(event.target.value)}
-              placeholder="empresa.com.br, parceira.com"
+              placeholder={t("domainsPlaceholder")}
             />
-            <p className="text-xs text-muted-foreground">
-              Separe por vírgulas. Vazio permite qualquer domínio e links de convite.
-            </p>
+            <p className="text-xs text-muted-foreground">{t("domainsHelp")}</p>
           </div>
           <div className="sm:col-span-2 sm:text-right">
             <Button type="submit" disabled={saveOrg.isPending || !name.trim()}>
-              Salvar alterações
+              {t("saveChanges")}
             </Button>
           </div>
         </form>
@@ -273,8 +272,8 @@ function OrgAdminSettings({
 
       <section className="rounded-lg border bg-card">
         <div className="border-b p-5">
-          <h2 className="text-sm font-semibold">Membros</h2>
-          <p className="text-xs text-muted-foreground">Gerencie papéis e acesso à organização.</p>
+          <h2 className="text-sm font-semibold">{t("members")}</h2>
+          <p className="text-xs text-muted-foreground">{t("membersSubtitle")}</p>
         </div>
         {loadingMembers ? (
           <div className="p-5">
@@ -287,7 +286,7 @@ function OrgAdminSettings({
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">{member.email}</p>
                   <p className="text-xs text-muted-foreground">
-                    Desde {new Date(member.created_at).toLocaleDateString("pt-BR")}
+                    {t("since", { date: new Date(member.created_at).toLocaleDateString("pt-BR") })}
                   </p>
                 </div>
                 <Select
@@ -300,15 +299,15 @@ function OrgAdminSettings({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="owner">Owner</SelectItem>
-                    <SelectItem value="admin">Admin</SelectItem>
-                    <SelectItem value="member">Member</SelectItem>
+                    <SelectItem value="owner">{t("roleOwner")}</SelectItem>
+                    <SelectItem value="admin">{t("roleAdmin")}</SelectItem>
+                    <SelectItem value="member">{t("roleMember")}</SelectItem>
                   </SelectContent>
                 </Select>
                 <Button
                   variant="ghost"
                   size="icon"
-                  aria-label={`Remover ${member.email}`}
+                  aria-label={t("removeMemberAria", { email: member.email })}
                   onClick={() => removeMember.mutate(member.user_id)}
                 >
                   <UserMinus className="h-4 w-4 text-destructive" />
@@ -320,7 +319,7 @@ function OrgAdminSettings({
       </section>
 
       <section className="rounded-lg border bg-card p-5">
-        <h2 className="text-sm font-semibold">Convites</h2>
+        <h2 className="text-sm font-semibold">{t("invites")}</h2>
         <form
           className="mt-4 flex flex-col gap-2 sm:flex-row"
           onSubmit={(event) => {
@@ -332,13 +331,13 @@ function OrgAdminSettings({
             type="email"
             value={inviteEmail}
             onChange={(event) => setInviteEmail(event.target.value)}
-            placeholder="pessoa@empresa.com"
+            placeholder={t("emailPlaceholder")}
             required
             className="flex-1"
           />
           <RoleSelect value={inviteRole} onChange={setInviteRole} />
           <Button type="submit" disabled={createEmailInvite.isPending || !inviteEmail}>
-            <Mail className="mr-1 h-4 w-4" /> Convidar por email
+            <Mail className="mr-1 h-4 w-4" /> {t("inviteByEmail")}
           </Button>
         </form>
 
@@ -351,16 +350,14 @@ function OrgAdminSettings({
               onClick={() => createLinkInvite.mutate()}
               disabled={createLinkInvite.isPending}
             >
-              <Link2 className="mr-1 h-4 w-4" /> Gerar link de convite
+              <Link2 className="mr-1 h-4 w-4" /> {t("generateInviteLink")}
             </Button>
           </div>
         )}
 
         {generatedLink && (
           <div className="mt-3 rounded-md border bg-muted p-3">
-            <p className="text-xs text-muted-foreground">
-              Copie agora: o token não será mostrado novamente.
-            </p>
+            <p className="text-xs text-muted-foreground">{t("copyNow")}</p>
             <div className="mt-1 flex items-center gap-2">
               <code className="min-w-0 flex-1 break-all text-xs">{generatedLink}</code>
               <Button
@@ -368,7 +365,7 @@ function OrgAdminSettings({
                 variant="ghost"
                 onClick={() => {
                   void navigator.clipboard.writeText(generatedLink);
-                  toast.success("Link copiado");
+                  toast.success(t("linkCopied"));
                 }}
               >
                 <Copy className="h-4 w-4" />
@@ -388,15 +385,17 @@ function OrgAdminSettings({
                 )}
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium">
-                    {invite.kind === "email" ? invite.email : "Link de convite"}
+                    {invite.kind === "email" ? invite.email : t("inviteLink")}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    {invite.role} · expira em{" "}
-                    {new Date(invite.expires_at).toLocaleDateString("pt-BR")}
+                    {invite.role} ·{" "}
+                    {t("expiresOn", {
+                      date: new Date(invite.expires_at).toLocaleDateString("pt-BR"),
+                    })}
                   </p>
                 </div>
                 <Button variant="ghost" size="sm" onClick={() => cancelInvite.mutate(invite.id)}>
-                  Cancelar
+                  {t("cancel")}
                 </Button>
               </div>
             ))}
@@ -406,22 +405,21 @@ function OrgAdminSettings({
 
       {activeRole === "owner" && (
         <section className="rounded-lg border border-destructive/40 bg-card p-5">
-          <h2 className="text-sm font-semibold text-destructive">Zona de perigo</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Excluir a organização remove todos os sistemas, tarefas, anexos e chaves vinculados.
-          </p>
+          <h2 className="text-sm font-semibold text-destructive">{t("dangerZone")}</h2>
+          <p className="mt-1 text-sm text-muted-foreground">{t("dangerZoneDesc")}</p>
           <AlertDialog onOpenChange={(open) => !open && setDeleteConfirmation("")}>
             <AlertDialogTrigger asChild>
               <Button variant="destructive" className="mt-4">
-                <Trash2 className="mr-1 h-4 w-4" /> Excluir organização
+                <Trash2 className="mr-1 h-4 w-4" /> {t("deleteOrg")}
               </Button>
             </AlertDialogTrigger>
             <AlertDialogContent>
               <AlertDialogHeader>
-                <AlertDialogTitle>Excluir {org.name}?</AlertDialogTitle>
+                <AlertDialogTitle>{t("deleteConfirmTitle", { name: org.name })}</AlertDialogTitle>
                 <AlertDialogDescription>
-                  Digite <strong>{org.slug}</strong> para confirmar. Esta ação não pode ser
-                  desfeita.
+                  {t("deleteConfirmPrefix")}
+                  <strong>{org.slug}</strong>
+                  {t("deleteConfirmSuffix")}
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <Input
@@ -430,12 +428,12 @@ function OrgAdminSettings({
                 placeholder={org.slug}
               />
               <AlertDialogFooter>
-                <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                <AlertDialogCancel>{t("cancel")}</AlertDialogCancel>
                 <AlertDialogAction
                   disabled={deleteConfirmation !== org.slug || deleteOrg.isPending}
                   onClick={() => deleteOrg.mutate()}
                 >
-                  Excluir definitivamente
+                  {t("deleteForever")}
                 </AlertDialogAction>
               </AlertDialogFooter>
             </AlertDialogContent>
@@ -453,14 +451,15 @@ function RoleSelect({
   value: InviteRole;
   onChange: (role: InviteRole) => void;
 }) {
+  const t = useT("org");
   return (
     <Select value={value} onValueChange={(role) => onChange(role as InviteRole)}>
       <SelectTrigger className="w-full sm:w-32">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
-        <SelectItem value="member">Member</SelectItem>
-        <SelectItem value="admin">Admin</SelectItem>
+        <SelectItem value="member">{t("roleMember")}</SelectItem>
+        <SelectItem value="admin">{t("roleAdmin")}</SelectItem>
       </SelectContent>
     </Select>
   );

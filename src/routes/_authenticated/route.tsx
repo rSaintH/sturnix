@@ -1,6 +1,8 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 import { supabase } from "@/lib/supabase-browser";
-import { AppHeader } from "@/components/app-header";
+import { AppSidebar } from "@/components/app-sidebar";
+import { AppTopbar } from "@/components/app-topbar";
+import { PageTitleProvider } from "@/lib/page-title";
 import { OrgProvider, useOrg } from "@/hooks/use-org";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -28,11 +30,24 @@ function AuthenticatedContent() {
   const { loading } = useOrg();
 
   return (
-    <div className="min-h-screen bg-background">
-      <AppHeader />
-      <main className="mx-auto max-w-6xl px-4 py-6">
-        {loading ? <Skeleton className="h-64 w-full rounded-lg" /> : <Outlet />}
-      </main>
+    <div className="flex min-h-screen flex-col bg-background">
+      <div
+        className="h-1 w-full shrink-0"
+        style={{
+          background: "linear-gradient(90deg, #6f7d2e 0%, #9a8a34 38%, #c99a4e 70%, #a86a2c 100%)",
+        }}
+      />
+      <div className="flex min-h-0 flex-1">
+        <AppSidebar />
+        <PageTitleProvider>
+          <div className="flex min-w-0 flex-1 flex-col">
+            <AppTopbar />
+            <main className="flex-1 px-6 py-6">
+              {loading ? <Skeleton className="h-64 w-full rounded-lg" /> : <Outlet />}
+            </main>
+          </div>
+        </PageTitleProvider>
+      </div>
     </div>
   );
 }

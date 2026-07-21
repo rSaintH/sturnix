@@ -41,6 +41,8 @@
   --color-status-in-review-foreground: var(--status-in-review-foreground);
 
   --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Space Grotesk", "Inter", ui-sans-serif, system-ui, sans-serif;
 }
 
 :root {
@@ -114,12 +116,26 @@
   * {
     border-color: var(--color-border);
   }
+  html {
+    /* Sobe a escala global ~6%: rem-based sizes (text-sm/xs, spacing) crescem junto. */
+    font-size: 106.25%;
+  }
   html,
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
     min-height: 100%;
+    font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
+    letter-spacing: -0.006em;
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
+    font-weight: 600;
   }
 }

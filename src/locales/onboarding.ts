@@ -1,0 +1,28 @@
+export const onboarding = {
+  pt: {
+    title: "Organizações",
+    subtitle: "Aceite um convite pendente ou crie uma organização para começar.",
+    pendingInvites: "Convites pendentes",
+    orgFallback: "Organização",
+    roleLabel: "Papel: {{role}}",
+    accept: "Aceitar",
+    createOrg: "Criar organização",
+    creating: "Criando…",
+    nameLabel: "Nome",
+    namePlaceholder: "Minha empresa",
+    slugLabel: "Slug",
+  },
+  en: {
+    title: "Organizations",
+    subtitle: "Accept a pending invite or create an organization to get started.",
+    pendingInvites: "Pending invites",
+    orgFallback: "Organization",
+    roleLabel: "Role: {{role}}",
+    accept: "Accept",
+    createOrg: "Create organization",
+    creating: "Creating…",
+    nameLabel: "Name",
+    namePlaceholder: "My company",
+    slugLabel: "Slug",
+  },
+} as const;

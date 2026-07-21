@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase-browser";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
+import { useT } from "@/lib/i18n";
 
 export const Route = createFileRoute("/auth")({
   ssr: false,
@@ -12,6 +13,7 @@ export const Route = createFileRoute("/auth")({
 const RETURN_TO_KEY = "agentqueue.auth_return_to";
 
 function AuthPage() {
+  const t = useT("auth");
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
 
@@ -45,7 +47,7 @@ function AuthPage() {
           queryParams: { prompt: "select_account" },
         },
       });
-      if (error) throw new Error(error.message ?? "Falha no login com Google");
+      if (error) throw new Error(error.message ?? t("googleLoginFailed"));
       // redireciona para o Google; o retorno recai neste componente
     } catch (err) {
       toast.error((err as Error).message);
@@ -60,17 +62,13 @@ function AuthPage() {
           <img src="/logo-light.png" alt="" className="mx-auto mb-3 h-12 w-auto dark:hidden" />
           <img src="/logo-dark.png" alt="" className="mx-auto mb-3 hidden h-12 w-auto dark:block" />
           <h1 className="text-2xl font-semibold tracking-tight">Workaegis</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Fila de tarefas para agentes de código
-          </p>
+          <p className="mt-1 text-sm text-muted-foreground">{t("tagline")}</p>
         </div>
         <div className="rounded-lg border bg-card p-6">
           <Button type="button" className="w-full" onClick={signInGoogle} disabled={loading}>
-            {loading ? "Aguarde…" : "Entrar com Google"}
+            {loading ? t("loading") : t("signInGoogle")}
           </Button>
-          <p className="mt-4 text-center text-xs text-muted-foreground">
-            Use sua conta Google para acessar suas organizações.
-          </p>
+          <p className="mt-4 text-center text-xs text-muted-foreground">{t("googleHelp")}</p>
         </div>
       </div>
     </div>

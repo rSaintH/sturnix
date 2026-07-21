@@ -1,14 +1,16 @@
+import { useCallback } from "react";
 import { cn } from "@/lib/utils";
+import { useT } from "@/lib/i18n";
 
 export type TaskStatus = "pending" | "in_progress" | "in_review" | "completed" | "failed";
 
-const labels: Record<TaskStatus, string> = {
-  pending: "Pendente",
-  in_progress: "Em andamento",
-  in_review: "Em revisão",
-  completed: "Concluída",
-  failed: "Falhou",
-};
+const labelKeys = {
+  pending: "statusPending",
+  in_progress: "statusInProgress",
+  in_review: "statusInReview",
+  completed: "statusCompleted",
+  failed: "statusFailed",
+} as const;
 
 const dots: Record<TaskStatus, string> = {
   pending: "bg-status-pending",
@@ -19,6 +21,7 @@ const dots: Record<TaskStatus, string> = {
 };
 
 export function StatusBadge({ status, className }: { status: TaskStatus; className?: string }) {
+  const t = useT("statusBadge");
   return (
     <span
       className={cn(
@@ -27,10 +30,14 @@ export function StatusBadge({ status, className }: { status: TaskStatus; classNa
       )}
     >
       <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", dots[status])} />
-      {labels[status]}
+      {t(labelKeys[status])}
     </span>
   );
 }
 
-export const statusLabel = (s: TaskStatus) => labels[s];
+export function useStatusLabel() {
+  const t = useT("statusBadge");
+  return useCallback((s: TaskStatus) => t(labelKeys[s]), [t]);
+}
+
 export const statusDotClass = (s: TaskStatus) => dots[s];

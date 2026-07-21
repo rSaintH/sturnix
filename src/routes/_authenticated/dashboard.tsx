@@ -1,24 +1,12 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase-browser";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-  DialogTrigger,
-} from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Plus, ArrowRight, ListChecks } from "lucide-react";
-import { slugify } from "@/lib/slug";
-import { toast } from "sonner";
 import { useOrg } from "@/hooks/use-org";
+import { usePageTitle } from "@/lib/page-title";
+import { useT } from "@/lib/i18n";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   component: Dashboard,
@@ -76,6 +64,8 @@ async function fetchDashboard(orgId: string) {
 }
 
 function Dashboard() {
+  const t = useT("dashboard");
+  usePageTitle(t("title"));
   const { activeOrg, activeRole } = useOrg();
   const { data, isLoading } = useQuery({
     queryKey: ["dashboard", activeOrg?.id],
@@ -87,15 +77,15 @@ function Dashboard() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Sistemas</h1>
-          <p className="text-sm text-muted-foreground">
-            Organize suas tarefas por projeto ou sistema.
-          </p>
+      {(activeRole === "admin" || activeRole === "owner") && (
+        <div className="flex justify-end">
+          <Button asChild>
+            <Link to="/new-system">
+              <Plus className="mr-1 h-4 w-4" /> {t("newSystem")}
+            </Link>
+          </Button>
         </div>
-        {(activeRole === "admin" || activeRole === "owner") && <NewSystemDialog />}
-      </div>
+      )}
 
       {isLoading ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -151,42 +141,44 @@ function StatChip({
 }
 
 function AllTasksCard({ counts }: { counts: Counts }) {
+  const t = useT("dashboard");
   const total =
     counts.pending + counts.in_progress + counts.in_review + counts.completed + counts.failed;
   return (
-    <div className="rounded-lg border bg-card p-5">
+    <div className="rounded-lg border bg-card p-5 shadow-sm dark:shadow-none">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="grid h-10 w-10 place-items-center rounded-lg bg-primary/15 text-primary">
             <ListChecks className="h-5 w-5" />
           </div>
           <div>
-            <h2 className="font-semibold">Todas as tarefas</h2>
-            <p className="text-xs text-muted-foreground">{total} tarefas no total</p>
+            <h2 className="font-semibold">{t("allTasks")}</h2>
+            <p className="text-xs text-muted-foreground">{t("totalTasks", { count: total })}</p>
           </div>
         </div>
         <Link to="/new-task" className="text-sm text-primary hover:underline">
-          Nova tarefa →
+          {t("newTask")} →
         </Link>
       </div>
       <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1.5">
-        <StatChip label="pendentes" value={counts.pending} tone="pending" />
-        <StatChip label="em andamento" value={counts.in_progress} tone="in-progress" />
-        <StatChip label="em revisão" value={counts.in_review} tone="in-review" />
-        <StatChip label="concluídas" value={counts.completed} tone="completed" />
-        <StatChip label="falhas" value={counts.failed} tone="failed" />
+        <StatChip label={t("statPending")} value={counts.pending} tone="pending" />
+        <StatChip label={t("statInProgress")} value={counts.in_progress} tone="in-progress" />
+        <StatChip label={t("statInReview")} value={counts.in_review} tone="in-review" />
+        <StatChip label={t("statCompleted")} value={counts.completed} tone="completed" />
+        <StatChip label={t("statFailed")} value={counts.failed} tone="failed" />
       </div>
     </div>
   );
 }
 
 function SystemCard({ system, counts }: { system: SystemRow; counts: Counts }) {
+  const t = useT("dashboard");
   return (
     <Link
       to="/system/$slug"
       params={{ slug: system.slug }}
       search={{ tab: "pending" }}
-      className="group rounded-lg border bg-card p-5 transition-colors hover:border-primary/50"
+      className="group rounded-lg border bg-card p-5 shadow-sm transition-all hover:border-primary/50 hover:shadow-md dark:shadow-none dark:hover:shadow-none"
     >
       <div className="flex items-start justify-between">
         <div>
@@ -199,123 +191,26 @@ function SystemCard({ system, counts }: { system: SystemRow; counts: Counts }) {
         <p className="mt-2 line-clamp-2 text-sm text-muted-foreground">{system.description}</p>
       )}
       <div className="mt-4 flex flex-wrap gap-x-3 gap-y-1.5">
-        <StatChip label="pend." value={counts.pending} tone="pending" />
-        <StatChip label="and." value={counts.in_progress} tone="in-progress" />
+        <StatChip label={t("statPendingShort")} value={counts.pending} tone="pending" />
+        <StatChip label={t("statInProgressShort")} value={counts.in_progress} tone="in-progress" />
         {counts.in_review > 0 && (
-          <StatChip label="rev." value={counts.in_review} tone="in-review" />
+          <StatChip label={t("statInReviewShort")} value={counts.in_review} tone="in-review" />
         )}
-        <StatChip label="conc." value={counts.completed} tone="completed" />
-        {counts.failed > 0 && <StatChip label="falhas" value={counts.failed} tone="failed" />}
+        <StatChip label={t("statCompletedShort")} value={counts.completed} tone="completed" />
+        {counts.failed > 0 && (
+          <StatChip label={t("statFailedShort")} value={counts.failed} tone="failed" />
+        )}
       </div>
     </Link>
   );
 }
 
 function EmptyState() {
+  const t = useT("dashboard");
   return (
     <div className="rounded-lg border border-dashed p-10 text-center">
-      <p className="text-lg font-medium">Nenhum sistema ainda</p>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Crie seu primeiro sistema para começar a organizar tarefas.
-      </p>
+      <p className="text-lg font-medium">{t("emptyTitle")}</p>
+      <p className="mt-1 text-sm text-muted-foreground">{t("emptyDescription")}</p>
     </div>
-  );
-}
-
-function NewSystemDialog() {
-  const { activeOrg } = useOrg();
-  const [open, setOpen] = useState(false);
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const qc = useQueryClient();
-
-  const mut = useMutation({
-    mutationFn: async () => {
-      const { data: userData } = await supabase.auth.getUser();
-      const user = userData.user;
-      if (!user) throw new Error("Não autenticado");
-      const baseSlug = slugify(name);
-      // find unique slug
-      let slug = baseSlug;
-      let n = 2;
-      while (true) {
-        const { data: existing } = await supabase
-          .from("systems")
-          .select("id")
-          .eq("org_id", activeOrg!.id)
-          .eq("slug", slug)
-          .maybeSingle();
-        if (!existing) break;
-        slug = `${baseSlug}-${n++}`;
-      }
-      const { error } = await supabase.from("systems").insert({
-        user_id: user.id,
-        org_id: activeOrg!.id,
-        name,
-        slug,
-        description: description || null,
-      });
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      toast.success("Sistema criado");
-      qc.invalidateQueries({ queryKey: ["dashboard"] });
-      setOpen(false);
-      setName("");
-      setDescription("");
-    },
-    onError: (e) => toast.error((e as Error).message),
-  });
-
-  return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button>
-          <Plus className="mr-1 h-4 w-4" /> Novo sistema
-        </Button>
-      </DialogTrigger>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Novo sistema</DialogTitle>
-        </DialogHeader>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            mut.mutate();
-          }}
-          className="space-y-3"
-        >
-          <div className="space-y-1.5">
-            <Label htmlFor="name">Nome</Label>
-            <Input
-              id="name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Meu ERP"
-              required
-            />
-            {name && (
-              <p className="text-xs text-muted-foreground">
-                slug: <code>{slugify(name)}</code>
-              </p>
-            )}
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="desc">Descrição (opcional)</Label>
-            <Textarea
-              id="desc"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              rows={3}
-            />
-          </div>
-          <DialogFooter>
-            <Button type="submit" disabled={mut.isPending || !name.trim()}>
-              Criar sistema
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
   );
 }

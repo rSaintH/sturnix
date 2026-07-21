@@ -20,18 +20,14 @@ import {
   ResponsiveContainer,
   Cell,
 } from "recharts";
-import { statusLabel, type TaskStatus } from "@/components/status-badge";
+import { useStatusLabel, type TaskStatus } from "@/components/status-badge";
 import { useOrg } from "@/hooks/use-org";
+import { useT } from "@/lib/i18n";
+import { usePageTitle } from "@/lib/page-title";
 
 export const Route = createFileRoute("/_authenticated/insights")({
   component: InsightsPage,
 });
-
-const PERIODS = [
-  { value: "7", label: "Últimos 7 dias" },
-  { value: "30", label: "Últimos 30 dias" },
-  { value: "90", label: "Últimos 90 dias" },
-] as const;
 
 const STATUS_ORDER: TaskStatus[] = ["pending", "in_progress", "in_review", "completed", "failed"];
 
@@ -56,9 +52,18 @@ type TaskRow = {
 type SystemRow = { id: string; name: string; slug: string };
 
 function InsightsPage() {
+  const t = useT("insights");
+  usePageTitle(t("title"));
+  const statusLabel = useStatusLabel();
   const { activeOrg } = useOrg();
   const [systemId, setSystemId] = useState<string>("all");
   const [period, setPeriod] = useState<string>("30");
+
+  const PERIODS = [
+    { value: "7", label: t("period7") },
+    { value: "30", label: t("period30") },
+    { value: "90", label: t("period90") },
+  ] as const;
 
   const { data: systems } = useQuery({
     queryKey: ["insights-systems", activeOrg?.id],
@@ -128,7 +133,7 @@ function InsightsPage() {
         key: s,
         total: filtered.filter((t) => t.status === s).length,
       })),
-    [filtered],
+    [filtered, statusLabel],
   );
 
   const byAgent = useMemo(() => {
@@ -170,20 +175,13 @@ function InsightsPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Insights</h1>
-        <p className="text-sm text-muted-foreground">
-          Métricas de execução dos agentes por sistema e período.
-        </p>
-      </div>
-
       <div className="flex flex-wrap gap-2">
         <Select value={systemId} onValueChange={setSystemId}>
           <SelectTrigger className="w-56">
-            <SelectValue placeholder="Sistema" />
+            <SelectValue placeholder={t("systemPlaceholder")} />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">Todos os sistemas</SelectItem>
+            <SelectItem value="all">{t("allSystems")}</SelectItem>
             {(systems ?? []).map((s) => (
               <SelectItem key={s.id} value={s.id}>
                 {s.name}
@@ -193,7 +191,7 @@ function InsightsPage() {
         </Select>
         <Select value={period} onValueChange={setPeriod}>
           <SelectTrigger className="w-44">
-            <SelectValue placeholder="Período" />
+            <SelectValue placeholder={t("periodPlaceholder")} />
           </SelectTrigger>
           <SelectContent>
             {PERIODS.map((p) => (
@@ -213,27 +211,27 @@ function InsightsPage() {
         </div>
       ) : filtered.length === 0 ? (
         <div className="rounded-lg border border-dashed p-10 text-center text-sm text-muted-foreground">
-          Nenhuma tarefa no período selecionado.
+          {t("emptyPeriod")}
         </div>
       ) : (
         <>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <StatTile label="Tarefas no período" value={String(stats.total)} />
+            <StatTile label={t("statTasksInPeriod")} value={String(stats.total)} />
             <StatTile
-              label="Taxa de sucesso"
+              label={t("statSuccessRate")}
               value={stats.successRate != null ? `${stats.successRate}%` : "—"}
-              hint="concluídas vs falhas"
+              hint={t("statSuccessRateHint")}
             />
             <StatTile
-              label="Tempo médio de execução"
+              label={t("statAvgDuration")}
               value={stats.avgDuration != null ? formatDuration(stats.avgDuration) : "—"}
             />
-            <StatTile label="Tokens somados" value={stats.tokens.toLocaleString("pt-BR")} />
+            <StatTile label={t("statTokens")} value={stats.tokens.toLocaleString("pt-BR")} />
           </div>
 
           <div className="grid gap-4 lg:grid-cols-2">
             <section className="rounded-lg border bg-card p-4">
-              <h2 className="mb-4 text-sm font-semibold">Tarefas por status</h2>
+              <h2 className="mb-4 text-sm font-semibold">{t("chartByStatus")}</h2>
               <ResponsiveContainer width="100%" height={240}>
                 <BarChart data={byStatus} margin={{ top: 4, right: 8, left: -24, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
@@ -250,7 +248,12 @@ function InsightsPage() {
                     tickLine={false}
                   />
                   <Tooltip contentStyle={tooltipStyle} cursor={{ fill: "var(--accent)" }} />
-                  <Bar dataKey="total" name="Tarefas" maxBarSize={40} radius={[4, 4, 0, 0]}>
+                  <Bar
+                    dataKey="total"
+                    name={t("chartTasksSeries")}
+                    maxBarSize={40}
+                    radius={[4, 4, 0, 0]}
+                  >
                     {byStatus.map((d) => (
                       <Cell key={d.key} fill={STATUS_VAR[d.key]} />
                     ))}
@@ -260,10 +263,10 @@ function InsightsPage() {
             </section>
 
             <section className="rounded-lg border bg-card p-4">
-              <h2 className="mb-4 text-sm font-semibold">Tarefas por agente</h2>
+              <h2 className="mb-4 text-sm font-semibold">{t("chartByAgent")}</h2>
               {byAgent.length === 0 ? (
                 <div className="grid h-60 place-items-center text-sm text-muted-foreground">
-                  Nenhuma tarefa reivindicada por agentes no período.
+                  {t("emptyAgents")}
                 </div>
               ) : (
                 <ResponsiveContainer width="100%" height={240}>
@@ -295,7 +298,7 @@ function InsightsPage() {
                     <Tooltip contentStyle={tooltipStyle} cursor={{ fill: "var(--accent)" }} />
                     <Bar
                       dataKey="total"
-                      name="Tarefas"
+                      name={t("chartTasksSeries")}
                       fill="var(--primary)"
                       maxBarSize={20}
                       radius={[0, 4, 4, 0]}
@@ -307,17 +310,17 @@ function InsightsPage() {
           </div>
 
           <section className="rounded-lg border bg-card">
-            <h2 className="border-b p-4 text-sm font-semibold">Por sistema</h2>
+            <h2 className="border-b p-4 text-sm font-semibold">{t("tableTitle")}</h2>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b text-left text-xs text-muted-foreground">
-                    <th className="p-3 font-medium">Sistema</th>
-                    <th className="p-3 text-right font-medium">Total</th>
-                    <th className="p-3 text-right font-medium">Concluídas</th>
-                    <th className="p-3 text-right font-medium">Falhas</th>
-                    <th className="p-3 text-right font-medium">Pendentes</th>
-                    <th className="p-3 text-right font-medium">Tokens</th>
+                    <th className="p-3 font-medium">{t("colSystem")}</th>
+                    <th className="p-3 text-right font-medium">{t("colTotal")}</th>
+                    <th className="p-3 text-right font-medium">{t("colCompleted")}</th>
+                    <th className="p-3 text-right font-medium">{t("colFailed")}</th>
+                    <th className="p-3 text-right font-medium">{t("colPending")}</th>
+                    <th className="p-3 text-right font-medium">{t("colTokens")}</th>
                   </tr>
                 </thead>
                 <tbody>

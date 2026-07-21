@@ -30,7 +30,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
-import { ptBR } from "date-fns/locale";
+import { ptBR, enUS } from "date-fns/locale";
+import { useT, useLocale } from "@/lib/i18n";
 import {
   AlertDialog,
   AlertDialogTrigger,
@@ -57,6 +58,7 @@ function TaskDetail() {
   const canGoBack = useCanGoBack();
   const qc = useQueryClient();
   const { activeOrg } = useOrg();
+  const t = useT("task");
 
   const { data: task, isLoading } = useQuery({
     queryKey: ["task", activeOrg?.id, id],
@@ -127,7 +129,7 @@ function TaskDetail() {
       if (error) throw error;
     },
     onSuccess: () => {
-      toast.success("Tarefa reaberta");
+      toast.success(t("taskReopened"));
       qc.invalidateQueries({ queryKey: ["task", activeOrg?.id, id] });
     },
   });
@@ -142,7 +144,7 @@ function TaskDetail() {
       if (error) throw error;
     },
     onSuccess: () => {
-      toast.success("Tarefa excluída");
+      toast.success(t("taskDeleted"));
       navigate({ to: "/dashboard" });
     },
   });
@@ -153,7 +155,7 @@ function TaskDetail() {
 
   const copyPrompt = () => {
     navigator.clipboard.writeText(task.prompt);
-    toast.success("Prompt copiado");
+    toast.success(t("promptCopied"));
   };
 
   const download = async (path: string, fileName: string) => {
@@ -208,11 +210,11 @@ function TaskDetail() {
           onClick={goBack}
         >
           <ArrowLeft className="mr-1 h-4 w-4" />
-          Voltar
+          {t("back")}
         </Button>
         <div className="text-xs text-muted-foreground">
           <Link to="/dashboard" className="hover:underline">
-            Sistemas
+            {t("systems")}
           </Link>
           {sys && (
             <>
@@ -232,7 +234,7 @@ function TaskDetail() {
           <StatusBadge status={task.status as TaskStatus} />
           {task.priority > 0 && (
             <span className="rounded bg-muted px-1.5 py-0.5 text-xs font-medium">
-              Prioridade {task.priority}
+              {t("priority", { n: task.priority })}
             </span>
           )}
           <h1 className="text-2xl font-semibold tracking-tight">{task.title}</h1>
@@ -243,9 +245,9 @@ function TaskDetail() {
         <div className="space-y-6 lg:col-span-2">
           <section className="rounded-lg border bg-card p-4">
             <div className="mb-2 flex items-center justify-between">
-              <h2 className="text-sm font-semibold">Prompt</h2>
+              <h2 className="text-sm font-semibold">{t("prompt")}</h2>
               <Button variant="ghost" size="sm" onClick={copyPrompt}>
-                <Copy className="mr-1 h-3.5 w-3.5" /> Copiar
+                <Copy className="mr-1 h-3.5 w-3.5" /> {t("copy")}
               </Button>
             </div>
             <pre className="overflow-x-auto rounded-lg bg-muted p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap">
@@ -255,7 +257,7 @@ function TaskDetail() {
 
           {inputAttachments.length > 0 && (
             <AttachmentSection
-              title={`Anexos da tarefa (${inputAttachments.length})`}
+              title={t("taskAttachments", { count: inputAttachments.length })}
               attachments={inputAttachments}
               onDownload={download}
             />
@@ -263,7 +265,7 @@ function TaskDetail() {
 
           {outputAttachments.length > 0 && (
             <AttachmentSection
-              title={`Saída do agente (${outputAttachments.length})`}
+              title={t("agentOutput", { count: outputAttachments.length })}
               attachments={outputAttachments}
               onDownload={download}
             />
@@ -273,7 +275,7 @@ function TaskDetail() {
             <section className="rounded-lg border bg-card p-4">
               <h2 className="mb-2 flex items-center gap-1.5 text-sm font-semibold">
                 <GitPullRequest className="h-4 w-4 text-status-in-review" />
-                Pull Request
+                {t("pullRequest")}
               </h2>
               <div className="space-y-1 text-sm">
                 <a
@@ -286,15 +288,15 @@ function TaskDetail() {
                 </a>
                 {task.branch && (
                   <p className="text-xs text-muted-foreground">
-                    Branch: <code className="rounded bg-muted px-1">{task.branch}</code>
+                    {t("branch")}: <code className="rounded bg-muted px-1">{task.branch}</code>
                   </p>
                 )}
                 <p className="text-xs text-muted-foreground">
                   {task.status === "in_review"
-                    ? "Aguardando merge — a tarefa será concluída automaticamente quando o PR for mergeado."
+                    ? t("prWaitingMerge")
                     : task.status === "completed"
-                      ? "PR mergeado."
-                      : "PR registrado."}
+                      ? t("prMerged")
+                      : t("prRegistered")}
                 </p>
               </div>
             </section>
@@ -302,26 +304,26 @@ function TaskDetail() {
 
           {hasExecution && (
             <section className="rounded-lg border bg-card p-4">
-              <h2 className="mb-3 text-sm font-semibold">Execução</h2>
+              <h2 className="mb-3 text-sm font-semibold">{t("execution")}</h2>
               <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
                 {task.duration_seconds != null && (
-                  <ExecFact label="Duração" value={formatDuration(task.duration_seconds)} />
+                  <ExecFact label={t("duration")} value={formatDuration(task.duration_seconds)} />
                 )}
                 {task.tokens_used != null && (
-                  <ExecFact label="Tokens" value={task.tokens_used.toLocaleString("pt-BR")} />
+                  <ExecFact label={t("tokens")} value={task.tokens_used.toLocaleString("pt-BR")} />
                 )}
-                {task.model && <ExecFact label="Modelo" value={task.model} mono />}
+                {task.model && <ExecFact label={t("model")} value={task.model} mono />}
                 {task.reasoning_effort && (
-                  <ExecFact label="Reasoning effort" value={task.reasoning_effort} mono />
+                  <ExecFact label={t("reasoningEffort")} value={task.reasoning_effort} mono />
                 )}
-                {task.branch && <ExecFact label="Branch" value={task.branch} mono />}
+                {task.branch && <ExecFact label={t("branch")} value={task.branch} mono />}
                 {task.commit_sha && (
-                  <ExecFact label="Commit" value={task.commit_sha.slice(0, 10)} mono />
+                  <ExecFact label={t("commit")} value={task.commit_sha.slice(0, 10)} mono />
                 )}
               </dl>
               {task.git_diff_stat && (
                 <div className="mt-3">
-                  <p className="mb-1 text-xs font-medium text-muted-foreground">Diff stat</p>
+                  <p className="mb-1 text-xs font-medium text-muted-foreground">{t("diffStat")}</p>
                   <pre className="overflow-x-auto rounded-lg bg-muted p-2 font-mono text-xs whitespace-pre-wrap">
                     {task.git_diff_stat}
                   </pre>
@@ -330,7 +332,7 @@ function TaskDetail() {
               {(task.files_touched?.length ?? 0) > 0 && (
                 <div className="mt-3">
                   <p className="mb-1 text-xs font-medium text-muted-foreground">
-                    Arquivos tocados ({task.files_touched!.length})
+                    {t("filesTouched", { count: task.files_touched!.length })}
                   </p>
                   <ul className="max-h-48 overflow-y-auto rounded-lg bg-muted p-2 font-mono text-xs">
                     {task.files_touched!.map((f) => (
@@ -344,14 +346,16 @@ function TaskDetail() {
 
           {task.result_notes && (
             <section className="rounded-lg border bg-card p-4">
-              <h2 className="mb-2 text-sm font-semibold text-status-completed">Relato do agente</h2>
+              <h2 className="mb-2 text-sm font-semibold text-status-completed">
+                {t("agentReport")}
+              </h2>
               <p className="whitespace-pre-wrap text-sm">{task.result_notes}</p>
             </section>
           )}
 
           {task.error_message && (
             <section className="rounded-lg border bg-card p-4">
-              <h2 className="mb-2 text-sm font-semibold text-status-failed">Erro</h2>
+              <h2 className="mb-2 text-sm font-semibold text-status-failed">{t("error")}</h2>
               <p className="whitespace-pre-wrap text-sm">{task.error_message}</p>
             </section>
           )}
@@ -359,17 +363,17 @@ function TaskDetail() {
 
         <aside className="space-y-4">
           <div className="rounded-lg border bg-card p-4">
-            <h2 className="mb-3 text-sm font-semibold">Linha do tempo</h2>
+            <h2 className="mb-3 text-sm font-semibold">{t("timeline")}</h2>
             <ol className="space-y-3 text-sm">
               <TimelineItem
                 icon={<Calendar className="h-3.5 w-3.5" />}
-                label="Criada"
+                label={t("created")}
                 at={task.created_at}
               />
               {task.started_at && (
                 <TimelineItem
                   icon={<Play className="h-3.5 w-3.5" />}
-                  label="Iniciada"
+                  label={t("started")}
                   at={task.started_at}
                 />
               )}
@@ -394,10 +398,10 @@ function TaskDetail() {
                     }
                     label={
                       e.event === "pr_merged"
-                        ? "PR mergeado"
+                        ? t("prMergedLabel")
                         : e.event === "pr_closed"
-                          ? "PR fechado sem merge"
-                          : "PR aberto"
+                          ? t("prClosedLabel")
+                          : t("prOpenedLabel")
                     }
                     at={e.created_at}
                   />
@@ -405,14 +409,14 @@ function TaskDetail() {
               {task.completed_at && task.status === "completed" && (
                 <TimelineItem
                   icon={<CheckCircle2 className="h-3.5 w-3.5 text-status-completed" />}
-                  label="Concluída"
+                  label={t("completed")}
                   at={task.completed_at}
                 />
               )}
               {task.completed_at && task.status === "failed" && (
                 <TimelineItem
                   icon={<AlertCircle className="h-3.5 w-3.5 text-status-failed" />}
-                  label="Falhou"
+                  label={t("failed")}
                   at={task.completed_at}
                 />
               )}
@@ -420,14 +424,14 @@ function TaskDetail() {
             {task.agent_name && (
               <div className="mt-4 flex items-center gap-2 border-t pt-3 text-sm">
                 <Bot className="h-4 w-4 text-muted-foreground" />
-                <span className="text-muted-foreground">Agente:</span>
+                <span className="text-muted-foreground">{t("agent")}</span>
                 <span className="font-medium">{task.agent_name}</span>
               </div>
             )}
           </div>
 
           <div className="rounded-lg border bg-card p-4">
-            <h2 className="mb-3 text-sm font-semibold">Ações</h2>
+            <h2 className="mb-3 text-sm font-semibold">{t("actions")}</h2>
             <div className="space-y-2">
               <Button
                 variant="outline"
@@ -435,24 +439,24 @@ function TaskDetail() {
                 onClick={() => reopen.mutate()}
                 disabled={reopen.isPending || task.status === "pending"}
               >
-                <RotateCcw className="mr-1 h-4 w-4" /> Reabrir (pendente)
+                <RotateCcw className="mr-1 h-4 w-4" /> {t("reopen")}
               </Button>
               <AlertDialog>
                 <AlertDialogTrigger asChild>
                   <Button variant="outline" className="w-full text-destructive">
-                    <Trash2 className="mr-1 h-4 w-4" /> Excluir
+                    <Trash2 className="mr-1 h-4 w-4" /> {t("delete")}
                   </Button>
                 </AlertDialogTrigger>
                 <AlertDialogContent>
                   <AlertDialogHeader>
-                    <AlertDialogTitle>Excluir tarefa?</AlertDialogTitle>
-                    <AlertDialogDescription>
-                      Esta ação não pode ser desfeita. Os anexos também serão removidos.
-                    </AlertDialogDescription>
+                    <AlertDialogTitle>{t("deleteConfirmTitle")}</AlertDialogTitle>
+                    <AlertDialogDescription>{t("deleteConfirmDesc")}</AlertDialogDescription>
                   </AlertDialogHeader>
                   <AlertDialogFooter>
-                    <AlertDialogCancel>Cancelar</AlertDialogCancel>
-                    <AlertDialogAction onClick={() => del.mutate()}>Excluir</AlertDialogAction>
+                    <AlertDialogCancel>{t("cancel")}</AlertDialogCancel>
+                    <AlertDialogAction onClick={() => del.mutate()}>
+                      {t("delete")}
+                    </AlertDialogAction>
                   </AlertDialogFooter>
                 </AlertDialogContent>
               </AlertDialog>
@@ -506,6 +510,7 @@ function AttachmentItem({
   const [diff, setDiff] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
+  const t = useT("task");
 
   const toggleDiff = async () => {
     if (open) {
@@ -526,7 +531,7 @@ function AttachmentItem({
         const res = await fetch(data.signedUrl);
         setDiff(await res.text());
       } catch {
-        toast.error("Falha ao carregar o diff");
+        toast.error(t("diffLoadFailed"));
         setLoading(false);
         return;
       }
@@ -541,7 +546,7 @@ function AttachmentItem({
         <div className="min-w-0">
           <p className="truncate text-sm font-medium">{a.file_name}</p>
           <p className="text-xs text-muted-foreground">
-            {a.mime_type ?? "arquivo"}
+            {a.mime_type ?? t("file")}
             {a.size_bytes ? ` · ${(a.size_bytes / 1024).toFixed(1)} KB` : ""}
           </p>
         </div>
@@ -549,7 +554,7 @@ function AttachmentItem({
           {isDiffFile(a.file_name) && (
             <Button variant="ghost" size="sm" onClick={toggleDiff} disabled={loading}>
               <FileDiff className="mr-1 h-4 w-4" />
-              {open ? "Ocultar" : loading ? "Carregando…" : "Ver diff"}
+              {open ? t("hide") : loading ? t("loading") : t("viewDiff")}
             </Button>
           )}
           <Button variant="ghost" size="sm" onClick={() => onDownload(a.storage_path, a.file_name)}>
@@ -608,13 +613,14 @@ function formatDuration(seconds: number) {
 }
 
 function TimelineItem({ icon, label, at }: { icon: React.ReactNode; label: string; at: string }) {
+  const { locale } = useLocale();
   return (
     <li className="flex items-center gap-2">
       <span className="grid h-6 w-6 place-items-center rounded-full bg-muted">{icon}</span>
       <div>
         <p className="font-medium">{label}</p>
         <p className="text-xs text-muted-foreground">
-          {format(new Date(at), "dd/MM/yyyy HH:mm", { locale: ptBR })}
+          {format(new Date(at), "dd/MM/yyyy HH:mm", { locale: locale === "pt" ? ptBR : enUS })}
         </p>
       </div>
     </li>

@@ -6,16 +6,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-  CommandSeparator,
-} from "@/components/ui/command";
+import { RepoPicker } from "@/components/repo-picker";
 import {
   Dialog,
   DialogContent,
@@ -26,22 +17,12 @@ import {
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusBadge, type TaskStatus } from "@/components/status-badge";
-import {
-  Plus,
-  Bot,
-  Check,
-  ChevronsUpDown,
-  Clock,
-  ExternalLink,
-  Github,
-  LoaderCircle,
-  Settings2,
-  GitBranch,
-} from "lucide-react";
+import { Plus, Bot, Clock, Settings2, GitBranch } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
-import { ptBR } from "date-fns/locale";
+import { ptBR, enUS } from "date-fns/locale";
 import { toast } from "sonner";
 import { useOrg } from "@/hooks/use-org";
+import { useT, useLocale } from "@/lib/i18n";
 
 const TAB_VALUES: TaskStatus[] = ["pending", "in_progress", "in_review", "completed", "failed"];
 
@@ -58,6 +39,8 @@ function SystemPage() {
   const navigate = useNavigate({ from: Route.fullPath });
   const qc = useQueryClient();
   const { activeOrg, activeRole } = useOrg();
+  const t = useT("system");
+  const { locale } = useLocale();
 
   const setTab = (value: TaskStatus) => {
     // replace: mantém um único registro no histórico, então o "Voltar" do
@@ -126,7 +109,7 @@ function SystemPage() {
         <div>
           <div className="text-xs text-muted-foreground">
             <Link to="/dashboard" className="hover:underline">
-              Sistemas
+              {t("breadcrumbSystems")}
             </Link>{" "}
             / {system.slug}
           </div>
@@ -139,7 +122,7 @@ function SystemPage() {
               <GitBranch className="h-3 w-3" />
               {system.repo}
               {system.require_pr && (
-                <span className="rounded bg-muted px-1.5 py-0.5">PR obrigatório</span>
+                <span className="rounded bg-muted px-1.5 py-0.5">{t("prRequired")}</span>
               )}
             </p>
           )}
@@ -156,7 +139,7 @@ function SystemPage() {
           )}
           <Link to="/new-task" search={{ system: system.slug }}>
             <Button>
-              <Plus className="mr-1 h-4 w-4" /> Nova tarefa
+              <Plus className="mr-1 h-4 w-4" /> {t("newTask")}
             </Button>
           </Link>
         </div>
@@ -164,11 +147,11 @@ function SystemPage() {
 
       <Tabs value={tab} onValueChange={(v) => setTab(v as TaskStatus)}>
         <TabsList>
-          <TabsTrigger value="pending">Pendentes</TabsTrigger>
-          <TabsTrigger value="in_progress">Em andamento</TabsTrigger>
-          <TabsTrigger value="in_review">Em revisão</TabsTrigger>
-          <TabsTrigger value="completed">Concluídas</TabsTrigger>
-          <TabsTrigger value="failed">Falhas</TabsTrigger>
+          <TabsTrigger value="pending">{t("tabPending")}</TabsTrigger>
+          <TabsTrigger value="in_progress">{t("tabInProgress")}</TabsTrigger>
+          <TabsTrigger value="in_review">{t("tabInReview")}</TabsTrigger>
+          <TabsTrigger value="completed">{t("tabCompleted")}</TabsTrigger>
+          <TabsTrigger value="failed">{t("tabFailed")}</TabsTrigger>
         </TabsList>
         <TabsContent value={tab} className="mt-4">
           {isLoading ? (
@@ -179,14 +162,14 @@ function SystemPage() {
           ) : filtered.length === 0 ? (
             <div className="rounded-lg border border-dashed p-10 text-center text-sm text-muted-foreground">
               {tab === "pending"
-                ? "Nenhuma tarefa pendente 🎉"
+                ? t("emptyPending")
                 : tab === "in_progress"
-                  ? "Nada em andamento agora."
+                  ? t("emptyInProgress")
                   : tab === "in_review"
-                    ? "Nenhum PR aguardando revisão."
+                    ? t("emptyInReview")
                     : tab === "completed"
-                      ? "Nenhuma tarefa concluída ainda."
-                      : "Sem falhas por aqui."}
+                      ? t("emptyCompleted")
+                      : t("emptyFailed")}
             </div>
           ) : (
             <ul className="divide-y rounded-lg border bg-card">
@@ -212,7 +195,7 @@ function SystemPage() {
                           <Clock className="h-3 w-3" />
                           {formatDistanceToNow(new Date(t.created_at), {
                             addSuffix: true,
-                            locale: ptBR,
+                            locale: locale === "pt" ? ptBR : enUS,
                           })}
                         </span>
                         {t.agent_name && (
@@ -247,43 +230,15 @@ function SystemSettingsDialog({
   onSaved: () => void;
 }) {
   const { activeOrg } = useOrg();
+  const t = useT("system");
   const [open, setOpen] = useState(false);
   const [repo, setRepo] = useState(system.repo ?? "");
   const [requirePr, setRequirePr] = useState(system.require_pr);
-  const [repoPickerOpen, setRepoPickerOpen] = useState(false);
-  const [repoSearch, setRepoSearch] = useState("");
-
-  const {
-    data: github,
-    isLoading: loadingRepositories,
-    isError: repositoriesUnavailable,
-  } = useQuery({
-    queryKey: ["github-repositories", activeOrg?.id],
-    enabled: open && !!activeOrg,
-    staleTime: 60_000,
-    queryFn: async () => {
-      const { data, error } = await supabase.functions.invoke("github-app", {
-        body: { action: "list_repositories", org_id: activeOrg!.id },
-      });
-      if (error) throw error;
-      return data as {
-        installations: Array<{ id: number; account_login: string | null }>;
-        app_slug: string | null;
-        repositories: Array<{
-          id: number;
-          full_name: string;
-          private: boolean;
-          account_login: string | null;
-        }>;
-      };
-    },
-  });
 
   useEffect(() => {
     if (open) {
       setRepo(system.repo ?? "");
       setRequirePr(system.require_pr);
-      setRepoSearch("");
     }
   }, [open, system.repo, system.require_pr]);
 
@@ -291,7 +246,7 @@ function SystemSettingsDialog({
     mutationFn: async () => {
       const trimmed = repo.trim();
       if (trimmed && !/^[\w.-]+\/[\w.-]+$/.test(trimmed)) {
-        throw new Error("Repositório deve estar no formato org/nome-repo");
+        throw new Error(t("repoFormatError"));
       }
       const { error } = await supabase
         .from("systems")
@@ -301,7 +256,7 @@ function SystemSettingsDialog({
       if (error) throw error;
     },
     onSuccess: () => {
-      toast.success("Configurações salvas");
+      toast.success(t("settingsSaved"));
       setOpen(false);
       onSaved();
     },
@@ -312,12 +267,12 @@ function SystemSettingsDialog({
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button variant="outline">
-          <Settings2 className="mr-1 h-4 w-4" /> Configurar
+          <Settings2 className="mr-1 h-4 w-4" /> {t("configure")}
         </Button>
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Configurações — {system.name}</DialogTitle>
+          <DialogTitle>{t("settingsTitle", { name: system.name })}</DialogTitle>
         </DialogHeader>
         <form
           onSubmit={(e) => {
@@ -327,169 +282,20 @@ function SystemSettingsDialog({
           className="space-y-4"
         >
           <div className="space-y-2">
-            <Label id="repo-label">Repositório GitHub</Label>
-            <Popover open={repoPickerOpen} onOpenChange={setRepoPickerOpen}>
-              <PopoverTrigger asChild>
-                <Button
-                  type="button"
-                  variant="outline"
-                  role="combobox"
-                  aria-labelledby="repo-label"
-                  aria-expanded={repoPickerOpen}
-                  className="h-10 w-full justify-between px-3 font-normal"
-                >
-                  <span className="flex min-w-0 items-center gap-2">
-                    <GitBranch className="h-4 w-4 shrink-0 text-muted-foreground" />
-                    <span className={repo ? "truncate" : "truncate text-muted-foreground"}>
-                      {repo || "Selecione um repositório"}
-                    </span>
-                  </span>
-                  {loadingRepositories ? (
-                    <LoaderCircle className="h-4 w-4 shrink-0 animate-spin text-muted-foreground" />
-                  ) : (
-                    <ChevronsUpDown className="h-4 w-4 shrink-0 text-muted-foreground" />
-                  )}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent align="start" className="w-(--radix-popover-trigger-width) p-0">
-                <Command shouldFilter>
-                  <CommandInput
-                    value={repoSearch}
-                    onValueChange={setRepoSearch}
-                    placeholder="Buscar por organização ou repositório..."
-                  />
-                  <CommandList>
-                    <CommandEmpty>
-                      {loadingRepositories
-                        ? "Carregando repositórios..."
-                        : repositoriesUnavailable
-                          ? "Não foi possível carregar os repositórios."
-                          : github?.installations.length
-                            ? "Nenhum repositório encontrado."
-                            : "Conecte o GitHub para listar repositórios."}
-                    </CommandEmpty>
-                    {Object.entries(
-                      (github?.repositories ?? []).reduce<
-                        Record<string, NonNullable<typeof github>["repositories"]>
-                      >((groups, repository) => {
-                        const account = repository.account_login ?? "Conta GitHub";
-                        (groups[account] ??= []).push(repository);
-                        return groups;
-                      }, {}),
-                    ).map(([account, repositories]) => (
-                      <CommandGroup key={account} heading={account}>
-                        {repositories.map((repository) => (
-                          <CommandItem
-                            key={`${account}-${repository.id}`}
-                            value={repository.full_name}
-                            onSelect={(value) => {
-                              setRepo(value);
-                              setRepoPickerOpen(false);
-                            }}
-                          >
-                            <Github className="text-muted-foreground" />
-                            <span className="min-w-0 flex-1 truncate">{repository.full_name}</span>
-                            {repository.private && (
-                              <span className="text-[11px] text-muted-foreground">privado</span>
-                            )}
-                            <Check
-                              className={
-                                repo === repository.full_name ? "opacity-100" : "opacity-0"
-                              }
-                            />
-                          </CommandItem>
-                        ))}
-                      </CommandGroup>
-                    ))}
-                    <CommandGroup heading="Repositório atual">
-                      {repo && !github?.repositories.some((item) => item.full_name === repo) && (
-                        <CommandItem value={repo} onSelect={() => setRepoPickerOpen(false)}>
-                          <GitBranch className="text-muted-foreground" />
-                          <span className="min-w-0 flex-1 truncate">{repo}</span>
-                          <span className="text-[11px] text-muted-foreground">atual</span>
-                          <Check />
-                        </CommandItem>
-                      )}
-                    </CommandGroup>
-                    {repoSearch && /^[\w.-]+\/[\w.-]+$/.test(repoSearch.trim()) && (
-                      <>
-                        <CommandSeparator />
-                        <CommandGroup heading="Entrada manual">
-                          <CommandItem
-                            value={`manual-${repoSearch}`}
-                            onSelect={() => {
-                              setRepo(repoSearch.trim());
-                              setRepoPickerOpen(false);
-                            }}
-                          >
-                            <Plus /> Usar {repoSearch.trim()}
-                          </CommandItem>
-                        </CommandGroup>
-                      </>
-                    )}
-                  </CommandList>
-                </Command>
-              </PopoverContent>
-            </Popover>
-            <p className="text-xs text-muted-foreground">
-              Usado pelo loop de PR: o webhook do GitHub conclui a tarefa quando o PR é mergeado.
-            </p>
-            {repositoriesUnavailable && (
-              <p className="text-xs text-destructive">
-                A lista está indisponível agora. Digite org/repositório na busca para continuar
-                manualmente.
-              </p>
-            )}
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-xs">
-              {github?.installations.length ? (
-                <>
-                  {github.installations.map((installation) => (
-                    <a
-                      key={installation.id}
-                      href={`https://github.com/settings/installations/${installation.id}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
-                    >
-                      Gerenciar {installation.account_login ?? "repositórios"}{" "}
-                      <ExternalLink className="h-3 w-3" />
-                    </a>
-                  ))}
-                  {github.app_slug && (
-                    <a
-                      href={`https://github.com/apps/${github.app_slug}/installations/new?state=${encodeURIComponent(activeOrg!.id)}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground"
-                    >
-                      Vincular outra organização do GitHub <ExternalLink className="h-3 w-3" />
-                    </a>
-                  )}
-                </>
-              ) : github?.app_slug ? (
-                <a
-                  href={`https://github.com/apps/${github.app_slug}/installations/new?state=${encodeURIComponent(activeOrg!.id)}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
-                >
-                  Conectar uma organização do GitHub <ExternalLink className="h-3 w-3" />
-                </a>
-              ) : null}
-            </div>
+            <Label>{t("repoLabel")}</Label>
+            <RepoPicker value={repo} onChange={setRepo} orgId={activeOrg?.id} />
+            <p className="text-xs text-muted-foreground">{t("repoHelp")}</p>
           </div>
           <div className="flex items-center justify-between rounded-lg border p-3">
             <div>
-              <Label htmlFor="require-pr">Exigir PR</Label>
-              <p className="text-xs text-muted-foreground">
-                Agentes não podem concluir sem abrir um PR (status vira "Em revisão").
-              </p>
+              <Label htmlFor="require-pr">{t("requirePr")}</Label>
+              <p className="text-xs text-muted-foreground">{t("requirePrHelp")}</p>
             </div>
             <Switch id="require-pr" checked={requirePr} onCheckedChange={setRequirePr} />
           </div>
           <DialogFooter>
             <Button type="submit" disabled={mut.isPending}>
-              Salvar
+              {t("save")}
             </Button>
           </DialogFooter>
         </form>

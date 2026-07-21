@@ -1,0 +1,58 @@
+export const repoPicker = {
+  pt: {
+    errorUnauthorized: "Sessão expirada. Faça login novamente.",
+    errorForbidden: "Você não faz parte desta organização.",
+    errorOrgIdRequired: "Organização não selecionada.",
+    errorGithubAppNotConfigured:
+      "O GitHub App da plataforma ainda não foi configurado (falta app_id/chave). Configure em GitHub.",
+    errorGithubInstallationUnavailable:
+      "Não foi possível gerar o token de instalação do GitHub. Reinstale o App.",
+    errorGithubRepositoriesUnavailable:
+      "O GitHub recusou a listagem de repositórios. Verifique as permissões do App.",
+    errorDefault: "Não foi possível carregar os repositórios.",
+    accountFallback: "Conta GitHub",
+    selectPlaceholder: "Selecione um repositório",
+    searchPlaceholder: "Buscar por organização ou repositório...",
+    loading: "Carregando repositórios...",
+    noneFound: "Nenhum repositório encontrado.",
+    connectPrompt: "Conecte o GitHub para listar repositórios.",
+    private: "privado",
+    currentRepoHeading: "Repositório atual",
+    current: "atual",
+    manualEntryHeading: "Entrada manual",
+    useManual: "Usar {{value}}",
+    errorManualHint: "Digite org/repositório na busca para continuar manualmente.",
+    manage: "Gerenciar {{account}}",
+    repositories: "repositórios",
+    linkAnotherOrg: "Vincular outra organização do GitHub",
+    connectOrg: "Conectar uma organização do GitHub",
+  },
+  en: {
+    errorUnauthorized: "Session expired. Please sign in again.",
+    errorForbidden: "You are not part of this organization.",
+    errorOrgIdRequired: "No organization selected.",
+    errorGithubAppNotConfigured:
+      "The platform's GitHub App has not been configured yet (missing app_id/key). Configure it on GitHub.",
+    errorGithubInstallationUnavailable:
+      "Could not generate the GitHub installation token. Reinstall the App.",
+    errorGithubRepositoriesUnavailable:
+      "GitHub refused to list the repositories. Check the App's permissions.",
+    errorDefault: "Could not load the repositories.",
+    accountFallback: "GitHub account",
+    selectPlaceholder: "Select a repository",
+    searchPlaceholder: "Search by organization or repository...",
+    loading: "Loading repositories...",
+    noneFound: "No repositories found.",
+    connectPrompt: "Connect GitHub to list repositories.",
+    private: "private",
+    currentRepoHeading: "Current repository",
+    current: "current",
+    manualEntryHeading: "Manual entry",
+    useManual: "Use {{value}}",
+    errorManualHint: "Type org/repository in the search to continue manually.",
+    manage: "Manage {{account}}",
+    repositories: "repositories",
+    linkAnotherOrg: "Link another GitHub organization",
+    connectOrg: "Connect a GitHub organization",
+  },
+} as const;

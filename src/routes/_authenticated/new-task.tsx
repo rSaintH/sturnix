@@ -18,6 +18,8 @@ import { Upload, X, ImageIcon, FileText } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { useOrg } from "@/hooks/use-org";
+import { useT } from "@/lib/i18n";
+import { usePageTitle } from "@/lib/page-title";
 
 const searchSchema = z.object({ system: z.string().optional() });
 
@@ -29,6 +31,8 @@ export const Route = createFileRoute("/_authenticated/new-task")({
 const BUCKET = "task-attachments";
 
 function NewTask() {
+  const t = useT("newTask");
+  usePageTitle(t("title"));
   const search = useSearch({ from: "/_authenticated/new-task" });
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -88,12 +92,14 @@ function NewTask() {
       if (pasted.length) {
         e.preventDefault();
         addFiles(pasted);
-        toast.success(pasted.length === 1 ? "Imagem colada" : `${pasted.length} arquivos colados`);
+        toast.success(
+          pasted.length === 1 ? t("imagePasted") : t("filesPasted", { count: pasted.length }),
+        );
       }
     };
     window.addEventListener("paste", onPaste);
     return () => window.removeEventListener("paste", onPaste);
-  }, []);
+  }, [t]);
 
   const removeFile = (i: number) => setFiles((prev) => prev.filter((_, idx) => idx !== i));
 
@@ -101,8 +107,8 @@ function NewTask() {
     mutationFn: async () => {
       const { data: userData } = await supabase.auth.getUser();
       const user = userData.user;
-      if (!user) throw new Error("Não autenticado");
-      if (!systemId) throw new Error("Selecione um sistema");
+      if (!user) throw new Error(t("notAuthenticated"));
+      if (!systemId) throw new Error(t("selectSystem"));
       const { data: task, error } = await supabase
         .from("tasks")
         .insert({
@@ -137,7 +143,7 @@ function NewTask() {
       return task.id;
     },
     onSuccess: (id) => {
-      toast.success("Tarefa criada");
+      toast.success(t("taskCreated"));
       qc.invalidateQueries({ queryKey: ["dashboard"] });
       qc.invalidateQueries({ queryKey: ["tasks"] });
       navigate({ to: "/task/$id", params: { id } });
@@ -147,11 +153,6 @@ function NewTask() {
 
   return (
     <div className="mx-auto max-w-3xl">
-      <h1 className="text-2xl font-semibold tracking-tight">Nova tarefa</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Descreva a tarefa que o agente vai executar. Anexe imagens ou arquivos se ajudar.
-      </p>
-
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -161,10 +162,10 @@ function NewTask() {
       >
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <Label>Sistema</Label>
+            <Label>{t("systemLabel")}</Label>
             <Select value={systemId} onValueChange={setSystemId}>
               <SelectTrigger>
-                <SelectValue placeholder="Escolha um sistema" />
+                <SelectValue placeholder={t("systemPlaceholder")} />
               </SelectTrigger>
               <SelectContent>
                 {(systems ?? []).map((s) => (
@@ -176,7 +177,7 @@ function NewTask() {
             </Select>
           </div>
           <div className="space-y-1.5">
-            <Label>Prioridade: {priority}</Label>
+            <Label>{t("priorityLabel", { value: priority })}</Label>
             <Slider
               value={[priority]}
               onValueChange={(v) => setPriority(v[0])}
@@ -188,20 +189,22 @@ function NewTask() {
         </div>
 
         <div className="space-y-1.5">
-          <Label htmlFor="title">Título</Label>
+          <Label htmlFor="title">{t("titleLabel")}</Label>
           <Input
             id="title"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="Ex.: Adicionar validação no formulário de clientes"
+            placeholder={t("titlePlaceholder")}
             required
           />
         </div>
 
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
-            <Label htmlFor="prompt">Prompt</Label>
-            <span className="text-xs text-muted-foreground">{prompt.length} caracteres</span>
+            <Label htmlFor="prompt">{t("promptLabel")}</Label>
+            <span className="text-xs text-muted-foreground">
+              {t("charCount", { count: prompt.length })}
+            </span>
           </div>
           <Textarea
             id="prompt"
@@ -210,12 +213,12 @@ function NewTask() {
             rows={12}
             required
             className="font-mono text-sm"
-            placeholder="Descreva em detalhes o que o agente deve fazer…"
+            placeholder={t("promptPlaceholder")}
           />
         </div>
 
         <div className="space-y-1.5">
-          <Label>Anexos</Label>
+          <Label>{t("attachmentsLabel")}</Label>
           <div
             onDragOver={(e) => {
               e.preventDefault();
@@ -233,7 +236,7 @@ function NewTask() {
             }`}
           >
             <Upload className="mb-2 h-6 w-6" />
-            <p>Arraste, cole (Ctrl+V) ou clique para selecionar</p>
+            <p>{t("dropzone")}</p>
             <input
               ref={inputRef}
               type="file"
@@ -271,10 +274,10 @@ function NewTask() {
 
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={() => navigate({ to: "/dashboard" })}>
-            Cancelar
+            {t("cancel")}
           </Button>
           <Button type="submit" disabled={create.isPending}>
-            {create.isPending ? "Criando…" : "Criar tarefa"}
+            {create.isPending ? t("creating") : t("submit")}
           </Button>
         </div>
       </form>

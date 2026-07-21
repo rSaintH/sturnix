@@ -7,12 +7,16 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useOrg } from "@/hooks/use-org";
+import { useT } from "@/lib/i18n";
+import { usePageTitle } from "@/lib/page-title";
 import { slugify } from "@/lib/slug";
 import { supabase } from "@/lib/supabase-browser";
 
 export const Route = createFileRoute("/_authenticated/onboarding")({ component: OnboardingPage });
 
 function OnboardingPage() {
+  const t = useT("onboarding");
+  usePageTitle(t("title"));
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { setActiveOrg } = useOrg();
@@ -69,16 +73,9 @@ function OnboardingPage() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Organizações</h1>
-        <p className="text-sm text-muted-foreground">
-          Aceite um convite pendente ou crie uma organização para começar.
-        </p>
-      </div>
-
       {invites.length > 0 && (
         <section className="rounded-lg border bg-card p-5">
-          <h2 className="text-sm font-semibold">Convites pendentes</h2>
+          <h2 className="text-sm font-semibold">{t("pendingInvites")}</h2>
           <div className="mt-3 space-y-2">
             {invites.map((invite) => (
               <div
@@ -86,15 +83,17 @@ function OnboardingPage() {
                 className="flex items-center justify-between gap-4 rounded-md border p-3"
               >
                 <div>
-                  <p className="font-medium">{invite.orgs?.name ?? "Organização"}</p>
-                  <p className="text-xs text-muted-foreground">Papel: {invite.role}</p>
+                  <p className="font-medium">{invite.orgs?.name ?? t("orgFallback")}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {t("roleLabel", { role: invite.role })}
+                  </p>
                 </div>
                 <Button
                   size="sm"
                   onClick={() => accept.mutate(invite.id)}
                   disabled={accept.isPending}
                 >
-                  Aceitar
+                  {t("accept")}
                 </Button>
               </div>
             ))}
@@ -105,7 +104,7 @@ function OnboardingPage() {
       <section className="rounded-lg border bg-card p-5">
         <div className="flex items-center gap-2">
           <Building2 className="h-4 w-4 text-muted-foreground" />
-          <h2 className="text-sm font-semibold">Criar organização</h2>
+          <h2 className="text-sm font-semibold">{t("createOrg")}</h2>
         </div>
         <form
           className="mt-4 space-y-4"
@@ -115,17 +114,17 @@ function OnboardingPage() {
           }}
         >
           <div className="space-y-1.5">
-            <Label htmlFor="org-name">Nome</Label>
+            <Label htmlFor="org-name">{t("nameLabel")}</Label>
             <Input
               id="org-name"
               value={name}
               onChange={(event) => setName(event.target.value)}
-              placeholder="Minha empresa"
+              placeholder={t("namePlaceholder")}
               required
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="org-slug">Slug</Label>
+            <Label htmlFor="org-slug">{t("slugLabel")}</Label>
             <Input
               id="org-slug"
               value={slug}
@@ -139,7 +138,7 @@ function OnboardingPage() {
           </div>
           <div className="flex justify-end">
             <Button type="submit" disabled={create.isPending || !name.trim() || !slug}>
-              {create.isPending ? "Criando…" : "Criar organização"}
+              {create.isPending ? t("creating") : t("createOrg")}
             </Button>
           </div>
         </form>

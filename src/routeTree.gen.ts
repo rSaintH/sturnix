@@ -15,6 +15,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedOrgRouteImport } from './routes/_authenticated/org'
 import { Route as AuthenticatedOnboardingRouteImport } from './routes/_authenticated/onboarding'
 import { Route as AuthenticatedNewTaskRouteImport } from './routes/_authenticated/new-task'
+import { Route as AuthenticatedNewSystemRouteImport } from './routes/_authenticated/new-system'
 import { Route as AuthenticatedInsightsRouteImport } from './routes/_authenticated/insights'
 import { Route as AuthenticatedGithubRouteImport } from './routes/_authenticated/github'
 import { Route as AuthenticatedDocsRouteImport } from './routes/_authenticated/docs'
@@ -51,6 +52,11 @@ const AuthenticatedOnboardingRoute = AuthenticatedOnboardingRouteImport.update({
 const AuthenticatedNewTaskRoute = AuthenticatedNewTaskRouteImport.update({
   id: '/new-task',
   path: '/new-task',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedNewSystemRoute = AuthenticatedNewSystemRouteImport.update({
+  id: '/new-system',
+  path: '/new-system',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedInsightsRoute = AuthenticatedInsightsRouteImport.update({
@@ -103,6 +109,7 @@ export interface FileRoutesByFullPath {
   '/docs': typeof AuthenticatedDocsRoute
   '/github': typeof AuthenticatedGithubRoute
   '/insights': typeof AuthenticatedInsightsRoute
+  '/new-system': typeof AuthenticatedNewSystemRoute
   '/new-task': typeof AuthenticatedNewTaskRoute
   '/onboarding': typeof AuthenticatedOnboardingRoute
   '/org': typeof AuthenticatedOrgRoute
@@ -118,6 +125,7 @@ export interface FileRoutesByTo {
   '/docs': typeof AuthenticatedDocsRoute
   '/github': typeof AuthenticatedGithubRoute
   '/insights': typeof AuthenticatedInsightsRoute
+  '/new-system': typeof AuthenticatedNewSystemRoute
   '/new-task': typeof AuthenticatedNewTaskRoute
   '/onboarding': typeof AuthenticatedOnboardingRoute
   '/org': typeof AuthenticatedOrgRoute
@@ -135,6 +143,7 @@ export interface FileRoutesById {
   '/_authenticated/docs': typeof AuthenticatedDocsRoute
   '/_authenticated/github': typeof AuthenticatedGithubRoute
   '/_authenticated/insights': typeof AuthenticatedInsightsRoute
+  '/_authenticated/new-system': typeof AuthenticatedNewSystemRoute
   '/_authenticated/new-task': typeof AuthenticatedNewTaskRoute
   '/_authenticated/onboarding': typeof AuthenticatedOnboardingRoute
   '/_authenticated/org': typeof AuthenticatedOrgRoute
@@ -152,6 +161,7 @@ export interface FileRouteTypes {
     | '/docs'
     | '/github'
     | '/insights'
+    | '/new-system'
     | '/new-task'
     | '/onboarding'
     | '/org'
@@ -167,6 +177,7 @@ export interface FileRouteTypes {
     | '/docs'
     | '/github'
     | '/insights'
+    | '/new-system'
     | '/new-task'
     | '/onboarding'
     | '/org'
@@ -183,6 +194,7 @@ export interface FileRouteTypes {
     | '/_authenticated/docs'
     | '/_authenticated/github'
     | '/_authenticated/insights'
+    | '/_authenticated/new-system'
     | '/_authenticated/new-task'
     | '/_authenticated/onboarding'
     | '/_authenticated/org'
@@ -239,6 +251,13 @@ declare module '@tanstack/react-router' {
       path: '/new-task'
       fullPath: '/new-task'
       preLoaderRoute: typeof AuthenticatedNewTaskRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/new-system': {
+      id: '/_authenticated/new-system'
+      path: '/new-system'
+      fullPath: '/new-system'
+      preLoaderRoute: typeof AuthenticatedNewSystemRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/insights': {
@@ -306,6 +325,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedDocsRoute: typeof AuthenticatedDocsRoute
   AuthenticatedGithubRoute: typeof AuthenticatedGithubRoute
   AuthenticatedInsightsRoute: typeof AuthenticatedInsightsRoute
+  AuthenticatedNewSystemRoute: typeof AuthenticatedNewSystemRoute
   AuthenticatedNewTaskRoute: typeof AuthenticatedNewTaskRoute
   AuthenticatedOnboardingRoute: typeof AuthenticatedOnboardingRoute
   AuthenticatedOrgRoute: typeof AuthenticatedOrgRoute
@@ -320,6 +340,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedDocsRoute: AuthenticatedDocsRoute,
   AuthenticatedGithubRoute: AuthenticatedGithubRoute,
   AuthenticatedInsightsRoute: AuthenticatedInsightsRoute,
+  AuthenticatedNewSystemRoute: AuthenticatedNewSystemRoute,
   AuthenticatedNewTaskRoute: AuthenticatedNewTaskRoute,
   AuthenticatedOnboardingRoute: AuthenticatedOnboardingRoute,
   AuthenticatedOrgRoute: AuthenticatedOrgRoute,

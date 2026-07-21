@@ -1,0 +1,181 @@
+import { Link, useNavigate, useParams } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import {
+  BarChart3,
+  BookOpen,
+  Building2,
+  Check,
+  ChevronsUpDown,
+  Github,
+  KeyRound,
+  Languages,
+  LayoutGrid,
+  LogOut,
+  Moon,
+  Plus,
+  Settings,
+  Sun,
+} from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Button } from "@/components/ui/button";
+import { supabase } from "@/lib/supabase-browser";
+import { getStoredTheme, setStoredTheme, type Theme } from "@/lib/theme";
+import { toast } from "sonner";
+import { useOrg } from "@/hooks/use-org";
+import { useT, useLocale } from "@/lib/i18n";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+
+const navItems = [
+  { to: "/api-keys", labelKey: "keys", icon: KeyRound },
+  { to: "/insights", labelKey: "insights", icon: BarChart3 },
+  { to: "/github", labelKey: "github", icon: Github },
+  { to: "/docs", labelKey: "docs", icon: BookOpen },
+] as const;
+
+export function AppSidebar() {
+  const t = useT("sidebar");
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { orgs, activeOrg, activeRole, setActiveOrg, loading } = useOrg();
+  const params = useParams({ strict: false });
+  const activeSlug = (params as { slug?: string }).slug;
+  const { locale, setLocale } = useLocale();
+  const [theme, setTheme] = useState<Theme>("dark");
+
+  useEffect(() => {
+    setTheme(getStoredTheme());
+  }, []);
+
+  const toggle = () => {
+    const next: Theme = theme === "dark" ? "light" : "dark";
+    setStoredTheme(next);
+    setTheme(next);
+  };
+
+  const signOut = async () => {
+    await supabase.auth.signOut();
+    toast.success(t("sessionEnded"));
+    navigate({ to: "/auth" });
+  };
+
+  return (
+    <aside className="sticky top-0 flex h-[calc(100vh-0.25rem)] w-60 shrink-0 flex-col border-r bg-background shadow-[inset_-11px_0_14px_-14px_rgba(0,0,0,0.18)] dark:shadow-none">
+      {/* Topo: seletor de organização */}
+      <div className="flex h-13 items-center border-b px-3">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="w-full justify-start gap-1.5 px-2 text-muted-foreground"
+              disabled={loading}
+            >
+              <Building2 className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate text-foreground">
+                {activeOrg?.name ?? t("orgFallback")}
+              </span>
+              <ChevronsUpDown className="ml-auto h-3.5 w-3.5 shrink-0" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="w-56">
+            <DropdownMenuLabel className="text-xs text-muted-foreground">
+              {t("organizations")}
+            </DropdownMenuLabel>
+            {orgs.map((org) => (
+              <DropdownMenuItem
+                key={org.id}
+                onSelect={() => {
+                  setActiveOrg(org.id);
+                  void queryClient.invalidateQueries();
+                }}
+              >
+                <span className="truncate">{org.name}</span>
+                {org.id === activeOrg?.id && <Check className="ml-auto" />}
+              </DropdownMenuItem>
+            ))}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => navigate({ to: "/onboarding" })}>
+              <Plus /> {t("createOrg")}
+            </DropdownMenuItem>
+            {(activeRole === "admin" || activeRole === "owner") && (
+              <DropdownMenuItem onSelect={() => navigate({ to: "/org" })}>
+                <Settings /> {t("orgSettings")}
+              </DropdownMenuItem>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+
+      {/* Navegação */}
+      <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto p-2">
+        {activeSlug ? (
+          <Link
+            to="/system/$slug"
+            params={{ slug: activeSlug }}
+            search={{ tab: "pending" }}
+            className="flex items-center gap-2.5 rounded-md bg-muted px-2.5 py-2 text-[13px] text-foreground transition-colors"
+          >
+            <LayoutGrid className="h-4 w-4 shrink-0" />
+            {t("overview")}
+          </Link>
+        ) : (
+          <Link
+            to="/dashboard"
+            className="flex items-center gap-2.5 rounded-md px-2.5 py-2 text-[13px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            activeProps={{ className: "bg-muted text-foreground" }}
+          >
+            <LayoutGrid className="h-4 w-4 shrink-0" />
+            {t("systems")}
+          </Link>
+        )}
+        {navItems.map((item) => {
+          const Icon = item.icon;
+          return (
+            <Link
+              key={item.to}
+              to={item.to}
+              className="flex items-center gap-2.5 rounded-md px-2.5 py-2 text-[13px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              activeProps={{ className: "bg-muted text-foreground" }}
+            >
+              <Icon className="h-4 w-4 shrink-0" />
+              {t(item.labelKey)}
+            </Link>
+          );
+        })}
+      </nav>
+
+      {/* Rodapé: conta */}
+      <div className="flex items-center gap-0.5 border-t p-2">
+        <Button variant="ghost" size="icon" onClick={toggle} aria-label={t("toggleTheme")}>
+          {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => setLocale(locale === "pt" ? "en" : "pt")}
+          aria-label={t("language")}
+          className="gap-1.5 px-2 text-muted-foreground"
+        >
+          <Languages className="h-4 w-4" />
+          <span className="text-xs font-medium uppercase">{locale}</span>
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={signOut}
+          aria-label={t("signOut")}
+          className="ml-auto"
+        >
+          <LogOut className="h-4 w-4" />
+        </Button>
+      </div>
+    </aside>
+  );
+}
