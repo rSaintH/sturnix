@@ -112,6 +112,7 @@ export type Database = {
       github_installations: {
         Row: {
           account_login: string | null;
+          account_type: "Organization" | "User" | null;
           id: string;
           installation_id: number;
           installed_at: string;
@@ -119,6 +120,7 @@ export type Database = {
         };
         Insert: {
           account_login?: string | null;
+          account_type?: "Organization" | "User" | null;
           id?: string;
           installation_id: number;
           installed_at?: string;
@@ -126,6 +128,7 @@ export type Database = {
         };
         Update: {
           account_login?: string | null;
+          account_type?: "Organization" | "User" | null;
           id?: string;
           installation_id?: number;
           installed_at?: string;
@@ -272,6 +275,78 @@ export type Database = {
             columns: ["org_id"];
             isOneToOne: false;
             referencedRelation: "orgs";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      system_deployments: {
+        Row: {
+          commit_sha: string | null;
+          deployed_at: string;
+          description: string | null;
+          environment: string | null;
+          environment_url: string | null;
+          git_ref: string | null;
+          github_deployment_id: string;
+          github_status_id: string | null;
+          id: string;
+          log_url: string | null;
+          org_id: string;
+          provider: string;
+          state: string;
+          synced_at: string;
+          system_id: string;
+          updated_at: string;
+        };
+        Insert: {
+          commit_sha?: string | null;
+          deployed_at: string;
+          description?: string | null;
+          environment?: string | null;
+          environment_url?: string | null;
+          git_ref?: string | null;
+          github_deployment_id: string;
+          github_status_id?: string | null;
+          id?: string;
+          log_url?: string | null;
+          org_id: string;
+          provider?: string;
+          state: string;
+          synced_at?: string;
+          system_id: string;
+          updated_at: string;
+        };
+        Update: {
+          commit_sha?: string | null;
+          deployed_at?: string;
+          description?: string | null;
+          environment?: string | null;
+          environment_url?: string | null;
+          git_ref?: string | null;
+          github_deployment_id?: string;
+          github_status_id?: string | null;
+          id?: string;
+          log_url?: string | null;
+          org_id?: string;
+          provider?: string;
+          state?: string;
+          synced_at?: string;
+          system_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "system_deployments_org_id_fkey";
+            columns: ["org_id"];
+            isOneToOne: false;
+            referencedRelation: "orgs";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "system_deployments_system_id_fkey";
+            columns: ["system_id"];
+            isOneToOne: false;
+            referencedRelation: "systems";
             referencedColumns: ["id"];
           },
         ];

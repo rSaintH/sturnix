@@ -6,6 +6,7 @@ import { topbar } from "./topbar";
 import { repoPicker } from "./repoPicker";
 import { statusBadge } from "./statusBadge";
 import { dashboard } from "./dashboard";
+import { deployments } from "./deployments";
 import { apiKeys } from "./apiKeys";
 import { docs } from "./docs";
 import { github } from "./github";
@@ -28,6 +29,7 @@ const namespaces = {
   repoPicker,
   statusBadge,
   dashboard,
+  deployments,
   apiKeys,
   docs,
   github,

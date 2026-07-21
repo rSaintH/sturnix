@@ -7,6 +7,9 @@ import { Plus, ArrowRight, ListChecks } from "lucide-react";
 import { useOrg } from "@/hooks/use-org";
 import { usePageTitle } from "@/lib/page-title";
 import { useT } from "@/lib/i18n";
+import { DeploymentFavicon, DeploymentState } from "@/components/system-deployments";
+import { useSystemDeployments } from "@/hooks/use-system-deployments";
+import { latestProductionDeployment } from "@/lib/deployments";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   component: Dashboard,
@@ -17,6 +20,7 @@ type SystemRow = {
   name: string;
   slug: string;
   description: string | null;
+  repo: string | null;
 };
 
 type Counts = {
@@ -39,7 +43,7 @@ async function fetchDashboard(orgId: string) {
   const [{ data: systems, error: se }, { data: tasks, error: te }] = await Promise.all([
     supabase
       .from("systems")
-      .select("id, name, slug, description")
+      .select("id, name, slug, description, repo")
       .eq("org_id", orgId)
       .order("created_at", { ascending: false }),
     supabase.from("tasks").select("system_id, status").eq("org_id", orgId),
@@ -173,6 +177,14 @@ function AllTasksCard({ counts }: { counts: Counts }) {
 
 function SystemCard({ system, counts }: { system: SystemRow; counts: Counts }) {
   const t = useT("dashboard");
+  const { activeOrg } = useOrg();
+  const deploymentsQuery = useSystemDeployments({
+    orgId: activeOrg?.id,
+    systemId: system.id,
+    repo: system.repo,
+  });
+  const latestDeployment = deploymentsQuery.data?.[0];
+  const productionDeployment = latestProductionDeployment(deploymentsQuery.data);
   return (
     <Link
       to="/system/$slug"
@@ -180,15 +192,28 @@ function SystemCard({ system, counts }: { system: SystemRow; counts: Counts }) {
       search={{ tab: "pending" }}
       className="group rounded-lg border bg-card p-5 shadow-sm transition-all hover:border-primary/50 hover:shadow-md dark:shadow-none dark:hover:shadow-none"
     >
-      <div className="flex items-start justify-between">
-        <div>
-          <h3 className="font-semibold">{system.name}</h3>
-          <p className="mt-0.5 text-xs text-muted-foreground">{system.slug}</p>
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <DeploymentFavicon
+            deployment={productionDeployment}
+            name={system.name}
+            className="h-10 w-10"
+          />
+          <div className="min-w-0">
+            <h3 className="truncate font-semibold">{system.name}</h3>
+            <p className="mt-0.5 truncate text-xs text-muted-foreground">{system.slug}</p>
+          </div>
         </div>
         <ArrowRight className="h-4 w-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
       </div>
       {system.description && (
         <p className="mt-2 line-clamp-2 text-sm text-muted-foreground">{system.description}</p>
+      )}
+      {latestDeployment && (
+        <div className="mt-3 flex items-center gap-2 text-xs text-muted-foreground">
+          <DeploymentState state={latestDeployment.state} />
+          <span className="truncate">{latestDeployment.environment}</span>
+        </div>
       )}
       <div className="mt-4 flex flex-wrap gap-x-3 gap-y-1.5">
         <StatChip label={t("statPendingShort")} value={counts.pending} tone="pending" />

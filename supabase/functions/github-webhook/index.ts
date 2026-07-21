@@ -1,4 +1,4 @@
-// Workaegis — webhook do GitHub para o loop de PR.
+// Workaegis — webhook do GitHub para o loop de PR e deployments da Vercel.
 // Valida X-Hub-Signature-256 (HMAC SHA-256). O secret vem do GitHub App
 // registrado (github_app_secrets) ou, como fallback, do secret
 // GITHUB_WEBHOOK_SECRET (webhooks manuais por repositório).
@@ -88,10 +88,32 @@ Deno.serve(async (req) => {
       id?: number;
       app_id?: number;
       app_slug?: string;
-      account?: { login?: string };
+      account?: { login?: string; type?: "Organization" | "User" };
     };
     pull_request?: { html_url?: string; number?: number; merged?: boolean };
     repository?: { full_name?: string };
+    deployment?: {
+      id?: number;
+      sha?: string;
+      ref?: string;
+      environment?: string | null;
+      description?: string | null;
+      created_at?: string;
+      updated_at?: string;
+      creator?: { login?: string };
+      payload?: unknown;
+    };
+    deployment_status?: {
+      id?: number;
+      state?: string;
+      description?: string | null;
+      environment?: string | null;
+      environment_url?: string | null;
+      log_url?: string | null;
+      created_at?: string;
+      updated_at?: string;
+      creator?: { login?: string };
+    };
   };
   let payload: WebhookPayload = {};
   if (rawBody) {
@@ -113,13 +135,15 @@ Deno.serve(async (req) => {
   if (inst?.id) {
     await sb
       .from("github_installations")
-      .update({ account_login: inst.account?.login ?? null })
+      .update({
+        account_login: inst.account?.login ?? null,
+        account_type: inst.account?.type ?? null,
+      })
       .eq("installation_id", inst.id);
   }
 
   if (event === "ping") return json({ ok: true, pong: true });
   if (event === "installation") return json({ ok: true, installation: payload.action });
-  if (event !== "pull_request") return json({ ok: true, ignored: event });
 
   if (!inst?.id) return json({ ok: true, ignored: "unknown_installation" });
   const { data: installation } = await sb
@@ -129,6 +153,65 @@ Deno.serve(async (req) => {
     .maybeSingle();
   if (!installation) return json({ ok: true, ignored: "unknown_installation" });
   const orgId = installation.org_id as string;
+
+  if (event === "deployment_status") {
+    const deployment = payload.deployment;
+    const status = payload.deployment_status;
+    const repoFullName = payload.repository?.full_name;
+    if (!deployment?.id || !status?.id || !status.state || !repoFullName) {
+      return json({ ok: true, ignored: "invalid_deployment" });
+    }
+    const vercelSignals = [
+      deployment.creator?.login,
+      status.creator?.login,
+      status.environment_url,
+      status.log_url,
+      JSON.stringify(deployment.payload ?? ""),
+    ];
+    if (
+      !vercelSignals.some((value) =>
+        String(value ?? "")
+          .toLowerCase()
+          .includes("vercel"),
+      )
+    ) {
+      return json({ ok: true, ignored: "non_vercel_deployment" });
+    }
+
+    const { data: systems, error: systemsError } = await sb
+      .from("systems")
+      .select("id")
+      .eq("org_id", orgId)
+      .ilike("repo", repoFullName);
+    if (systemsError) return json({ error: systemsError.message }, 500);
+    if (!systems?.length) return json({ ok: true, ignored: "system_not_found" });
+
+    const now = new Date().toISOString();
+    const rows = systems.map((system) => ({
+      org_id: orgId,
+      system_id: system.id,
+      github_deployment_id: String(deployment.id),
+      github_status_id: String(status.id),
+      provider: "vercel",
+      state: status.state,
+      environment: status.environment ?? deployment.environment ?? null,
+      git_ref: deployment.ref ?? null,
+      commit_sha: deployment.sha ?? null,
+      description: status.description ?? deployment.description ?? null,
+      environment_url: status.environment_url ?? null,
+      log_url: status.log_url ?? null,
+      deployed_at: deployment.created_at ?? status.created_at ?? now,
+      updated_at: status.updated_at ?? deployment.updated_at ?? now,
+      synced_at: now,
+    }));
+    const { error } = await sb
+      .from("system_deployments")
+      .upsert(rows, { onConflict: "system_id,github_deployment_id" });
+    if (error) return json({ error: error.message }, 500);
+    return json({ ok: true, deployments_updated: rows.length });
+  }
+
+  if (event !== "pull_request") return json({ ok: true, ignored: event });
 
   const pr = payload.pull_request;
   const repoFullName = payload.repository?.full_name;

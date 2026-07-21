@@ -43,7 +43,7 @@ observabilidade de execução.
 Tabelas de identidade:
 
 - `orgs` — `id, name, slug (único), allowed_domains text[] (NULL = sem restrição),
-  created_by, created_at`.
+created_by, created_at`.
 - `org_members` — `(org_id, user_id) PK, role`. Roles: **owner / admin / member**.
   - `member`: vê tudo da org; cria tarefas; edita/deleta só as próprias; gerencia as
     próprias API keys.
@@ -68,20 +68,23 @@ pode pertencer a várias orgs).
 
 ## 5. Tabelas de negócio (todas com `org_id`)
 
-`systems`, `tasks`, `task_attachments`, `api_keys` — todas têm `org_id NOT NULL`.
+`systems`, `tasks`, `task_attachments`, `api_keys`, `system_deployments` — todas têm `org_id NOT NULL`.
 `task_events` **não** tem `org_id` (visibilidade deriva da task).
 
 - `systems` — um repo/projeto. Colunas: `name, slug (único por org), repo,
-  require_pr, org_id, user_id`.
+require_pr, org_id, user_id`.
 - `tasks` — `title, prompt, priority, status, system_id, org_id, user_id` + campos de
   observabilidade (`agent_name, model, pr_url, branch, commit_sha, files_touched,
-  git_diff_stat, tokens_used, duration_seconds, ...`).
+git_diff_stat, tokens_used, duration_seconds, ...`).
 - `task_attachments` — arquivos da task; `storage_path` no bucket
   `task-attachments`. Path: `{org_id}/{task_id}/{arquivo}` (inputs) e
   `{org_id}/{task_id}/output/{arquivo}` (outputs do agente).
 - `api_keys` — `user_id + org_id`. A chave dá ao agente visão das tarefas da **org
   inteira**. `user_id` = dono (auditoria/revogação). Prefixo da chave: `aq_...`
   (contrato funcional — não renomear).
+- `system_deployments` — cache dos deployments Vercel descobertos pela API de
+  Deployments do GitHub. O vínculo é automático pelo `systems.repo`; clientes só
+  leem, e `github-app`/`github-webhook` escrevem com service role.
 
 ### RLS
 
@@ -114,11 +117,11 @@ in_progress ──fail──▶ failed        in_progress ──release──▶
 
 ## 7. Edge functions
 
-| Função | Auth | Papel |
-|---|---|---|
-| `agent-api` | header `X-API-Key` (`aq_...`) | API dos agentes, **escopada por `org_id`** resolvido da chave |
-| `github-webhook` | HMAC `X-Hub-Signature-256` | Eventos `pull_request`/`installation`, transiciona tasks |
-| `github-app` | redirects do GitHub | Criação (manifest) + `/setup` da instalação por org |
+| Função           | Auth                                          | Papel                                                                                               |
+| ---------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `agent-api`      | header `X-API-Key` (`aq_...`)                 | API dos agentes, **escopada por `org_id`** resolvido da chave                                       |
+| `github-webhook` | HMAC `X-Hub-Signature-256`                    | Eventos `pull_request`/`installation`/`deployment_status`; transiciona tasks e atualiza deployments |
+| `github-app`     | redirects do GitHub ou JWT Supabase na action | Criação (manifest), `/setup`, lista de repos e sync de deployments por sistema                      |
 
 `agent-api` — endpoints (contrato HTTP estável):
 
@@ -143,6 +146,12 @@ Um **único App** da plataforma; cada org **instala** nos próprios repos.
   (`.../functions/v1/github-app/setup`) → upsert da installation.
 - `github_app.site_origin` é usado no redirect pós-install. Em produção, apontar para
   a URL do Vercel (hoje pode estar `http://localhost:8080`).
+- Permissões mínimas do App: `metadata:read`, `pull_requests:read` e
+  `deployments:read`; eventos: `pull_request` e `deployment_status`. Apps já criados
+  precisam aprovar a permissão/evento novos uma vez nas configurações do GitHub.
+- O frontend chama `github-app { action: "sync_deployments", org_id, system_id }`.
+  A função valida sessão e membership, encontra a installation que contém o repo,
+  lê deployments/statuses criados pela Vercel e atualiza `system_deployments`.
 
 ## 9. Autenticação
 

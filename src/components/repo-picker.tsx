@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/command";
 import { supabase } from "@/lib/supabase-browser";
 import { useT } from "@/lib/i18n";
+import { githubInstallationSettingsUrl, type GithubAccountType } from "@/lib/github-installation";
 
 function mapRepoError(error: unknown, t: ReturnType<typeof useT<"repoPicker">>): string | null {
   if (!error) return null;
@@ -39,7 +40,11 @@ function mapRepoError(error: unknown, t: ReturnType<typeof useT<"repoPicker">>):
 }
 
 type GithubRepos = {
-  installations: Array<{ id: number; account_login: string | null }>;
+  installations: Array<{
+    id: number;
+    account_login: string | null;
+    account_type: GithubAccountType;
+  }>;
   app_slug: string | null;
   repositories: Array<{
     id: number;
@@ -213,7 +218,11 @@ export function RepoPicker({
             {github.installations.map((installation) => (
               <a
                 key={installation.id}
-                href={`https://github.com/settings/installations/${installation.id}`}
+                href={githubInstallationSettingsUrl({
+                  id: installation.id,
+                  accountLogin: installation.account_login,
+                  accountType: installation.account_type,
+                })}
                 target="_blank"
                 rel="noreferrer"
                 className="inline-flex items-center gap-1 font-medium text-primary hover:underline"

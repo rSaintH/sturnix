@@ -9,6 +9,7 @@ import { useOrg } from "@/hooks/use-org";
 import { supabase, SUPABASE_PROJECT_REF } from "@/lib/supabase-browser";
 import { useT } from "@/lib/i18n";
 import { usePageTitle } from "@/lib/page-title";
+import { githubInstallationSettingsUrl } from "@/lib/github-installation";
 
 export const Route = createFileRoute("/_authenticated/github")({ component: GithubPage });
 
@@ -38,7 +39,7 @@ function GithubPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("github_installations")
-        .select("installation_id, account_login, installed_at")
+        .select("installation_id, account_login, account_type, installed_at")
         .eq("org_id", activeOrg!.id)
         .order("installed_at");
       if (error) throw error;
@@ -72,8 +73,8 @@ function GithubPage() {
     setup_url: setupUrl,
     setup_on_update: true,
     public: false,
-    default_permissions: { metadata: "read", pull_requests: "read" },
-    default_events: ["pull_request"],
+    default_permissions: { metadata: "read", pull_requests: "read", deployments: "read" },
+    default_events: ["pull_request", "deployment_status"],
   });
   const installUrl = app?.slug
     ? `https://github.com/apps/${app.slug}/installations/new?state=${encodeURIComponent(activeOrg.id)}`
@@ -99,6 +100,9 @@ function GithubPage() {
                 {t("openAppOnGithub")} <ExternalLink className="h-3 w-3" />
               </a>
             )}
+            <p className="mt-3 rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
+              {t("deploymentsPermissionNote")}
+            </p>
           </>
         ) : canManage ? (
           <>
@@ -148,7 +152,11 @@ function GithubPage() {
               </p>
             </div>
             <a
-              href={`https://github.com/settings/installations/${installation.installation_id}`}
+              href={githubInstallationSettingsUrl({
+                id: installation.installation_id,
+                accountLogin: installation.account_login,
+                accountType: installation.account_type,
+              })}
               target="_blank"
               rel="noreferrer"
               className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"

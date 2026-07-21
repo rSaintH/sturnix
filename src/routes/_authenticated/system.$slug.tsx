@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { RepoPicker } from "@/components/repo-picker";
+import { DeploymentFavicon, SystemDeploymentsPanel } from "@/components/system-deployments";
 import {
   Dialog,
   DialogContent,
@@ -23,6 +24,8 @@ import { ptBR, enUS } from "date-fns/locale";
 import { toast } from "sonner";
 import { useOrg } from "@/hooks/use-org";
 import { useT, useLocale } from "@/lib/i18n";
+import { useSystemDeployments } from "@/hooks/use-system-deployments";
+import { latestProductionDeployment } from "@/lib/deployments";
 
 const TAB_VALUES: TaskStatus[] = ["pending", "in_progress", "in_review", "completed", "failed"];
 
@@ -62,6 +65,13 @@ function SystemPage() {
       return data;
     },
   });
+
+  const deploymentsQuery = useSystemDeployments({
+    orgId: activeOrg?.id,
+    systemId: system?.id,
+    repo: system?.repo,
+  });
+  const productionDeployment = latestProductionDeployment(deploymentsQuery.data);
 
   const { data: tasks, isLoading } = useQuery({
     queryKey: ["tasks", activeOrg?.id, "system", system?.id],
@@ -113,7 +123,14 @@ function SystemPage() {
             </Link>{" "}
             / {system.slug}
           </div>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight">{system.name}</h1>
+          <div className="mt-1 flex items-center gap-2.5">
+            <DeploymentFavicon
+              deployment={productionDeployment}
+              name={system.name}
+              className="h-8 w-8"
+            />
+            <h1 className="text-2xl font-semibold tracking-tight">{system.name}</h1>
+          </div>
           {system.description && (
             <p className="mt-1 text-sm text-muted-foreground">{system.description}</p>
           )}
@@ -145,73 +162,77 @@ function SystemPage() {
         </div>
       </div>
 
-      <Tabs value={tab} onValueChange={(v) => setTab(v as TaskStatus)}>
-        <TabsList>
-          <TabsTrigger value="pending">{t("tabPending")}</TabsTrigger>
-          <TabsTrigger value="in_progress">{t("tabInProgress")}</TabsTrigger>
-          <TabsTrigger value="in_review">{t("tabInReview")}</TabsTrigger>
-          <TabsTrigger value="completed">{t("tabCompleted")}</TabsTrigger>
-          <TabsTrigger value="failed">{t("tabFailed")}</TabsTrigger>
-        </TabsList>
-        <TabsContent value={tab} className="mt-4">
-          {isLoading ? (
-            <div className="space-y-2">
-              <Skeleton className="h-16 w-full rounded-lg" />
-              <Skeleton className="h-16 w-full rounded-lg" />
-            </div>
-          ) : filtered.length === 0 ? (
-            <div className="rounded-lg border border-dashed p-10 text-center text-sm text-muted-foreground">
-              {tab === "pending"
-                ? t("emptyPending")
-                : tab === "in_progress"
-                  ? t("emptyInProgress")
-                  : tab === "in_review"
-                    ? t("emptyInReview")
-                    : tab === "completed"
-                      ? t("emptyCompleted")
-                      : t("emptyFailed")}
-            </div>
-          ) : (
-            <ul className="divide-y rounded-lg border bg-card">
-              {filtered.map((t) => (
-                <li key={t.id}>
-                  <Link
-                    to="/task/$id"
-                    params={{ id: t.id }}
-                    className="flex items-center justify-between gap-4 px-4 py-3 hover:bg-accent/40"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <StatusBadge status={t.status as TaskStatus} />
-                        {t.priority > 0 && (
-                          <span className="rounded bg-muted px-1.5 py-0.5 text-xs font-medium">
-                            P{t.priority}
-                          </span>
-                        )}
-                        <span className="truncate font-medium">{t.title}</span>
-                      </div>
-                      <div className="mt-1 flex items-center gap-3 text-xs text-muted-foreground">
-                        <span className="flex items-center gap-1">
-                          <Clock className="h-3 w-3" />
-                          {formatDistanceToNow(new Date(t.created_at), {
-                            addSuffix: true,
-                            locale: locale === "pt" ? ptBR : enUS,
-                          })}
-                        </span>
-                        {t.agent_name && (
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <Tabs value={tab} onValueChange={(v) => setTab(v as TaskStatus)}>
+          <TabsList>
+            <TabsTrigger value="pending">{t("tabPending")}</TabsTrigger>
+            <TabsTrigger value="in_progress">{t("tabInProgress")}</TabsTrigger>
+            <TabsTrigger value="in_review">{t("tabInReview")}</TabsTrigger>
+            <TabsTrigger value="completed">{t("tabCompleted")}</TabsTrigger>
+            <TabsTrigger value="failed">{t("tabFailed")}</TabsTrigger>
+          </TabsList>
+          <TabsContent value={tab} className="mt-4">
+            {isLoading ? (
+              <div className="space-y-2">
+                <Skeleton className="h-16 w-full rounded-lg" />
+                <Skeleton className="h-16 w-full rounded-lg" />
+              </div>
+            ) : filtered.length === 0 ? (
+              <div className="rounded-lg border border-dashed p-10 text-center text-sm text-muted-foreground">
+                {tab === "pending"
+                  ? t("emptyPending")
+                  : tab === "in_progress"
+                    ? t("emptyInProgress")
+                    : tab === "in_review"
+                      ? t("emptyInReview")
+                      : tab === "completed"
+                        ? t("emptyCompleted")
+                        : t("emptyFailed")}
+              </div>
+            ) : (
+              <ul className="divide-y rounded-lg border bg-card">
+                {filtered.map((t) => (
+                  <li key={t.id}>
+                    <Link
+                      to="/task/$id"
+                      params={{ id: t.id }}
+                      className="flex items-center justify-between gap-4 px-4 py-3 hover:bg-accent/40"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <StatusBadge status={t.status as TaskStatus} />
+                          {t.priority > 0 && (
+                            <span className="rounded bg-muted px-1.5 py-0.5 text-xs font-medium">
+                              P{t.priority}
+                            </span>
+                          )}
+                          <span className="truncate font-medium">{t.title}</span>
+                        </div>
+                        <div className="mt-1 flex items-center gap-3 text-xs text-muted-foreground">
                           <span className="flex items-center gap-1">
-                            <Bot className="h-3 w-3" /> {t.agent_name}
+                            <Clock className="h-3 w-3" />
+                            {formatDistanceToNow(new Date(t.created_at), {
+                              addSuffix: true,
+                              locale: locale === "pt" ? ptBR : enUS,
+                            })}
                           </span>
-                        )}
+                          {t.agent_name && (
+                            <span className="flex items-center gap-1">
+                              <Bot className="h-3 w-3" /> {t.agent_name}
+                            </span>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </TabsContent>
-      </Tabs>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </TabsContent>
+        </Tabs>
+
+        <SystemDeploymentsPanel orgId={activeOrg?.id} systemId={system.id} repo={system.repo} />
+      </div>
     </div>
   );
 }

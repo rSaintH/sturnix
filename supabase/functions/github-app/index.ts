@@ -38,6 +38,226 @@ function json(body: unknown, status = 200) {
   });
 }
 
+const githubHeaders = (token: string) => ({
+  Accept: "application/vnd.github+json",
+  Authorization: `Bearer ${token}`,
+  "User-Agent": "Workaegis",
+  "X-GitHub-Api-Version": "2022-11-28",
+});
+
+async function createAppJwt(db: ReturnType<typeof sb>) {
+  const [{ data: app }, { data: secrets }] = await Promise.all([
+    db.from("github_app").select("app_id, slug").eq("id", 1).maybeSingle(),
+    db.from("github_app_secrets").select("pem").eq("id", 1).maybeSingle(),
+  ]);
+  if (!app?.app_id || !secrets?.pem) return null;
+  const now = Math.floor(Date.now() / 1000);
+  return {
+    jwt: jwt.sign({ iat: now - 60, exp: now + 9 * 60 }, secrets.pem, {
+      algorithm: "RS256",
+      issuer: String(app.app_id),
+    }),
+  };
+}
+
+async function createInstallationToken(appJwt: string, installationId: number) {
+  const response = await fetch(
+    `https://api.github.com/app/installations/${installationId}/access_tokens`,
+    { method: "POST", headers: githubHeaders(appJwt) },
+  );
+  if (!response.ok) {
+    console.error("installation token failed", response.status, await response.text());
+    return null;
+  }
+  const body = (await response.json()) as { token?: string };
+  return body.token ?? null;
+}
+
+type GithubDeployment = {
+  id: number;
+  sha: string;
+  ref: string;
+  environment: string | null;
+  description: string | null;
+  created_at: string;
+  updated_at: string;
+  statuses_url: string;
+  creator?: { login?: string };
+  payload?: unknown;
+};
+
+type GithubDeploymentStatus = {
+  id: number;
+  state: string;
+  description: string | null;
+  environment: string | null;
+  environment_url: string | null;
+  log_url: string | null;
+  created_at: string;
+  updated_at: string;
+  creator?: { login?: string };
+};
+
+function isVercelDeployment(
+  deployment: GithubDeployment,
+  status: GithubDeploymentStatus | undefined,
+) {
+  const signals = [
+    deployment.creator?.login,
+    status?.creator?.login,
+    status?.environment_url,
+    status?.log_url,
+    JSON.stringify(deployment.payload ?? ""),
+  ];
+  return signals.some((value) =>
+    String(value ?? "")
+      .toLowerCase()
+      .includes("vercel"),
+  );
+}
+
+async function syncSystemDeployments(req: Request) {
+  const authorization = req.headers.get("Authorization") ?? "";
+  const accessToken = authorization.replace(/^Bearer\s+/i, "");
+  if (!accessToken) return json({ error: "unauthorized" }, 401);
+
+  let body: { org_id?: string; system_id?: string } = {};
+  try {
+    body = await req.json();
+  } catch {
+    return json({ error: "invalid_json" }, 400);
+  }
+  if (!body.org_id) return json({ error: "org_id_required" }, 400);
+  if (!body.system_id) return json({ error: "system_id_required" }, 400);
+
+  const db = sb();
+  const { data: authData, error: authError } = await db.auth.getUser(accessToken);
+  if (authError || !authData.user) return json({ error: "unauthorized" }, 401);
+
+  const [{ data: membership }, { data: system }, { data: installations }, appAuth] =
+    await Promise.all([
+      db
+        .from("org_members")
+        .select("role")
+        .eq("org_id", body.org_id)
+        .eq("user_id", authData.user.id)
+        .maybeSingle(),
+      db
+        .from("systems")
+        .select("id, repo")
+        .eq("id", body.system_id)
+        .eq("org_id", body.org_id)
+        .maybeSingle(),
+      db
+        .from("github_installations")
+        .select("installation_id")
+        .eq("org_id", body.org_id)
+        .order("installed_at"),
+      createAppJwt(db),
+    ]);
+
+  if (!membership) return json({ error: "forbidden" }, 403);
+  if (!system) return json({ error: "system_not_found" }, 404);
+  if (!system.repo) return json({ deployments: [] });
+  if (!installations?.length) return json({ error: "repository_not_installed" }, 404);
+  if (!appAuth) return json({ error: "github_app_not_configured" }, 503);
+
+  const [owner, repository, ...extra] = system.repo.split("/");
+  if (!owner || !repository || extra.length) return json({ error: "invalid_repository" }, 400);
+  const deploymentsUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repository)}/deployments?per_page=12`;
+
+  let token: string | null = null;
+  let githubDeployments: GithubDeployment[] | null = null;
+  for (const installation of installations) {
+    const installationToken = await createInstallationToken(
+      appAuth.jwt,
+      installation.installation_id,
+    );
+    if (!installationToken) continue;
+    const response = await fetch(deploymentsUrl, { headers: githubHeaders(installationToken) });
+    if (response.status === 404) continue;
+    if (response.status === 403) {
+      console.error("deployment list forbidden", await response.text());
+      return json({ error: "deployments_permission_required" }, 403);
+    }
+    if (!response.ok) {
+      console.error("deployment list failed", response.status, await response.text());
+      return json({ error: "github_deployments_unavailable" }, 502);
+    }
+    token = installationToken;
+    githubDeployments = (await response.json()) as GithubDeployment[];
+    break;
+  }
+
+  if (!token || !githubDeployments) return json({ error: "repository_not_installed" }, 404);
+
+  const statuses = await Promise.all(
+    githubDeployments.map(async (deployment) => {
+      const response = await fetch(`${deployment.statuses_url}?per_page=1`, {
+        headers: githubHeaders(token!),
+      });
+      if (response.status === 403) throw new Error("deployments_permission_required");
+      if (!response.ok) {
+        console.error("deployment statuses failed", response.status, await response.text());
+        return undefined;
+      }
+      const values = (await response.json()) as GithubDeploymentStatus[];
+      return values[0];
+    }),
+  ).catch((error) => {
+    if (error instanceof Error && error.message === "deployments_permission_required") return null;
+    throw error;
+  });
+  if (!statuses) return json({ error: "deployments_permission_required" }, 403);
+
+  const syncedAt = new Date().toISOString();
+  const rows = githubDeployments.flatMap((deployment, index) => {
+    const status = statuses[index];
+    if (!status || !isVercelDeployment(deployment, status)) return [];
+    return [
+      {
+        org_id: body.org_id,
+        system_id: system.id,
+        github_deployment_id: String(deployment.id),
+        github_status_id: String(status.id),
+        provider: "vercel",
+        state: status.state,
+        environment: status.environment ?? deployment.environment,
+        git_ref: deployment.ref,
+        commit_sha: deployment.sha,
+        description: status.description ?? deployment.description,
+        environment_url: status.environment_url,
+        log_url: status.log_url,
+        deployed_at: deployment.created_at,
+        updated_at: status.updated_at ?? deployment.updated_at,
+        synced_at: syncedAt,
+      },
+    ];
+  });
+
+  const { error: deleteError } = await db
+    .from("system_deployments")
+    .delete()
+    .eq("system_id", system.id);
+  if (deleteError) return json({ error: deleteError.message }, 500);
+
+  if (rows.length) {
+    const { error: upsertError } = await db
+      .from("system_deployments")
+      .upsert(rows, { onConflict: "system_id,github_deployment_id" });
+    if (upsertError) return json({ error: upsertError.message }, 500);
+  }
+
+  const { data: deployments, error: selectError } = await db
+    .from("system_deployments")
+    .select("*")
+    .eq("system_id", system.id)
+    .order("updated_at", { ascending: false })
+    .limit(12);
+  if (selectError) return json({ error: selectError.message }, 500);
+  return json({ deployments: deployments ?? [] });
+}
+
 async function listInstallationRepositories(req: Request) {
   const authorization = req.headers.get("Authorization") ?? "";
   const accessToken = authorization.replace(/^Bearer\s+/i, "");
@@ -66,7 +286,7 @@ async function listInstallationRepositories(req: Request) {
   const [{ data: installations }, { data: app }, { data: secrets }] = await Promise.all([
     db
       .from("github_installations")
-      .select("installation_id, account_login")
+      .select("installation_id, account_login, account_type")
       .eq("org_id", body.org_id)
       .order("installed_at"),
     db.from("github_app").select("app_id, slug").eq("id", 1).maybeSingle(),
@@ -161,6 +381,7 @@ async function listInstallationRepositories(req: Request) {
     installations: installations.map((installation) => ({
       id: installation.installation_id,
       account_login: installation.account_login,
+      account_type: installation.account_type,
     })),
     app_slug: app.slug,
     repositories: repositories.sort((a, b) => a.full_name.localeCompare(b.full_name)),
@@ -182,6 +403,9 @@ Deno.serve(async (req) => {
     }
     if (clonedBody.action === "list_repositories") {
       return listInstallationRepositories(req);
+    }
+    if (clonedBody.action === "sync_deployments") {
+      return syncSystemDeployments(req);
     }
     return json({ error: "invalid_action" }, 400);
   }
@@ -277,11 +501,34 @@ Deno.serve(async (req) => {
     }
 
     if (installationId) {
+      const appAuth = await createAppJwt(db);
+      let accountLogin: string | null = null;
+      let accountType: "Organization" | "User" | null = null;
+      if (appAuth) {
+        const installationResponse = await fetch(
+          `https://api.github.com/app/installations/${installationId}`,
+          { headers: githubHeaders(appAuth.jwt) },
+        );
+        if (installationResponse.ok) {
+          const installation = (await installationResponse.json()) as {
+            account?: { login?: string; type?: "Organization" | "User" };
+          };
+          accountLogin = installation.account?.login ?? null;
+          accountType = installation.account?.type ?? null;
+        } else {
+          console.error(
+            "installation details failed",
+            installationResponse.status,
+            await installationResponse.text(),
+          );
+        }
+      }
       const { error } = await db.from("github_installations").upsert(
         {
           org_id: orgId,
           installation_id: Number(installationId),
-          account_login: null,
+          account_login: accountLogin,
+          account_type: accountType,
           installed_at: new Date().toISOString(),
         },
         { onConflict: "installation_id" },

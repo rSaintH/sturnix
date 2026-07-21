@@ -10,6 +10,8 @@ export const github = {
     registeredBy: " registrado por {{org}}",
     credentialsProtected: ". As credenciais globais ficam protegidas no Supabase.",
     openAppOnGithub: "Abrir o App no GitHub",
+    deploymentsPermissionNote:
+      'Para descobrir deploys da Vercel, o App usa apenas "Deployments: leitura" e o evento "Deployment status". Apps existentes precisam ter essa permissão aprovada uma vez nas configurações do GitHub.',
     createAppDescription:
       "Crie uma única vez o GitHub App usado pela plataforma. O GitHub configurará webhook, permissões e URLs de setup pelo manifest.",
     createGithubApp: "Criar GitHub App",
@@ -42,6 +44,8 @@ export const github = {
     registeredBy: " registered by {{org}}",
     credentialsProtected: ". Global credentials stay protected in Supabase.",
     openAppOnGithub: "Open the App on GitHub",
+    deploymentsPermissionNote:
+      'To discover Vercel deployments, the App only uses "Deployments: read" and the "Deployment status" event. Existing Apps need this permission approved once in GitHub settings.',
     createAppDescription:
       "Create the GitHub App used by the platform once. GitHub will configure the webhook, permissions and setup URLs from the manifest.",
     createGithubApp: "Create GitHub App",
