@@ -2,6 +2,7 @@ export const github = {
   pt: {
     appInstalled: "GitHub App instalado!",
     pageTitle: "Integrações",
+    backToIntegrations: "Integrações",
     sectionGithubTitle: "GitHub",
     sectionVercelTitle: "Vercel",
     title: "Integração GitHub",
@@ -48,6 +49,7 @@ export const github = {
   en: {
     appInstalled: "GitHub App installed!",
     pageTitle: "Integrations",
+    backToIntegrations: "Integrations",
     sectionGithubTitle: "GitHub",
     sectionVercelTitle: "Vercel",
     title: "GitHub integration",

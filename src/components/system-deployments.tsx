@@ -190,6 +190,7 @@ export function DeploymentsBody({
         {(permissionRequired || connectionRequired) && (
           <Link
             to="/integrations"
+            search={{ provider: "github" }}
             className="mt-2 inline-block font-medium text-primary hover:underline"
           >
             {t("openGithubSettings")}
