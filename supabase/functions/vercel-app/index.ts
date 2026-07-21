@@ -314,7 +314,7 @@ Deno.serve(async (req) => {
 
     const { data: app } = await db.from("vercel_app").select("site_origin").eq("id", 1).maybeSingle();
     if (app?.site_origin) {
-      return Response.redirect(`${app.site_origin}/github?vercel_installed=1`, 302);
+      return Response.redirect(`${app.site_origin}/integrations?vercel_installed=1`, 302);
     }
     return htmlPage(
       "Integração conectada",

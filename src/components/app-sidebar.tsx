@@ -6,12 +6,12 @@ import {
   Building2,
   Check,
   ChevronsUpDown,
-  Github,
   KeyRound,
   Languages,
   LayoutGrid,
   LogOut,
   Moon,
+  Plug,
   Plus,
   Rocket,
   Settings,
@@ -37,7 +37,7 @@ const navItems = [
   { to: "/api-keys", labelKey: "keys", icon: KeyRound },
   { to: "/insights", labelKey: "insights", icon: BarChart3 },
   { to: "/deployments", labelKey: "deployments", icon: Rocket },
-  { to: "/github", labelKey: "github", icon: Github },
+  { to: "/integrations", labelKey: "integrations", icon: Plug },
   { to: "/docs", labelKey: "docs", icon: BookOpen },
 ] as const;
 

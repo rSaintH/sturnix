@@ -537,7 +537,7 @@ Deno.serve(async (req) => {
     }
 
     if (app?.site_origin) {
-      return Response.redirect(`${app.site_origin}/github?installed=1`, 302);
+      return Response.redirect(`${app.site_origin}/integrations?installed=1`, 302);
     }
     return htmlPage(
       "Instalação concluída",

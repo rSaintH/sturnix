@@ -11,11 +11,13 @@ import { useT } from "@/lib/i18n";
 import { usePageTitle } from "@/lib/page-title";
 import { githubInstallationSettingsUrl } from "@/lib/github-installation";
 
-export const Route = createFileRoute("/_authenticated/github")({ component: GithubPage });
+export const Route = createFileRoute("/_authenticated/integrations")({
+  component: IntegrationsPage,
+});
 
-function GithubPage() {
+function IntegrationsPage() {
   const t = useT("github");
-  usePageTitle(t("title"));
+  usePageTitle(t("pageTitle"));
   const queryClient = useQueryClient();
   const { activeOrg, activeRole } = useOrg();
   const canManage = activeRole === "admin" || activeRole === "owner";
@@ -117,133 +119,148 @@ function GithubPage() {
     : null;
 
   return (
-    <div className="mx-auto max-w-2xl divide-y">
-      <StepCard step={1} title={t("step1Title")} done={!!app?.slug} doneLabel={t("createdLabel")}>
-        {app?.slug ? (
-          <>
-            <p className="text-sm text-muted-foreground">
-              {t("appLabel")} <code className="rounded bg-muted px-1">{app.slug}</code>
-              {app.org ? t("registeredBy", { org: app.org }) : ""}
-              {t("credentialsProtected")}
-            </p>
-            {app.html_url && (
+    <div className="mx-auto max-w-2xl space-y-8">
+      <IntegrationSection title={t("sectionGithubTitle")}>
+        <StepCard step={1} title={t("step1Title")} done={!!app?.slug} doneLabel={t("createdLabel")}>
+          {app?.slug ? (
+            <>
+              <p className="text-sm text-muted-foreground">
+                {t("appLabel")} <code className="rounded bg-muted px-1">{app.slug}</code>
+                {app.org ? t("registeredBy", { org: app.org }) : ""}
+                {t("credentialsProtected")}
+              </p>
+              {app.html_url && (
+                <a
+                  href={app.html_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mt-2 inline-flex items-center gap-1 text-sm text-primary hover:underline"
+                >
+                  {t("openAppOnGithub")} <ExternalLink className="h-3 w-3" />
+                </a>
+              )}
+              <p className="mt-3 rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
+                {t("deploymentsPermissionNote")}
+              </p>
+            </>
+          ) : canManage ? (
+            <>
+              <p className="text-sm text-muted-foreground">{t("createAppDescription")}</p>
+              <form
+                action={`https://github.com/settings/apps/new?state=${encodeURIComponent(state)}`}
+                method="post"
+                className="mt-3"
+              >
+                <input type="hidden" name="manifest" value={manifest} />
+                <Button type="submit">
+                  <Github className="mr-1 h-4 w-4" /> {t("createGithubApp")}
+                </Button>
+              </form>
+            </>
+          ) : (
+            <p className="text-sm text-muted-foreground">{t("appNotCreated")}</p>
+          )}
+        </StepCard>
+
+        <StepCard
+          step={2}
+          title={t("step2Title")}
+          done={installations.length > 0}
+          doneLabel={
+            installations.length
+              ? `${installations.length} ${installations.length === 1 ? t("accountConnected") : t("accountsConnected")}`
+              : ""
+          }
+        >
+          <p className="text-sm text-muted-foreground">
+            {t("step2Description", { name: activeOrg.name })}
+          </p>
+          {installations.map((installation) => (
+            <div
+              key={installation.installation_id}
+              className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/50 px-3 py-2"
+            >
+              <div>
+                <p className="text-sm font-medium">
+                  {installation.account_login ?? t("githubAccount")}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {t("connectedOn", {
+                    date: new Date(installation.installed_at).toLocaleString("pt-BR"),
+                  })}
+                </p>
+              </div>
               <a
-                href={app.html_url}
+                href={githubInstallationSettingsUrl({
+                  id: installation.installation_id,
+                  accountLogin: installation.account_login,
+                  accountType: installation.account_type,
+                })}
                 target="_blank"
                 rel="noreferrer"
-                className="mt-2 inline-flex items-center gap-1 text-sm text-primary hover:underline"
+                className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
               >
-                {t("openAppOnGithub")} <ExternalLink className="h-3 w-3" />
+                {t("manage")} <ExternalLink className="h-3 w-3" />
               </a>
-            )}
-            <p className="mt-3 rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
-              {t("deploymentsPermissionNote")}
-            </p>
-          </>
-        ) : canManage ? (
-          <>
-            <p className="text-sm text-muted-foreground">{t("createAppDescription")}</p>
-            <form
-              action={`https://github.com/settings/apps/new?state=${encodeURIComponent(state)}`}
-              method="post"
-              className="mt-3"
-            >
-              <input type="hidden" name="manifest" value={manifest} />
-              <Button type="submit">
-                <Github className="mr-1 h-4 w-4" /> {t("createGithubApp")}
-              </Button>
-            </form>
-          </>
-        ) : (
-          <p className="text-sm text-muted-foreground">{t("appNotCreated")}</p>
-        )}
-      </StepCard>
-
-      <StepCard
-        step={2}
-        title={t("step2Title")}
-        done={installations.length > 0}
-        doneLabel={
-          installations.length
-            ? `${installations.length} ${installations.length === 1 ? t("accountConnected") : t("accountsConnected")}`
-            : ""
-        }
-      >
-        <p className="text-sm text-muted-foreground">
-          {t("step2Description", { name: activeOrg.name })}
-        </p>
-        {installations.map((installation) => (
-          <div
-            key={installation.installation_id}
-            className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/50 px-3 py-2"
-          >
-            <div>
-              <p className="text-sm font-medium">
-                {installation.account_login ?? t("githubAccount")}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                {t("connectedOn", {
-                  date: new Date(installation.installed_at).toLocaleString("pt-BR"),
-                })}
-              </p>
             </div>
-            <a
-              href={githubInstallationSettingsUrl({
-                id: installation.installation_id,
-                accountLogin: installation.account_login,
-                accountType: installation.account_type,
-              })}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
-            >
-              {t("manage")} <ExternalLink className="h-3 w-3" />
+          ))}
+          {canManage && installUrl && (
+            <a href={installUrl} target="_blank" rel="noreferrer" className="mt-3 inline-block">
+              <Button variant={installations.length ? "outline" : "default"}>
+                <ExternalLink className="mr-1 h-4 w-4" />
+                {installations.length ? t("connectAnotherOrg") : t("installOnRepos")}
+              </Button>
             </a>
-          </div>
-        ))}
-        {canManage && installUrl && (
-          <a href={installUrl} target="_blank" rel="noreferrer" className="mt-3 inline-block">
-            <Button variant={installations.length ? "outline" : "default"}>
-              <ExternalLink className="mr-1 h-4 w-4" />
-              {installations.length ? t("connectAnotherOrg") : t("installOnRepos")}
-            </Button>
-          </a>
-        )}
-      </StepCard>
+          )}
+        </StepCard>
 
-      <StepCard step={3} title={t("step3Title")} done={false} doneLabel="">
-        <p className="text-sm text-muted-foreground">
-          {t("step3Before")}
-          <strong>{t("step3Configure")}</strong>
-          {t("step3After")}
-        </p>
-      </StepCard>
-
-      <StepCard
-        step={4}
-        title={t("step4Title")}
-        done={!!vercelStatus?.connected}
-        doneLabel={t("vercelConnected")}
-      >
-        <p className="text-sm text-muted-foreground">{t("step4Description")}</p>
-        {vercelStatus?.connected && vercelStatus.team_id && (
-          <p className="mt-2 rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
-            {t("vercelConnectedTeam", { team: vercelStatus.team_id })}
+        <StepCard step={3} title={t("step3Title")} done={false} doneLabel="">
+          <p className="text-sm text-muted-foreground">
+            {t("step3Before")}
+            <strong>{t("step3Configure")}</strong>
+            {t("step3After")}
           </p>
-        )}
-        {canManage && (
-          <Button
-            className="mt-3"
-            variant={vercelStatus?.connected ? "outline" : "default"}
-            onClick={() => connectVercel.mutate()}
-            disabled={connectVercel.isPending}
-          >
-            <Rocket className="mr-1 h-4 w-4" />
-            {vercelStatus?.connected ? t("reconnectVercel") : t("connectVercel")}
-          </Button>
-        )}
-      </StepCard>
+        </StepCard>
+      </IntegrationSection>
+
+      <IntegrationSection title={t("sectionVercelTitle")}>
+        <StepCard
+          step={1}
+          title={t("step4Title")}
+          done={!!vercelStatus?.connected}
+          doneLabel={t("vercelConnected")}
+        >
+          <p className="text-sm text-muted-foreground">{t("step4Description")}</p>
+          {vercelStatus?.connected && vercelStatus.team_id && (
+            <p className="mt-2 rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
+              {t("vercelConnectedTeam", { team: vercelStatus.team_id })}
+            </p>
+          )}
+          {canManage && (
+            <Button
+              className="mt-3"
+              variant={vercelStatus?.connected ? "outline" : "default"}
+              onClick={() => connectVercel.mutate()}
+              disabled={connectVercel.isPending}
+            >
+              <Rocket className="mr-1 h-4 w-4" />
+              {vercelStatus?.connected ? t("reconnectVercel") : t("connectVercel")}
+            </Button>
+          )}
+        </StepCard>
+      </IntegrationSection>
     </div>
+  );
+}
+
+function IntegrationSection({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section>
+      <h2 className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        {title}
+      </h2>
+      <div className="divide-y rounded-lg border bg-card px-4">{children}</div>
+    </section>
   );
 }
 

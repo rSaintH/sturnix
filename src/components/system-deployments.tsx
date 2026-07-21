@@ -188,7 +188,10 @@ export function DeploymentsBody({
               : t("syncError")}
         </p>
         {(permissionRequired || connectionRequired) && (
-          <Link to="/github" className="mt-2 inline-block font-medium text-primary hover:underline">
+          <Link
+            to="/integrations"
+            className="mt-2 inline-block font-medium text-primary hover:underline"
+          >
             {t("openGithubSettings")}
           </Link>
         )}

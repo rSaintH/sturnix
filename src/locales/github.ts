@@ -1,6 +1,9 @@
 export const github = {
   pt: {
     appInstalled: "GitHub App instalado!",
+    pageTitle: "Integrações",
+    sectionGithubTitle: "GitHub",
+    sectionVercelTitle: "Vercel",
     title: "Integração GitHub",
     intro:
       "Instale o App da plataforma nos repositórios de {{name}}. PRs mergeados concluem as tarefas desta organização automaticamente.",
@@ -44,6 +47,9 @@ export const github = {
   },
   en: {
     appInstalled: "GitHub App installed!",
+    pageTitle: "Integrations",
+    sectionGithubTitle: "GitHub",
+    sectionVercelTitle: "Vercel",
     title: "GitHub integration",
     intro:
       "Install the platform App on {{name}}'s repositories. Merged PRs automatically complete this organization's tasks.",

@@ -18,8 +18,8 @@ import { Route as AuthenticatedOrgRouteImport } from './routes/_authenticated/or
 import { Route as AuthenticatedOnboardingRouteImport } from './routes/_authenticated/onboarding'
 import { Route as AuthenticatedNewTaskRouteImport } from './routes/_authenticated/new-task'
 import { Route as AuthenticatedNewSystemRouteImport } from './routes/_authenticated/new-system'
+import { Route as AuthenticatedIntegrationsRouteImport } from './routes/_authenticated/integrations'
 import { Route as AuthenticatedInsightsRouteImport } from './routes/_authenticated/insights'
-import { Route as AuthenticatedGithubRouteImport } from './routes/_authenticated/github'
 import { Route as AuthenticatedDocsRouteImport } from './routes/_authenticated/docs'
 import { Route as AuthenticatedDeploymentsRouteImport } from './routes/_authenticated/deployments'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
@@ -72,14 +72,15 @@ const AuthenticatedNewSystemRoute = AuthenticatedNewSystemRouteImport.update({
   path: '/new-system',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedIntegrationsRoute =
+  AuthenticatedIntegrationsRouteImport.update({
+    id: '/integrations',
+    path: '/integrations',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedInsightsRoute = AuthenticatedInsightsRouteImport.update({
   id: '/insights',
   path: '/insights',
-  getParentRoute: () => AuthenticatedRouteRoute,
-} as any)
-const AuthenticatedGithubRoute = AuthenticatedGithubRouteImport.update({
-  id: '/github',
-  path: '/github',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedDocsRoute = AuthenticatedDocsRouteImport.update({
@@ -129,8 +130,8 @@ export interface FileRoutesByFullPath {
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/deployments': typeof AuthenticatedDeploymentsRoute
   '/docs': typeof AuthenticatedDocsRoute
-  '/github': typeof AuthenticatedGithubRoute
   '/insights': typeof AuthenticatedInsightsRoute
+  '/integrations': typeof AuthenticatedIntegrationsRoute
   '/new-system': typeof AuthenticatedNewSystemRoute
   '/new-task': typeof AuthenticatedNewTaskRoute
   '/onboarding': typeof AuthenticatedOnboardingRoute
@@ -148,8 +149,8 @@ export interface FileRoutesByTo {
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/deployments': typeof AuthenticatedDeploymentsRoute
   '/docs': typeof AuthenticatedDocsRoute
-  '/github': typeof AuthenticatedGithubRoute
   '/insights': typeof AuthenticatedInsightsRoute
+  '/integrations': typeof AuthenticatedIntegrationsRoute
   '/new-system': typeof AuthenticatedNewSystemRoute
   '/new-task': typeof AuthenticatedNewTaskRoute
   '/onboarding': typeof AuthenticatedOnboardingRoute
@@ -169,8 +170,8 @@ export interface FileRoutesById {
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/deployments': typeof AuthenticatedDeploymentsRoute
   '/_authenticated/docs': typeof AuthenticatedDocsRoute
-  '/_authenticated/github': typeof AuthenticatedGithubRoute
   '/_authenticated/insights': typeof AuthenticatedInsightsRoute
+  '/_authenticated/integrations': typeof AuthenticatedIntegrationsRoute
   '/_authenticated/new-system': typeof AuthenticatedNewSystemRoute
   '/_authenticated/new-task': typeof AuthenticatedNewTaskRoute
   '/_authenticated/onboarding': typeof AuthenticatedOnboardingRoute
@@ -190,8 +191,8 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/deployments'
     | '/docs'
-    | '/github'
     | '/insights'
+    | '/integrations'
     | '/new-system'
     | '/new-task'
     | '/onboarding'
@@ -209,8 +210,8 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/deployments'
     | '/docs'
-    | '/github'
     | '/insights'
+    | '/integrations'
     | '/new-system'
     | '/new-task'
     | '/onboarding'
@@ -229,8 +230,8 @@ export interface FileRouteTypes {
     | '/_authenticated/dashboard'
     | '/_authenticated/deployments'
     | '/_authenticated/docs'
-    | '/_authenticated/github'
     | '/_authenticated/insights'
+    | '/_authenticated/integrations'
     | '/_authenticated/new-system'
     | '/_authenticated/new-task'
     | '/_authenticated/onboarding'
@@ -313,18 +314,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedNewSystemRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/integrations': {
+      id: '/_authenticated/integrations'
+      path: '/integrations'
+      fullPath: '/integrations'
+      preLoaderRoute: typeof AuthenticatedIntegrationsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/insights': {
       id: '/_authenticated/insights'
       path: '/insights'
       fullPath: '/insights'
       preLoaderRoute: typeof AuthenticatedInsightsRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
-    '/_authenticated/github': {
-      id: '/_authenticated/github'
-      path: '/github'
-      fullPath: '/github'
-      preLoaderRoute: typeof AuthenticatedGithubRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/docs': {
@@ -384,8 +385,8 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedDeploymentsRoute: typeof AuthenticatedDeploymentsRoute
   AuthenticatedDocsRoute: typeof AuthenticatedDocsRoute
-  AuthenticatedGithubRoute: typeof AuthenticatedGithubRoute
   AuthenticatedInsightsRoute: typeof AuthenticatedInsightsRoute
+  AuthenticatedIntegrationsRoute: typeof AuthenticatedIntegrationsRoute
   AuthenticatedNewSystemRoute: typeof AuthenticatedNewSystemRoute
   AuthenticatedNewTaskRoute: typeof AuthenticatedNewTaskRoute
   AuthenticatedOnboardingRoute: typeof AuthenticatedOnboardingRoute
@@ -400,8 +401,8 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedDeploymentsRoute: AuthenticatedDeploymentsRoute,
   AuthenticatedDocsRoute: AuthenticatedDocsRoute,
-  AuthenticatedGithubRoute: AuthenticatedGithubRoute,
   AuthenticatedInsightsRoute: AuthenticatedInsightsRoute,
+  AuthenticatedIntegrationsRoute: AuthenticatedIntegrationsRoute,
   AuthenticatedNewSystemRoute: AuthenticatedNewSystemRoute,
   AuthenticatedNewTaskRoute: AuthenticatedNewTaskRoute,
   AuthenticatedOnboardingRoute: AuthenticatedOnboardingRoute,
