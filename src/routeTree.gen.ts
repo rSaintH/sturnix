@@ -19,6 +19,7 @@ import { Route as AuthenticatedNewSystemRouteImport } from './routes/_authentica
 import { Route as AuthenticatedInsightsRouteImport } from './routes/_authenticated/insights'
 import { Route as AuthenticatedGithubRouteImport } from './routes/_authenticated/github'
 import { Route as AuthenticatedDocsRouteImport } from './routes/_authenticated/docs'
+import { Route as AuthenticatedDeploymentsRouteImport } from './routes/_authenticated/deployments'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedApiKeysRouteImport } from './routes/_authenticated/api-keys'
 import { Route as AuthenticatedTaskIdRouteImport } from './routes/_authenticated/task.$id'
@@ -74,6 +75,12 @@ const AuthenticatedDocsRoute = AuthenticatedDocsRouteImport.update({
   path: '/docs',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedDeploymentsRoute =
+  AuthenticatedDeploymentsRouteImport.update({
+    id: '/deployments',
+    path: '/deployments',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedDashboardRoute = AuthenticatedDashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
@@ -106,6 +113,7 @@ export interface FileRoutesByFullPath {
   '/auth': typeof AuthRoute
   '/api-keys': typeof AuthenticatedApiKeysRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
+  '/deployments': typeof AuthenticatedDeploymentsRoute
   '/docs': typeof AuthenticatedDocsRoute
   '/github': typeof AuthenticatedGithubRoute
   '/insights': typeof AuthenticatedInsightsRoute
@@ -122,6 +130,7 @@ export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/api-keys': typeof AuthenticatedApiKeysRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
+  '/deployments': typeof AuthenticatedDeploymentsRoute
   '/docs': typeof AuthenticatedDocsRoute
   '/github': typeof AuthenticatedGithubRoute
   '/insights': typeof AuthenticatedInsightsRoute
@@ -140,6 +149,7 @@ export interface FileRoutesById {
   '/auth': typeof AuthRoute
   '/_authenticated/api-keys': typeof AuthenticatedApiKeysRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
+  '/_authenticated/deployments': typeof AuthenticatedDeploymentsRoute
   '/_authenticated/docs': typeof AuthenticatedDocsRoute
   '/_authenticated/github': typeof AuthenticatedGithubRoute
   '/_authenticated/insights': typeof AuthenticatedInsightsRoute
@@ -158,6 +168,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/api-keys'
     | '/dashboard'
+    | '/deployments'
     | '/docs'
     | '/github'
     | '/insights'
@@ -174,6 +185,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/api-keys'
     | '/dashboard'
+    | '/deployments'
     | '/docs'
     | '/github'
     | '/insights'
@@ -191,6 +203,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/_authenticated/api-keys'
     | '/_authenticated/dashboard'
+    | '/_authenticated/deployments'
     | '/_authenticated/docs'
     | '/_authenticated/github'
     | '/_authenticated/insights'
@@ -281,6 +294,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedDocsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/deployments': {
+      id: '/_authenticated/deployments'
+      path: '/deployments'
+      fullPath: '/deployments'
+      preLoaderRoute: typeof AuthenticatedDeploymentsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/dashboard': {
       id: '/_authenticated/dashboard'
       path: '/dashboard'
@@ -322,6 +342,7 @@ declare module '@tanstack/react-router' {
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedApiKeysRoute: typeof AuthenticatedApiKeysRoute
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
+  AuthenticatedDeploymentsRoute: typeof AuthenticatedDeploymentsRoute
   AuthenticatedDocsRoute: typeof AuthenticatedDocsRoute
   AuthenticatedGithubRoute: typeof AuthenticatedGithubRoute
   AuthenticatedInsightsRoute: typeof AuthenticatedInsightsRoute
@@ -337,6 +358,7 @@ interface AuthenticatedRouteRouteChildren {
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedApiKeysRoute: AuthenticatedApiKeysRoute,
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
+  AuthenticatedDeploymentsRoute: AuthenticatedDeploymentsRoute,
   AuthenticatedDocsRoute: AuthenticatedDocsRoute,
   AuthenticatedGithubRoute: AuthenticatedGithubRoute,
   AuthenticatedInsightsRoute: AuthenticatedInsightsRoute,

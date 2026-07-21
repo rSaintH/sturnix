@@ -74,6 +74,139 @@ export function DeploymentState({ state }: { state: string }) {
   );
 }
 
+type DeploymentQuery = ReturnType<typeof useSystemDeployments>;
+
+// Uma linha de deployment — reaproveitada pelo painel do sistema e pela
+// página /deployments, para manter a apresentação idêntica em toda a shell.
+function DeploymentRow({ deployment }: { deployment: SystemDeployment }) {
+  const t = useT("deployments");
+  const { locale } = useLocale();
+  const isProduction = deployment.environment?.toLowerCase() === "production";
+  const destination = deployment.environment_url;
+  return (
+    <li className="flex items-center gap-3 px-4 py-3">
+      <DeploymentFavicon
+        deployment={deployment}
+        name={deployment.environment ?? "V"}
+        className="h-8 w-8"
+      />
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="text-sm font-medium">
+            {isProduction ? t("production") : deployment.environment || t("preview")}
+          </span>
+          <DeploymentState state={deployment.state} />
+        </div>
+        <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+          {deployment.git_ref && (
+            <span className="inline-flex items-center gap-1">
+              <GitBranch className="h-3 w-3" />
+              {deployment.git_ref}
+            </span>
+          )}
+          {deployment.commit_sha && (
+            <code className="tabular-nums">{deployment.commit_sha.slice(0, 7)}</code>
+          )}
+          <span>
+            {formatDistanceToNow(new Date(deployment.updated_at), {
+              addSuffix: true,
+              locale: locale === "pt" ? ptBR : enUS,
+            })}
+          </span>
+        </div>
+      </div>
+      <div className="flex items-center gap-1">
+        {deployment.log_url && (
+          <Button asChild variant="ghost" size="icon" className="h-8 w-8">
+            <a
+              href={deployment.log_url}
+              target="_blank"
+              rel="noreferrer"
+              aria-label={t("openLogs")}
+              title={t("openLogs")}
+            >
+              <ScrollText />
+            </a>
+          </Button>
+        )}
+        {destination && (
+          <Button asChild variant="ghost" size="icon" className="h-8 w-8">
+            <a
+              href={destination}
+              target="_blank"
+              rel="noreferrer"
+              aria-label={t("openDeployment")}
+              title={t("openDeployment")}
+            >
+              <ExternalLink />
+            </a>
+          </Button>
+        )}
+      </div>
+    </li>
+  );
+}
+
+// Corpo compartilhado: resolve os estados (sem repo / carregando / erro /
+// vazio / lista). Fica dentro de um card — sem borda/fundo próprios.
+export function DeploymentsBody({
+  query,
+  repo,
+  limit = 6,
+}: {
+  query: DeploymentQuery;
+  repo: string | null | undefined;
+  limit?: number;
+}) {
+  const t = useT("deployments");
+  const deployments = useMemo(() => query.data?.slice(0, limit) ?? [], [query.data, limit]);
+  const permissionRequired =
+    query.error instanceof DeploymentSyncError &&
+    query.error.code === "deployments_permission_required";
+  const connectionRequired =
+    query.error instanceof DeploymentSyncError && query.error.code === "repository_not_installed";
+
+  if (!repo) {
+    return <p className="px-4 py-6 text-center text-sm text-muted-foreground">{t("noRepo")}</p>;
+  }
+  if (query.isLoading) {
+    return (
+      <div className="space-y-2 p-3">
+        <Skeleton className="h-14 w-full rounded-lg" />
+        <Skeleton className="h-14 w-full rounded-lg" />
+      </div>
+    );
+  }
+  if (query.isError) {
+    return (
+      <div className="px-4 py-6 text-center text-sm text-muted-foreground">
+        <p>
+          {permissionRequired
+            ? t("permissionRequired")
+            : connectionRequired
+              ? t("connectionRequired")
+              : t("syncError")}
+        </p>
+        {(permissionRequired || connectionRequired) && (
+          <Link to="/github" className="mt-2 inline-block font-medium text-primary hover:underline">
+            {t("openGithubSettings")}
+          </Link>
+        )}
+      </div>
+    );
+  }
+  if (deployments.length === 0) {
+    return <p className="px-4 py-6 text-center text-sm text-muted-foreground">{t("empty")}</p>;
+  }
+  return (
+    <ul className="divide-y">
+      {deployments.map((deployment) => (
+        <DeploymentRow key={deployment.github_deployment_id} deployment={deployment} />
+      ))}
+    </ul>
+  );
+}
+
 export function SystemDeploymentsPanel({
   orgId,
   systemId,
@@ -84,18 +217,14 @@ export function SystemDeploymentsPanel({
   repo: string | null | undefined;
 }) {
   const t = useT("deployments");
-  const { locale } = useLocale();
   const query = useSystemDeployments({ orgId, systemId, repo, poll: true });
-  const deployments = useMemo(() => query.data?.slice(0, 6) ?? [], [query.data]);
-  const permissionRequired =
-    query.error instanceof DeploymentSyncError &&
-    query.error.code === "deployments_permission_required";
-  const connectionRequired =
-    query.error instanceof DeploymentSyncError && query.error.code === "repository_not_installed";
 
   return (
-    <section className="space-y-3" aria-labelledby="deployments-title">
-      <div className="flex items-center justify-between gap-3">
+    <section
+      className="overflow-hidden rounded-lg border bg-card shadow-sm dark:shadow-none"
+      aria-labelledby="deployments-title"
+    >
+      <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
         <div className="flex min-w-0 items-center gap-2">
           <Rocket className="h-4 w-4 text-muted-foreground" />
           <h2 id="deployments-title" className="text-sm font-semibold">
@@ -118,111 +247,7 @@ export function SystemDeploymentsPanel({
           </Button>
         )}
       </div>
-
-      {!repo ? (
-        <div className="rounded-lg border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
-          {t("noRepo")}
-        </div>
-      ) : query.isLoading ? (
-        <div className="space-y-2">
-          <Skeleton className="h-14 w-full rounded-lg" />
-          <Skeleton className="h-14 w-full rounded-lg" />
-        </div>
-      ) : query.isError ? (
-        <div className="rounded-lg border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
-          <p>
-            {permissionRequired
-              ? t("permissionRequired")
-              : connectionRequired
-                ? t("connectionRequired")
-                : t("syncError")}
-          </p>
-          {(permissionRequired || connectionRequired) && (
-            <Link
-              to="/github"
-              className="mt-2 inline-block font-medium text-primary hover:underline"
-            >
-              {t("openGithubSettings")}
-            </Link>
-          )}
-        </div>
-      ) : deployments.length === 0 ? (
-        <div className="rounded-lg border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
-          {t("empty")}
-        </div>
-      ) : (
-        <ul className="divide-y rounded-lg border bg-card">
-          {deployments.map((deployment) => {
-            const isProduction = deployment.environment?.toLowerCase() === "production";
-            const destination = deployment.environment_url;
-            return (
-              <li
-                key={deployment.github_deployment_id}
-                className="flex items-center gap-3 px-4 py-3"
-              >
-                <DeploymentFavicon
-                  deployment={deployment}
-                  name={deployment.environment ?? "V"}
-                  className="h-8 w-8"
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <span className="text-sm font-medium">
-                      {isProduction ? t("production") : deployment.environment || t("preview")}
-                    </span>
-                    <DeploymentState state={deployment.state} />
-                  </div>
-                  <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                    {deployment.git_ref && (
-                      <span className="inline-flex items-center gap-1">
-                        <GitBranch className="h-3 w-3" />
-                        {deployment.git_ref}
-                      </span>
-                    )}
-                    {deployment.commit_sha && (
-                      <code className="tabular-nums">{deployment.commit_sha.slice(0, 7)}</code>
-                    )}
-                    <span>
-                      {formatDistanceToNow(new Date(deployment.updated_at), {
-                        addSuffix: true,
-                        locale: locale === "pt" ? ptBR : enUS,
-                      })}
-                    </span>
-                  </div>
-                </div>
-                <div className="flex items-center gap-1">
-                  {deployment.log_url && (
-                    <Button asChild variant="ghost" size="icon" className="h-8 w-8">
-                      <a
-                        href={deployment.log_url}
-                        target="_blank"
-                        rel="noreferrer"
-                        aria-label={t("openLogs")}
-                        title={t("openLogs")}
-                      >
-                        <ScrollText />
-                      </a>
-                    </Button>
-                  )}
-                  {destination && (
-                    <Button asChild variant="ghost" size="icon" className="h-8 w-8">
-                      <a
-                        href={destination}
-                        target="_blank"
-                        rel="noreferrer"
-                        aria-label={t("openDeployment")}
-                        title={t("openDeployment")}
-                      >
-                        <ExternalLink />
-                      </a>
-                    </Button>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      <DeploymentsBody query={query} repo={repo} />
     </section>
   );
 }

@@ -1,6 +1,10 @@
 export const deployments = {
   pt: {
     title: "Deployments",
+    subtitle: "Deployments da Vercel dos seus projetos, via GitHub.",
+    filterLabel: "Projeto",
+    allProjects: "Todos os projetos",
+    noSystems: "Nenhum sistema com repositório configurado nesta organização.",
     provider: "Vercel via GitHub",
     refresh: "Atualizar deployments",
     empty: "Nenhum deployment da Vercel encontrado para este repositório.",
@@ -24,6 +28,10 @@ export const deployments = {
   },
   en: {
     title: "Deployments",
+    subtitle: "Vercel deployments of your projects, via GitHub.",
+    filterLabel: "Project",
+    allProjects: "All projects",
+    noSystems: "No system has a repository configured in this organization.",
     provider: "Vercel via GitHub",
     refresh: "Refresh deployments",
     empty: "No Vercel deployments found for this repository.",

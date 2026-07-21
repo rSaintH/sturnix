@@ -13,6 +13,7 @@ import {
   LogOut,
   Moon,
   Plus,
+  Rocket,
   Settings,
   Sun,
 } from "lucide-react";
@@ -35,6 +36,7 @@ import {
 const navItems = [
   { to: "/api-keys", labelKey: "keys", icon: KeyRound },
   { to: "/insights", labelKey: "insights", icon: BarChart3 },
+  { to: "/deployments", labelKey: "deployments", icon: Rocket },
   { to: "/github", labelKey: "github", icon: Github },
   { to: "/docs", labelKey: "docs", icon: BookOpen },
 ] as const;
