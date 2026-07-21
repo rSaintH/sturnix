@@ -1,4 +1,4 @@
-import { useNavigate, useParams } from "@tanstack/react-router";
+import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { ChevronsUpDown, LayoutGrid, Plus } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useLayoutEffect, useRef, useState } from "react";
@@ -9,8 +9,11 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { cn } from "@/lib/utils";
 import { useT } from "@/lib/i18n";
 import { usePageTitleValue } from "@/lib/page-title";
+import type { TaskStatus } from "@/components/status-badge";
 
 type SystemOption = { id: string; name: string; slug: string };
+
+const TASK_STATUSES: TaskStatus[] = ["pending", "in_progress", "in_review", "completed", "failed"];
 
 type Row = {
   key: string;
@@ -25,7 +28,12 @@ export function AppTopbar() {
   const navigate = useNavigate();
   const { activeOrg } = useOrg();
   const params = useParams({ strict: false });
+  const search = useSearch({ strict: false });
   const activeSlug = (params as { slug?: string }).slug;
+  const currentTab =
+    activeSlug && TASK_STATUSES.includes(search.tab as TaskStatus)
+      ? (search.tab as TaskStatus)
+      : "pending";
   const centerTitle = usePageTitleValue();
 
   const [open, setOpen] = useState(false);
@@ -81,7 +89,7 @@ export function AppTopbar() {
         </span>
       ),
       onSelect: () => {
-        navigate({ to: "/system/$slug", params: { slug: s.slug }, search: { tab: "pending" } });
+        navigate({ to: "/system/$slug", params: { slug: s.slug }, search: { tab: currentTab } });
         close();
       },
     })),
