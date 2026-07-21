@@ -1,17 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
 import { GitBranch, RefreshCw } from "lucide-react";
+import { z } from "zod";
 import { supabase } from "@/lib/supabase-browser";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { DeploymentFavicon, DeploymentsBody } from "@/components/system-deployments";
 import { useSystemDeployments } from "@/hooks/use-system-deployments";
 import { latestProductionDeployment } from "@/lib/deployments";
@@ -21,6 +14,7 @@ import { usePageTitle } from "@/lib/page-title";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/deployments")({
+  validateSearch: z.object({ system: z.string().optional() }),
   component: DeploymentsPage,
 });
 
@@ -30,7 +24,7 @@ function DeploymentsPage() {
   const t = useT("deployments");
   usePageTitle(t("title"));
   const { activeOrg } = useOrg();
-  const [selected, setSelected] = useState<string>("__all__");
+  const { system: activeSlug } = Route.useSearch();
 
   const { data: systems, isLoading } = useQuery({
     queryKey: ["deployments-systems", activeOrg?.id],
@@ -53,33 +47,10 @@ function DeploymentsPage() {
   const all = systems ?? [];
   // Só sistemas com repo têm deployments; a página foca neles.
   const withRepo = all.filter((s) => s.repo);
-  const visible = selected === "__all__" ? withRepo : withRepo.filter((s) => s.id === selected);
+  const visible = activeSlug ? withRepo.filter((s) => s.slug === activeSlug) : withRepo;
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{t("title")}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">{t("subtitle")}</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-muted-foreground">{t("filterLabel")}</span>
-          <Select value={selected} onValueChange={setSelected}>
-            <SelectTrigger className="w-56">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="__all__">{t("allProjects")}</SelectItem>
-              {withRepo.map((s) => (
-                <SelectItem key={s.id} value={s.id}>
-                  {s.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
-
       {withRepo.length === 0 ? (
         <div className="rounded-lg border border-dashed p-10 text-center text-sm text-muted-foreground">
           {t("noSystems")}

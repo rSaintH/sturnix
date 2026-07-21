@@ -1,4 +1,4 @@
-import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
+import { useMatchRoute, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { ChevronsUpDown, LayoutGrid, Plus } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useLayoutEffect, useRef, useState } from "react";
@@ -29,7 +29,11 @@ export function AppTopbar() {
   const { activeOrg } = useOrg();
   const params = useParams({ strict: false });
   const search = useSearch({ strict: false });
-  const activeSlug = (params as { slug?: string }).slug;
+  const matchRoute = useMatchRoute();
+  const onDeployments = !!matchRoute({ to: "/deployments" });
+  const activeSlug = onDeployments
+    ? (search as { system?: string }).system
+    : (params as { slug?: string }).slug;
   const currentTab =
     activeSlug && TASK_STATUSES.includes(search.tab as TaskStatus)
       ? (search.tab as TaskStatus)
@@ -75,7 +79,11 @@ export function AppTopbar() {
       active: !activeSystem,
       leading: <LayoutGrid className="h-4 w-4 shrink-0 text-muted-foreground" />,
       onSelect: () => {
-        navigate({ to: "/dashboard" });
+        if (onDeployments) {
+          navigate({ to: "/deployments", search: {} });
+        } else {
+          navigate({ to: "/dashboard" });
+        }
         close();
       },
     },
@@ -89,7 +97,11 @@ export function AppTopbar() {
         </span>
       ),
       onSelect: () => {
-        navigate({ to: "/system/$slug", params: { slug: s.slug }, search: { tab: currentTab } });
+        if (onDeployments) {
+          navigate({ to: "/deployments", search: { system: s.slug } });
+        } else {
+          navigate({ to: "/system/$slug", params: { slug: s.slug }, search: { tab: currentTab } });
+        }
         close();
       },
     })),
