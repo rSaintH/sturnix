@@ -63,6 +63,14 @@ automatically, so you never pass the key by hand.
    had typed it to you, in this repository. Follow the project's conventions and run
    tests/lint when they exist.
 
+   As you work, post short progress events so the site shows the run live. Fire one
+   at each milestone (setup, running, tests, diff, PR). Best-effort — a failed
+   progress post never aborts the task:
+   \`\`\`bash
+   workaegis progress {TASK_ID} --message "running tests" --phase tests --step 3 --of 5
+   \`\`\`
+   Only accepted while the task is in_progress (409 otherwise).
+
 5. Apply the PR rule reported by the claim:
    - If require_pr = true:
      - NEVER push directly to main (or the default branch).

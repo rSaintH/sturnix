@@ -7,7 +7,7 @@ import {
   Link,
 } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { supabase } from "@/lib/supabase-browser";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -29,9 +29,11 @@ import {
   ArrowLeft,
   Rocket,
   ScrollText,
+  Loader2,
+  ChevronRight,
 } from "lucide-react";
 import { toast } from "sonner";
-import { format } from "date-fns";
+import { format, formatDistanceToNow, type Locale } from "date-fns";
 import { ptBR, enUS } from "date-fns/locale";
 import { useT, useLocale } from "@/lib/i18n";
 import {
@@ -54,6 +56,33 @@ export const Route = createFileRoute("/_authenticated/task/$id")({
 });
 
 const BUCKET = "task-attachments";
+
+type TaskEventName =
+  | "claimed"
+  | "progress"
+  | "pr_submitted"
+  | "completed"
+  | "failed"
+  | "pr_opened"
+  | "pr_merged"
+  | "pr_closed";
+
+type TaskEvent = {
+  id: string;
+  event: TaskEventName | string;
+  detail: {
+    message?: string;
+    phase?: string;
+    agent_name?: string;
+    tokens_used?: number | null;
+    files_touched?: string[] | null;
+    step?: number;
+    of?: number;
+    error_message?: string;
+    pr_url?: string;
+  } | null;
+  created_at: string;
+};
 
 function TaskDetail() {
   const { id } = useParams({ from: "/_authenticated/task/$id" });
@@ -118,6 +147,37 @@ function TaskDetail() {
   const taskDeployment = task?.commit_sha
     ? deploymentsQuery.data?.find((d) => d.commit_sha === task.commit_sha)
     : undefined;
+
+  // Realtime: stream de task_events (execução ao vivo) + refresh da task.
+  useEffect(() => {
+    if (!activeOrg) return;
+    const ch = supabase
+      .channel(`task:${id}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "task_events",
+          filter: `task_id=eq.${id}`,
+        },
+        (payload) => {
+          const ev = payload.new as TaskEvent;
+          qc.setQueryData<TaskEvent[]>(["task-events", id], (old = []) =>
+            old.some((e) => e.id === ev.id) ? old : [...old, ev],
+          );
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "tasks", filter: `id=eq.${id}` },
+        () => qc.invalidateQueries({ queryKey: ["task", activeOrg.id, id] }),
+      )
+      .subscribe();
+    return () => {
+      supabase.removeChannel(ch);
+    };
+  }, [id, activeOrg, qc]);
 
   const reopen = useMutation({
     mutationFn: async () => {
@@ -186,6 +246,11 @@ function TaskDetail() {
   };
 
   const sys = task.systems as { slug: string; name: string } | null;
+  const isRunning = task.status === "in_progress";
+  const liveEvents = ((events ?? []) as TaskEvent[]).filter((e) =>
+    ["claimed", "progress", "completed", "failed", "pr_submitted"].includes(e.event),
+  );
+  const showLive = isRunning || liveEvents.length > 0;
   const inputAttachments = (attachments ?? []).filter((a) => a.kind !== "output");
   const outputAttachments = (attachments ?? []).filter((a) => a.kind === "output");
   const hasExecution =
@@ -258,6 +323,8 @@ function TaskDetail() {
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
+          {showLive && <LiveExecution events={liveEvents} isRunning={isRunning} />}
+
           <section className="rounded-lg border bg-card p-4">
             <div className="mb-2 flex items-center justify-between">
               <h2 className="text-sm font-semibold">{t("prompt")}</h2>
@@ -661,6 +728,137 @@ function DiffViewer({ content }: { content: string }) {
         );
       })}
     </pre>
+  );
+}
+
+function LiveExecution({ events, isRunning }: { events: TaskEvent[]; isRunning: boolean }) {
+  const t = useT("task");
+  const { locale } = useLocale();
+  const dfLocale = locale === "pt" ? ptBR : enUS;
+  const scrollRef = useRef<HTMLOListElement>(null);
+  const atBottomRef = useRef(true);
+
+  // Auto-scroll pro fim ao chegar evento, só se o usuário já estava no fim.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el && atBottomRef.current) el.scrollTop = el.scrollHeight;
+  }, [events.length]);
+
+  const onScroll = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    atBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+  };
+
+  // Tokens parciais: último evento de progresso que reportou tokens.
+  const partialTokens = [...events]
+    .reverse()
+    .find((e) => e.event === "progress" && e.detail?.tokens_used != null)?.detail?.tokens_used;
+
+  const hasProgress = events.some((e) => e.event === "progress");
+
+  return (
+    <section className="rounded-lg border bg-card p-4">
+      <div className="mb-3 flex items-center justify-between">
+        <h2 className="flex items-center gap-2 text-sm font-semibold">
+          {t("liveExecution")}
+          {isRunning && (
+            <span className="flex items-center gap-1 text-xs font-medium text-status-in-progress">
+              <span className="relative flex h-2 w-2">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-status-in-progress opacity-75" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-status-in-progress" />
+              </span>
+              {t("live")}
+            </span>
+          )}
+        </h2>
+        {partialTokens != null && (
+          <span className="text-xs text-muted-foreground">
+            {partialTokens.toLocaleString(locale === "pt" ? "pt-BR" : "en-US")} {t("tokensSoFar")}
+          </span>
+        )}
+      </div>
+
+      {isRunning && !hasProgress && events.length <= 1 && (
+        <p className="py-2 text-sm text-muted-foreground">{t("waitingAgent")}</p>
+      )}
+
+      <ol
+        ref={scrollRef}
+        onScroll={onScroll}
+        className="max-h-72 space-y-2.5 overflow-y-auto text-sm"
+      >
+        {events.map((e) => (
+          <LiveEventItem key={e.id} event={e} dfLocale={dfLocale} t={t} />
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+function LiveEventItem({
+  event: e,
+  dfLocale,
+  t,
+}: {
+  event: TaskEvent;
+  dfLocale: Locale;
+  t: (k: string, v?: Record<string, string | number>) => string;
+}) {
+  let icon: React.ReactNode;
+  let text: string;
+  switch (e.event) {
+    case "claimed":
+      icon = <Bot className="h-3.5 w-3.5 text-status-in-progress" />;
+      text = e.detail?.agent_name
+        ? `${t("eventClaimed")} — ${e.detail.agent_name}`
+        : t("eventClaimed");
+      break;
+    case "completed":
+      icon = <CheckCircle2 className="h-3.5 w-3.5 text-status-completed" />;
+      text = t("eventCompleted");
+      break;
+    case "failed":
+      icon = <AlertCircle className="h-3.5 w-3.5 text-status-failed" />;
+      text = e.detail?.error_message
+        ? `${t("eventFailed")} — ${e.detail.error_message}`
+        : t("eventFailed");
+      break;
+    case "pr_submitted":
+      icon = <GitPullRequest className="h-3.5 w-3.5 text-status-in-review" />;
+      text = t("eventPrSubmitted");
+      break;
+    default: // progress
+      icon = <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" />;
+      text = e.detail?.message ?? "";
+  }
+
+  const phase = e.event === "progress" ? e.detail?.phase : undefined;
+  const step =
+    e.event === "progress" && e.detail?.step != null && e.detail?.of != null
+      ? `${e.detail.step}/${e.detail.of}`
+      : undefined;
+
+  return (
+    <li className="flex items-start gap-2">
+      <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center">
+        {e.event === "progress" && !text ? (
+          <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
+        ) : (
+          icon
+        )}
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="break-words">
+          {phase && <span className="mr-1.5 font-medium">[{phase}]</span>}
+          {text}
+          {step && <span className="ml-1.5 text-xs text-muted-foreground">({step})</span>}
+        </p>
+        <p className="text-xs text-muted-foreground">
+          {formatDistanceToNow(new Date(e.created_at), { addSuffix: true, locale: dfLocale })}
+        </p>
+      </div>
+    </li>
   );
 }
 

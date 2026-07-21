@@ -460,6 +460,30 @@ async function cmdRelease(flags, id) {
   await emit("POST", `/tasks/${id}/release`, flags);
 }
 
+// Post a live-progress event. Best-effort: never fails the task (exit 0 even on
+// HTTP error) so the agent can fire-and-forget during execution.
+async function cmdProgress(flags, id) {
+  requireId(id);
+  const message = flags.message != null ? String(flags.message) : "";
+  if (!message) die("Missing --message <text>.");
+  const body = { message };
+  if (flags.phase != null) body.phase = String(flags.phase);
+  if (flags.tokens != null) body.tokens_used = Number(flags.tokens);
+  if (flags.step != null) body.step = Number(flags.step);
+  if (flags.of != null) body.of = Number(flags.of);
+  if (flags.files != null) {
+    body.files_touched = String(flags.files)
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+  const key = requireKey(flags);
+  const apiBase = resolveApiBase(flags);
+  const { body: res } = await apiRequest("POST", apiBase, `/tasks/${id}/event`, key, body);
+  process.stdout.write(JSON.stringify(res, null, 2) + "\n");
+  // Intencionalmente sem exitCode de erro: progresso é não-fatal.
+}
+
 async function cmdOutput(flags, id) {
   requireId(id);
   const file = flags.file ? String(flags.file) : "";
@@ -543,6 +567,8 @@ ${c.bold("Queue (agent-facing, prints JSON; uses the stored key):")}
   workaegis list-pending [--system S]               Shortcut for --status pending
   workaegis task <id>                 Task details (attachments with signed URLs)
   workaegis claim <id> [--agent claude-code]        Claim a task
+  workaegis progress <id> --message "..." [--phase P] [--step N --of M] [--tokens T] [--files "a,b"]
+                                      Post a live-progress event (best-effort, non-fatal)
   workaegis pull <id> [--dir DIR]     Download attachments (default ./.workaegis/<id>/)
   workaegis output <id> --file PATH [--mime T] [--name N]   Upload output attachment
   workaegis complete <id> --notes "..." [metrics]   Complete (see below)
@@ -610,6 +636,10 @@ if (flags.help || flags.h) {
       break;
     case "release":
       await cmdRelease(flags, id);
+      break;
+    case "progress":
+    case "event":
+      await cmdProgress(flags, id);
       break;
     case "output":
       await cmdOutput(flags, id);

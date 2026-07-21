@@ -254,6 +254,12 @@ Deno.serve(async (req) => {
         if (!updated) {
           return await taskStateError(sb, taskId, orgId, "task_already_claimed");
         }
+        // Evento de execução ao vivo (best-effort)
+        await sb.from("task_events").insert({
+          task_id: taskId,
+          event: "claimed",
+          detail: { agent_name: agentName },
+        });
         const { data: task } = await sb
           .from("tasks")
           .select(
@@ -344,6 +350,17 @@ Deno.serve(async (req) => {
             event: "pr_submitted",
             detail: { pr_url: prUrl, branch: update.branch },
           });
+        } else {
+          // Evento de execução ao vivo: task concluída sem loop de PR
+          await sb.from("task_events").insert({
+            task_id: taskId,
+            event: "completed",
+            detail: {
+              tokens_used: update.tokens_used ?? null,
+              duration_seconds: update.duration_seconds ?? null,
+              files_touched: update.files_touched ?? null,
+            },
+          });
         }
         return json({ ok: true, status: updated.status });
       }
@@ -367,6 +384,12 @@ Deno.serve(async (req) => {
         if (!updated) {
           return await taskStateError(sb, taskId, orgId, "invalid_state");
         }
+        // Evento de execução ao vivo (best-effort)
+        await sb.from("task_events").insert({
+          task_id: taskId,
+          event: "failed",
+          detail: { error_message: errMsg },
+        });
         return json({ ok: true });
       }
 
@@ -450,6 +473,49 @@ Deno.serve(async (req) => {
         if (!updated) {
           return await taskStateError(sb, taskId, orgId, "invalid_state");
         }
+        return json({ ok: true });
+      }
+
+      // POST /tasks/:id/event — progresso da execução (stream ao vivo)
+      // Best-effort do lado do agente; só aceito enquanto a task está in_progress.
+      if (req.method === "POST" && action === "/event") {
+        const { data: task } = await sb
+          .from("tasks")
+          .select("id, status")
+          .eq("id", taskId)
+          .eq("org_id", orgId)
+          .maybeSingle();
+        if (!task) return json({ error: "not_found" }, 404);
+        if (task.status !== "in_progress") {
+          return json({ error: "invalid_state" }, 409);
+        }
+
+        const message = String(body?.message ?? "").slice(0, 2000);
+        if (!message) return json({ error: "message_required" }, 400);
+
+        const detail: Record<string, unknown> = { message };
+        if (body?.phase) detail.phase = String(body.phase).slice(0, 200);
+        if (body?.tokens_used != null && Number.isFinite(Number(body.tokens_used))) {
+          detail.tokens_used = Math.round(Number(body.tokens_used));
+        }
+        if (Array.isArray(body?.files_touched)) {
+          detail.files_touched = body.files_touched
+            .map((f: unknown) => String(f).slice(0, 500))
+            .slice(0, 500);
+        }
+        if (body?.step != null && Number.isFinite(Number(body.step))) {
+          detail.step = Math.round(Number(body.step));
+        }
+        if (body?.of != null && Number.isFinite(Number(body.of))) {
+          detail.of = Math.round(Number(body.of));
+        }
+
+        const { error: insErr } = await sb.from("task_events").insert({
+          task_id: taskId,
+          event: "progress",
+          detail,
+        });
+        if (insErr) return json({ error: insErr.message }, 500);
         return json({ ok: true });
       }
     }

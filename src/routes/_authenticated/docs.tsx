@@ -189,6 +189,14 @@ workaegis output <TASK_ID> --file /tmp/task.patch --mime text/x-patch`}</CodeBlo
             </div>
 
             <div>
+              <p className="mb-1 text-sm font-medium">{t("exProgress")}</p>
+              <CodeBlock>{`curl -X POST -H "X-API-Key: $AQ_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"message":"running tests","phase":"tests","step":3,"of":5}' \\
+  ${API_BASE}/tasks/<TASK_ID>/event`}</CodeBlock>
+            </div>
+
+            <div>
               <p className="mb-1 text-sm font-medium">{t("exComplete")}</p>
               <CodeBlock>{`curl -X POST -H "X-API-Key: $AQ_KEY" \\
   -H "Content-Type: application/json" \\
