@@ -27,6 +27,8 @@ import {
   ExternalLink,
   FileDiff,
   ArrowLeft,
+  Rocket,
+  ScrollText,
 } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
@@ -44,6 +46,8 @@ import {
   AlertDialogAction,
 } from "@/components/ui/alert-dialog";
 import { useOrg } from "@/hooks/use-org";
+import { useSystemDeployments } from "@/hooks/use-system-deployments";
+import { DeploymentState } from "@/components/system-deployments";
 
 export const Route = createFileRoute("/_authenticated/task/$id")({
   component: TaskDetail,
@@ -67,7 +71,7 @@ function TaskDetail() {
       const { data, error } = await supabase
         .from("tasks")
         .select(
-          "id, title, prompt, status, priority, agent_name, result_notes, error_message, pr_url, branch, commit_sha, git_diff_stat, tokens_used, duration_seconds, files_touched, model, reasoning_effort, created_at, started_at, completed_at, systems(slug, name, repo)",
+          "id, title, prompt, status, priority, agent_name, result_notes, error_message, pr_url, branch, commit_sha, git_diff_stat, tokens_used, duration_seconds, files_touched, model, reasoning_effort, created_at, started_at, completed_at, system_id, systems(slug, name, repo)",
         )
         .eq("id", id)
         .eq("org_id", activeOrg!.id)
@@ -103,6 +107,17 @@ function TaskDetail() {
       return data;
     },
   });
+
+  // Deployments do sistema (Vercel via GitHub) para cruzar pelo commit da task.
+  const sysRepo = (task?.systems as { repo?: string | null } | null)?.repo ?? null;
+  const deploymentsQuery = useSystemDeployments({
+    orgId: activeOrg?.id,
+    systemId: task?.system_id ?? undefined,
+    repo: sysRepo,
+  });
+  const taskDeployment = task?.commit_sha
+    ? deploymentsQuery.data?.find((d) => d.commit_sha === task.commit_sha)
+    : undefined;
 
   const reopen = useMutation({
     mutationFn: async () => {
@@ -298,6 +313,61 @@ function TaskDetail() {
                       ? t("prMerged")
                       : t("prRegistered")}
                 </p>
+              </div>
+            </section>
+          )}
+
+          {taskDeployment && (
+            <section className="rounded-lg border bg-card p-4">
+              <h2 className="mb-2 flex items-center gap-1.5 text-sm font-semibold">
+                <Rocket className="h-4 w-4 text-muted-foreground" />
+                {t("deployment")}
+              </h2>
+              <p className="mb-3 text-xs text-muted-foreground">{t("deploymentDesc")}</p>
+              <div className="flex items-center gap-3 rounded-md border px-3 py-2.5">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="text-sm font-medium">
+                      {taskDeployment.environment?.toLowerCase() === "production"
+                        ? "Production"
+                        : taskDeployment.environment || "Preview"}
+                    </span>
+                    <DeploymentState state={taskDeployment.state} />
+                  </div>
+                  {taskDeployment.commit_sha && (
+                    <code className="text-xs tabular-nums text-muted-foreground">
+                      {taskDeployment.commit_sha.slice(0, 10)}
+                    </code>
+                  )}
+                </div>
+                <div className="flex items-center gap-1">
+                  {taskDeployment.log_url && (
+                    <Button asChild variant="ghost" size="icon" className="h-8 w-8">
+                      <a
+                        href={taskDeployment.log_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        aria-label={t("openLogs")}
+                        title={t("openLogs")}
+                      >
+                        <ScrollText className="h-4 w-4" />
+                      </a>
+                    </Button>
+                  )}
+                  {taskDeployment.environment_url && (
+                    <Button asChild variant="ghost" size="icon" className="h-8 w-8">
+                      <a
+                        href={taskDeployment.environment_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        aria-label={t("openDeployment")}
+                        title={t("openDeployment")}
+                      >
+                        <ExternalLink className="h-4 w-4" />
+                      </a>
+                    </Button>
+                  )}
+                </div>
               </div>
             </section>
           )}
