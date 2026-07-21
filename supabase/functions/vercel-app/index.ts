@@ -76,7 +76,10 @@ async function authorizeUrl(req: Request) {
     .maybeSingle();
   if (!secrets?.client_id) return json({ error: "vercel_app_not_configured" }, 503);
 
-  if (body.site_origin) {
+  // site_origin é global (uma linha só, como github_app.site_origin) — nunca
+  // deixamos localhost/preview sobrescrever o valor usado no redirect final
+  // de TODAS as orgs. Só persiste origem https (produção).
+  if (body.site_origin && /^https:\/\//.test(body.site_origin)) {
     await db.from("vercel_app").upsert({ id: 1, site_origin: body.site_origin });
   }
 
