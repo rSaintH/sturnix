@@ -103,37 +103,94 @@ in_progress ──fail──▶ failed        in_progress ──release──▶
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-lg font-semibold">{t("curlHeading")}</h2>
+        <h2 className="text-lg font-semibold">{t("cliCmdHeading")}</h2>
+        <p className="text-sm text-muted-foreground">{t("cliCmdIntro")}</p>
 
         <div>
           <p className="mb-1 text-sm font-medium">{t("exListSystems")}</p>
-          <CodeBlock>{`curl -H "X-API-Key: $AQ_KEY" \\
-  ${API_BASE}/systems`}</CodeBlock>
+          <CodeBlock>{`workaegis systems`}</CodeBlock>
         </div>
 
         <div>
           <p className="mb-1 text-sm font-medium">{t("exListQueue")}</p>
-          <CodeBlock>{`curl -H "X-API-Key: $AQ_KEY" \\
-  "${API_BASE}/tasks?status=pending&system=my-erp"`}</CodeBlock>
+          <CodeBlock>{`workaegis list-pending
+workaegis tasks --status pending --system my-erp`}</CodeBlock>
         </div>
 
         <div>
           <p className="mb-1 text-sm font-medium">{t("exTaskDetails")}</p>
-          <CodeBlock>{`curl -H "X-API-Key: $AQ_KEY" \\
-  ${API_BASE}/tasks/<TASK_ID>`}</CodeBlock>
+          <CodeBlock>{`workaegis task <TASK_ID>`}</CodeBlock>
         </div>
 
         <div>
           <p className="mb-1 text-sm font-medium">{t("exClaim")}</p>
-          <CodeBlock>{`curl -X POST -H "X-API-Key: $AQ_KEY" \\
-  -H "Content-Type: application/json" \\
-  -d '{"agent_name":"claude-code"}' \\
-  ${API_BASE}/tasks/<TASK_ID>/claim`}</CodeBlock>
+          <CodeBlock>{`workaegis claim <TASK_ID> --agent claude-code`}</CodeBlock>
         </div>
 
         <div>
           <p className="mb-1 text-sm font-medium">{t("exComplete")}</p>
-          <CodeBlock>{`curl -X POST -H "X-API-Key: $AQ_KEY" \\
+          <CodeBlock>{`workaegis complete <TASK_ID> \\
+  --notes "Fixed form X and validated with npm test" \\
+  --pr-url https://github.com/org/repo/pull/42 \\
+  --branch workaegis/ab12cd34 \\
+  --commit abc1234 \\
+  --diff-stat "3 files changed, 40 insertions(+), 7 deletions(-)" \\
+  --tokens 15000 --duration 300 \\
+  --files "src/form.tsx,src/api.ts" \\
+  --model claude-fable-5 --effort high`}</CodeBlock>
+        </div>
+
+        <div>
+          <p className="mb-1 text-sm font-medium">{t("exUpload")}</p>
+          <CodeBlock>{`git diff main > /tmp/task.patch
+workaegis output <TASK_ID> --file /tmp/task.patch --mime text/x-patch`}</CodeBlock>
+        </div>
+
+        <div>
+          <p className="mb-1 text-sm font-medium">{t("exPull")}</p>
+          <CodeBlock>{`workaegis pull <TASK_ID>`}</CodeBlock>
+        </div>
+
+        <div>
+          <p className="mb-1 text-sm font-medium">{t("exFail")}</p>
+          <CodeBlock>{`workaegis fail <TASK_ID> --error "Could not access the repo"`}</CodeBlock>
+        </div>
+
+        <div>
+          <p className="mb-1 text-sm font-medium">{t("exRelease")}</p>
+          <CodeBlock>{`workaegis release <TASK_ID>`}</CodeBlock>
+        </div>
+
+        <details className="group rounded-lg border bg-card">
+          <summary className="cursor-pointer list-none px-4 py-3 text-sm font-medium marker:content-none">
+            {t("rawFallbackHeading")}
+          </summary>
+          <div className="space-y-3 border-t px-4 py-3">
+            <p className="text-sm text-muted-foreground">{t("rawFallbackIntro")}</p>
+
+            <div>
+              <p className="mb-1 text-sm font-medium">{t("exListSystems")}</p>
+              <CodeBlock>{`curl -H "X-API-Key: $AQ_KEY" \\
+  ${API_BASE}/systems`}</CodeBlock>
+            </div>
+
+            <div>
+              <p className="mb-1 text-sm font-medium">{t("exListQueue")}</p>
+              <CodeBlock>{`curl -H "X-API-Key: $AQ_KEY" \\
+  "${API_BASE}/tasks?status=pending&system=my-erp"`}</CodeBlock>
+            </div>
+
+            <div>
+              <p className="mb-1 text-sm font-medium">{t("exClaim")}</p>
+              <CodeBlock>{`curl -X POST -H "X-API-Key: $AQ_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"agent_name":"claude-code"}' \\
+  ${API_BASE}/tasks/<TASK_ID>/claim`}</CodeBlock>
+            </div>
+
+            <div>
+              <p className="mb-1 text-sm font-medium">{t("exComplete")}</p>
+              <CodeBlock>{`curl -X POST -H "X-API-Key: $AQ_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{
     "result_notes": "Fixed form X and validated with npm test",
@@ -148,30 +205,32 @@ in_progress ──fail──▶ failed        in_progress ──release──▶
     "reasoning_effort": "high"
   }' \\
   ${API_BASE}/tasks/<TASK_ID>/complete`}</CodeBlock>
-        </div>
+            </div>
 
-        <div>
-          <p className="mb-1 text-sm font-medium">{t("exUpload")}</p>
-          <CodeBlock>{`git diff main > /tmp/task.patch
+            <div>
+              <p className="mb-1 text-sm font-medium">{t("exUpload")}</p>
+              <CodeBlock>{`git diff main > /tmp/task.patch
 curl -X POST -H "X-API-Key: $AQ_KEY" \\
   -H "Content-Type: application/json" \\
   -d "{\\"file_name\\":\\"task.patch\\",\\"mime_type\\":\\"text/x-patch\\",\\"content_base64\\":\\"$(base64 -w0 /tmp/task.patch)\\"}" \\
   ${API_BASE}/tasks/<TASK_ID>/output-attachment`}</CodeBlock>
-        </div>
+            </div>
 
-        <div>
-          <p className="mb-1 text-sm font-medium">{t("exFail")}</p>
-          <CodeBlock>{`curl -X POST -H "X-API-Key: $AQ_KEY" \\
+            <div>
+              <p className="mb-1 text-sm font-medium">{t("exFail")}</p>
+              <CodeBlock>{`curl -X POST -H "X-API-Key: $AQ_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{"error_message":"Could not access the repo"}' \\
   ${API_BASE}/tasks/<TASK_ID>/fail`}</CodeBlock>
-        </div>
+            </div>
 
-        <div>
-          <p className="mb-1 text-sm font-medium">{t("exRelease")}</p>
-          <CodeBlock>{`curl -X POST -H "X-API-Key: $AQ_KEY" \\
+            <div>
+              <p className="mb-1 text-sm font-medium">{t("exRelease")}</p>
+              <CodeBlock>{`curl -X POST -H "X-API-Key: $AQ_KEY" \\
   ${API_BASE}/tasks/<TASK_ID>/release`}</CodeBlock>
-        </div>
+            </div>
+          </div>
+        </details>
       </section>
 
       <section className="space-y-2">

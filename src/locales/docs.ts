@@ -17,7 +17,14 @@ export const docs = {
     lc4: " exige ",
     lc5: " (caso contrário retorna 422) e move a tarefa para ",
     lc6: "; o webhook do GitHub a conclui no merge.",
+    cliCmdHeading: "Comandos do agente (CLI)",
+    cliCmdIntro:
+      "Depois do workaegis init, o agente opera a fila com estes comandos. A chave vem de WORKAEGIS_QUEUE_KEY (ou da config global do login) — sem montar cabeçalho à mão nem colar TASK_ID em curl gigante.",
+    rawFallbackHeading: "API crua (fallback)",
+    rawFallbackIntro:
+      "Se não puder usar o CLI, chame a API direto. Autentique com o cabeçalho X-API-Key: aq_... — cada comando acima corresponde a um endpoint.",
     curlHeading: "exemplos curl",
+    exPull: "Baixar anexos da tarefa",
     exListSystems: "Listar sistemas",
     exListQueue: "Listar tarefas da fila",
     exTaskDetails: "Detalhes da tarefa (anexos com URLs assinadas)",
@@ -57,7 +64,14 @@ export const docs = {
     lc4: " requires ",
     lc5: " (otherwise it returns 422) and moves the task to ",
     lc6: "; the GitHub webhook finishes it on merge.",
+    cliCmdHeading: "Agent commands (CLI)",
+    cliCmdIntro:
+      "After workaegis init, the agent drives the queue with these commands. The key comes from WORKAEGIS_QUEUE_KEY (or the global login config) — no hand-built header, no pasting TASK_ID into a giant curl.",
+    rawFallbackHeading: "Raw API (fallback)",
+    rawFallbackIntro:
+      "If you can't use the CLI, call the API directly. Authenticate with the header X-API-Key: aq_... — each command above maps to one endpoint.",
     curlHeading: "curl examples",
+    exPull: "Download task attachments",
     exListSystems: "List systems",
     exListQueue: "List queue tasks",
     exTaskDetails: "Task details (attachments with signed URLs)",
