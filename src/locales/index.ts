@@ -1,3 +1,4 @@
+import { activity } from "./activity";
 import { root } from "./root";
 import { index } from "./index_page";
 import { auth } from "./auth";
@@ -21,6 +22,7 @@ import { task } from "./task";
 import { route } from "./route";
 
 const namespaces = {
+  activity,
   root,
   index,
   auth,

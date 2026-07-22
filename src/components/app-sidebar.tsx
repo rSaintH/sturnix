@@ -1,6 +1,7 @@
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import {
+  Activity,
   BarChart3,
   BookOpen,
   Building2,
@@ -34,6 +35,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 const navItems = [
+  { to: "/activity", labelKey: "activity", icon: Activity },
   { to: "/api-keys", labelKey: "keys", icon: KeyRound },
   { to: "/insights", labelKey: "insights", icon: BarChart3 },
   { to: "/deployments", labelKey: "deployments", icon: Rocket },
