@@ -235,6 +235,33 @@ export type Database = {
         };
         Relationships: [];
       };
+      user_signing_keys: {
+        Row: {
+          created_at: string;
+          key_id: string;
+          label: string | null;
+          public_key: string;
+          revoked_at: string | null;
+          user_id: string;
+        };
+        Insert: {
+          created_at?: string;
+          key_id: string;
+          label?: string | null;
+          public_key: string;
+          revoked_at?: string | null;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          key_id?: string;
+          label?: string | null;
+          public_key?: string;
+          revoked_at?: string | null;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
       systems: {
         Row: {
           created_at: string;
@@ -244,6 +271,7 @@ export type Database = {
           org_id: string;
           repo: string | null;
           require_pr: boolean;
+          require_signed_task: boolean;
           slug: string;
           user_id: string;
         };
@@ -255,6 +283,7 @@ export type Database = {
           org_id: string;
           repo?: string | null;
           require_pr?: boolean;
+          require_signed_task?: boolean;
           slug: string;
           user_id: string;
         };
@@ -266,6 +295,7 @@ export type Database = {
           org_id?: string;
           repo?: string | null;
           require_pr?: boolean;
+          require_signed_task?: boolean;
           slug?: string;
           user_id?: string;
         };
@@ -445,6 +475,9 @@ export type Database = {
           agent_name: string | null;
           base_commit_sha: string | null;
           branch: string | null;
+          prompt_sig: string | null;
+          signer_key_id: string | null;
+          sig_nonce: string | null;
           commit_sha: string | null;
           completed_at: string | null;
           created_at: string;
@@ -471,6 +504,9 @@ export type Database = {
           agent_name?: string | null;
           base_commit_sha?: string | null;
           branch?: string | null;
+          prompt_sig?: string | null;
+          signer_key_id?: string | null;
+          sig_nonce?: string | null;
           commit_sha?: string | null;
           completed_at?: string | null;
           created_at?: string;
@@ -497,6 +533,9 @@ export type Database = {
           agent_name?: string | null;
           base_commit_sha?: string | null;
           branch?: string | null;
+          prompt_sig?: string | null;
+          signer_key_id?: string | null;
+          sig_nonce?: string | null;
           commit_sha?: string | null;
           completed_at?: string | null;
           created_at?: string;
