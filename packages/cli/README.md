@@ -70,6 +70,15 @@ workaegis rewind <id> [--run] [--branch B]        # reset repo to the task's bas
 `--pr-url` must be the **real** PR URL (`https://github.com/{owner}/{repo}/pull/{number}`),
 never the create-PR link (`.../pull/new/...`) — the API rejects it with `422 invalid_pr_url`.
 
+### Prompt signature verification
+
+`claim` verifies the task's prompt signature against `workaegis.trusted-keys.json`
+(the org's authorized public keys, pinned in the repo). If the signature is invalid — or
+the system requires signing and the task is unsigned — the CLI **releases the task and
+refuses to print the prompt** (exit code 5). This is a hard control: a tampered prompt
+never reaches the agent. Run `workaegis keys sync` once and commit the file; review
+changes to it in PRs (that's the trust anchor). `--no-verify` bypasses (not recommended).
+
 `claim` saves the repo HEAD (`--base`, defaults to `git rev-parse HEAD`) as the task's
 `base_commit_sha` — kept from the **first** claim, so re-claiming a re-queued task never
 overwrites the clean starting point. `workaegis rewind <id>` uses it to get back there:

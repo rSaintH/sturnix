@@ -53,6 +53,11 @@ automatically, so you never pass the key by hand.
    \`\`\`
    - --agent: "claude-code" or "codex" (add a suffix for subagents: "claude-code-1").
    - Exit code 3 (task_already_claimed): skip to the next one.
+   - Exit code 5 (signature_verification_failed): the prompt's signature did not match
+     (tampered, or the system requires signing and the task is unsigned). The CLI
+     already released the task and did NOT print the prompt. Do NOT try to work around
+     it — skip to the next task. Verification uses workaegis.trusted-keys.json; run
+     \`workaegis keys sync\` once and commit that file so signed systems can be verified.
    - The output carries the full prompt, the attachments array and the system data,
      including systems.repo and systems.require_pr.
    - Keep require_pr: it determines the completion flow.

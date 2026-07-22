@@ -10,8 +10,9 @@
 
 import { readFileSync, writeFileSync, existsSync, mkdirSync, chmodSync } from "node:fs";
 import { execFileSync } from "node:child_process";
+import { createPublicKey, verify as cryptoVerify } from "node:crypto";
 import { homedir } from "node:os";
-import { join, dirname } from "node:path";
+import { join, dirname, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { Writable } from "node:stream";
 import { stdin, stdout } from "node:process";
@@ -512,14 +513,150 @@ async function cmdTask(flags, id) {
   await emit("GET", `/tasks/${id}`, flags);
 }
 
+// ---------- assinatura de prompt ----------
+// Arquivo com as públicas autorizadas, FIXADO no repo (commitado, revisado em PR).
+const TRUSTED_KEYS_FILE = "workaegis.trusted-keys.json";
+
+// Procura o arquivo de chaves confiáveis subindo de cwd até a raiz do FS.
+function findTrustedKeysPath() {
+  let dir = process.cwd();
+  for (;;) {
+    const p = join(dir, TRUSTED_KEYS_FILE);
+    if (existsSync(p)) return p;
+    const parent = resolve(dir, "..");
+    if (parent === dir) return null;
+    dir = parent;
+  }
+}
+
+function readTrustedKeys() {
+  const p = findTrustedKeysPath();
+  if (!p) return null;
+  try {
+    const doc = JSON.parse(readFileSync(p, "utf8"));
+    const map = new Map();
+    for (const k of doc.keys ?? []) map.set(k.key_id, k);
+    return map;
+  } catch {
+    return null;
+  }
+}
+
+// Payload canônico assinado — DEVE bater byte a byte com o do navegador.
+function canonicalPayload(task) {
+  return JSON.stringify([
+    "workaegis-task-v1",
+    task.org_id,
+    task.system_id,
+    task.title,
+    task.sig_nonce,
+    task.prompt,
+  ]);
+}
+
+// Verifica a assinatura da task contra as públicas fixadas no repo.
+// Retorna { ok: boolean, reason?: string }.
+function verifyTaskSignature(task, flags) {
+  if (flags["no-verify"]) return { ok: true, reason: "verification skipped (--no-verify)" };
+  const requireSigned = task?.systems?.require_signed_task === true;
+
+  if (!task?.prompt_sig) {
+    if (requireSigned) {
+      return { ok: false, reason: "system requires a signed task, but this task is unsigned" };
+    }
+    return { ok: true, reason: "unsigned task allowed (system does not require signing)" };
+  }
+
+  const trusted = readTrustedKeys();
+  if (!trusted) {
+    return {
+      ok: false,
+      reason: `no ${TRUSTED_KEYS_FILE} found in the repo — run 'workaegis keys sync' and commit it`,
+    };
+  }
+  const entry = trusted.get(task.signer_key_id);
+  if (!entry) {
+    return { ok: false, reason: `signer key ${task.signer_key_id} is not in ${TRUSTED_KEYS_FILE}` };
+  }
+  try {
+    const pub = createPublicKey({
+      key: Buffer.from(entry.public_key, "base64"),
+      format: "der",
+      type: "spki",
+    });
+    const good = cryptoVerify(
+      null,
+      Buffer.from(canonicalPayload(task), "utf8"),
+      pub,
+      Buffer.from(task.prompt_sig, "base64"),
+    );
+    return good
+      ? { ok: true, reason: `valid signature by ${entry.email ?? task.signer_key_id}` }
+      : { ok: false, reason: "signature does not match the prompt (tampered or wrong key)" };
+  } catch (e) {
+    return { ok: false, reason: `signature check error: ${e.message}` };
+  }
+}
+
 async function cmdClaim(flags, id) {
   requireId(id);
   const agent = flags.agent ? String(flags.agent) : "claude-code";
   // Base para rewind: HEAD atual do repo. Explícito via --base, senão auto do git.
   const base = flags.base != null ? String(flags.base) : gitHead();
+  const key = requireKey(flags);
+  const apiBase = resolveApiBase(flags);
   const body = { agent_name: agent };
   if (base) body.base_commit_sha = base;
-  await emit("POST", `/tasks/${id}/claim`, flags, body);
+
+  const {
+    ok,
+    status,
+    body: res,
+  } = await apiRequest("POST", apiBase, `/tasks/${id}/claim`, key, body);
+  if (!ok) {
+    process.stdout.write(JSON.stringify(res, null, 2) + "\n");
+    process.exitCode = status === 409 ? 3 : status === 404 ? 4 : 1;
+    return;
+  }
+
+  // Verificação HARD da assinatura ANTES de entregar o prompt ao agente.
+  const verdict = verifyTaskSignature(res.task ?? {}, flags);
+  if (!verdict.ok) {
+    // Recusa: devolve a task à fila e NÃO imprime o prompt.
+    await apiRequest("POST", apiBase, `/tasks/${id}/release`, key);
+    process.stdout.write(
+      JSON.stringify(
+        {
+          error: "signature_verification_failed",
+          reason: verdict.reason,
+          task_id: id,
+          released: true,
+        },
+        null,
+        2,
+      ) + "\n",
+    );
+    process.exitCode = 5;
+    return;
+  }
+  process.stdout.write(JSON.stringify(res, null, 2) + "\n");
+}
+
+// workaegis keys sync — baixa as públicas autorizadas da org e FIXA no repo.
+async function cmdKeysSync(flags) {
+  const key = requireKey(flags);
+  const apiBase = resolveApiBase(flags);
+  const { ok, status, body } = await apiRequest("GET", apiBase, "/signing-keys", key);
+  if (!ok) {
+    process.stdout.write(JSON.stringify(body, null, 2) + "\n");
+    process.exitCode = status === 401 ? 1 : status;
+    return;
+  }
+  const doc = { version: 1, keys: body.keys ?? [] };
+  const dest = join(process.cwd(), TRUSTED_KEYS_FILE);
+  writeFileSync(dest, JSON.stringify(doc, null, 2) + "\n");
+  console.log(`${c.green("✓")} ${TRUSTED_KEYS_FILE}: ${doc.keys.length} key(s) written.`);
+  info("Commit this file so the agent can verify signatures offline (review it in the PR).");
 }
 
 async function cmdComplete(flags, id) {
@@ -704,8 +841,14 @@ ${c.bold("Queue (agent-facing, prints JSON; uses the stored key):")}
   workaegis tasks [--system S] [--status pending]   List tasks
   workaegis list-pending [--system S]               Shortcut for --status pending
   workaegis task <id>                 Task details (attachments with signed URLs)
-  workaegis claim <id> [--agent claude-code] [--base SHA]   Claim a task
-                                      (--base defaults to git HEAD; saved for rewind)
+  workaegis claim <id> [--agent claude-code] [--base SHA] [--no-verify]   Claim a task
+                                      (--base defaults to git HEAD; saved for rewind.
+                                      Verifies the prompt signature against
+                                      workaegis.trusted-keys.json; refuses + releases if
+                                      invalid, or if the system requires signing and the
+                                      task is unsigned. --no-verify bypasses.)
+  workaegis keys sync                 Pull the org's authorized signing keys into
+                                      workaegis.trusted-keys.json (commit it — review in PR)
   workaegis progress <id> --message "..." [--phase P] [--step N --of M] [--tokens T] [--files "a,b"]
                                       Post a live-progress event (best-effort, non-fatal)
   workaegis pull <id> [--dir DIR]     Download attachments (default ./.workaegis/<id>/)
@@ -755,6 +898,10 @@ if (flags.help || flags.h) {
       break;
     case "sync":
       await cmdSync(flags);
+      break;
+    case "keys":
+      if (positional[1] === "sync") await cmdKeysSync(flags);
+      else die("Usage: workaegis keys sync");
       break;
     // API wrappers (agent-facing)
     case "systems":
