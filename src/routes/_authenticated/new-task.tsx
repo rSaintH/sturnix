@@ -2,6 +2,7 @@ import { createFileRoute, useNavigate, useSearch } from "@tanstack/react-router"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase-browser";
+import { getSigningKeyInfo, signTask, type TaskSignature } from "@/lib/signing";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -109,6 +110,32 @@ function NewTask() {
       const user = userData.user;
       if (!user) throw new Error(t("notAuthenticated"));
       if (!systemId) throw new Error(t("selectSystem"));
+
+      // Assina o prompt neste dispositivo (best-effort). A privada nunca sai do
+      // navegador. Se não der (2º dispositivo sem 2FA, ou browser sem Ed25519), a
+      // task vai sem assinatura — systems que exigem assinado a recusam no claim.
+      let sig: Partial<TaskSignature> = {};
+      try {
+        const info = await getSigningKeyInfo();
+        const { data: existing } = await supabase
+          .from("user_signing_keys")
+          .select("key_id")
+          .eq("key_id", info.keyId)
+          .maybeSingle();
+        if (!existing) {
+          const { error: regErr } = await supabase.from("user_signing_keys").insert({
+            key_id: info.keyId,
+            user_id: user.id,
+            public_key: info.spkiB64,
+            label: navigator.userAgent.slice(0, 80),
+          });
+          if (regErr) throw regErr;
+        }
+        sig = await signTask({ org_id: activeOrg!.id, system_id: systemId, title, prompt });
+      } catch (e) {
+        console.warn("Workaegis: task criada sem assinatura.", e);
+      }
+
       const { data: task, error } = await supabase
         .from("tasks")
         .insert({
@@ -118,6 +145,9 @@ function NewTask() {
           title,
           prompt,
           priority,
+          prompt_sig: sig.prompt_sig ?? null,
+          signer_key_id: sig.signer_key_id ?? null,
+          sig_nonce: sig.sig_nonce ?? null,
         })
         .select("id")
         .single();
