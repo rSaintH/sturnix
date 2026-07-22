@@ -36,9 +36,16 @@ export function OrgProvider({ children }: { children: React.ReactNode }) {
   const { data: memberships = [], isLoading } = useQuery({
     queryKey: ["org-memberships"],
     queryFn: async () => {
+      // Filtra pelas memberships DA CONTA logada. A RLS de org_members permite ver
+      // todos os membros das orgs do usuário; sem este filtro, orgs com mais de um
+      // membro apareciam duplicadas (uma linha por membro).
+      const { data: auth } = await supabase.auth.getUser();
+      const uid = auth.user?.id;
+      if (!uid) return [] as OrgMembership[];
       const { data, error } = await supabase
         .from("org_members")
         .select("role, orgs(id, name, slug, allowed_domains)")
+        .eq("user_id", uid)
         .order("created_at");
       if (error) throw error;
       return (data ?? [])
