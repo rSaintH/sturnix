@@ -114,6 +114,12 @@ in_progress ──fail──▶ failed        in_progress ──release──▶
 - `require_pr = true` no system: `complete` exige `pr_url` (senão 422); task fica
   `in_review` e o `github-webhook` conclui no merge; PR fechado sem merge devolve à
   fila.
+- **Várias tasks, um único PR**: várias tarefas podem compartilhar o mesmo
+  `pr_url`/`branch`. Cada `complete` reusa a mesma URL/branch; no merge (ou no fechamento
+  sem merge) o `github-webhook` transiciona **todas** as tasks daquele `pr_url` de uma vez
+  (busca por `.in("pr_url", ...)`, não `maybeSingle`). Idempotência do webhook é por
+  `(task_id, github_delivery)` em `task_events` — uma entrega grava um evento por task.
+  Só agrupa tasks do **mesmo system/repo** (um branch/PR não cruza repositórios).
 
 ## 7. Edge functions
 

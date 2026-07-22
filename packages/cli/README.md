@@ -67,6 +67,14 @@ workaegis release <id>                            # back to the queue
 
 Exit codes: `0` ok · `1` error · `3` conflict (409, e.g. already claimed) · `4` not found (404).
 
+### Several tasks in one PR
+
+To close many tasks of the **same** system with a single commit/PR: claim each task,
+do all the work on one shared branch, open one PR, then `complete` each task with the
+**same** `--pr-url` and `--branch`. With `require_pr = true` every task goes to
+`in_review`; on merge the webhook completes all of them at once (and a close-without-merge
+sends all back to the queue). See `docs/WORKAEGIS.md` step 5 for the full flow.
+
 ## Setup commands
 
 ```

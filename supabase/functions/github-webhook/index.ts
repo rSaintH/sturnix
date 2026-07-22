@@ -2,9 +2,10 @@
 // Valida X-Hub-Signature-256 (HMAC SHA-256). O secret vem do GitHub App
 // registrado (github_app_secrets) ou, como fallback, do secret
 // GITHUB_WEBHOOK_SECRET (webhooks manuais por repositório).
-// pull_request closed+merged  → tarefa 'in_review' vira 'completed'.
-// pull_request closed sem merge → tarefa volta para 'pending' (fila).
-// Idempotente via X-GitHub-Delivery gravado em task_events.github_delivery.
+// pull_request closed+merged  → TODAS as tarefas 'in_review' da PR viram 'completed'.
+// pull_request closed sem merge → todas voltam para 'pending' (fila).
+// Uma PR pode fechar várias tarefas (várias tasks, um único commit/PR).
+// Idempotente por (task_id, X-GitHub-Delivery) em task_events.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
@@ -221,51 +222,54 @@ Deno.serve(async (req) => {
   const htmlUrl = String(pr.html_url);
   const prNumber = pr.number;
 
-  // Localiza a tarefa pelo pr_url; fallback: URL construída de repo + número.
-  let { data: task } = await sb
+  // Uma PR pode fechar VÁRIAS tarefas (várias tasks, um único commit/PR).
+  // Localiza TODAS as tarefas da org cujo pr_url casa com a PR: pela URL do
+  // evento ou pela URL construída de repo + número (fallback).
+  const urls = [htmlUrl];
+  if (repoFullName && prNumber) {
+    urls.push(`https://github.com/${repoFullName}/pull/${prNumber}`);
+  }
+  const { data: tasks, error: tasksErr } = await sb
     .from("tasks")
     .select("id, status")
     .eq("org_id", orgId)
-    .eq("pr_url", htmlUrl)
-    .maybeSingle();
-  if (!task && repoFullName && prNumber) {
-    const constructed = `https://github.com/${repoFullName}/pull/${prNumber}`;
-    const res = await sb
-      .from("tasks")
-      .select("id, status")
-      .eq("org_id", orgId)
-      .eq("pr_url", constructed)
-      .maybeSingle();
-    task = res.data;
-  }
-  if (!task) return json({ ok: true, ignored: "task_not_found" });
+    .in("pr_url", urls);
+  if (tasksErr) return json({ error: tasksErr.message }, 500);
+  if (!tasks?.length) return json({ ok: true, ignored: "task_not_found" });
 
-  // Idempotência: um X-GitHub-Delivery só processa uma vez.
-  const { error: evErr } = await sb.from("task_events").insert({
-    task_id: task.id,
-    event: action === "closed" ? (pr.merged ? "pr_merged" : "pr_closed") : `pr_${action}`,
-    detail: { pr_url: htmlUrl, repo: repoFullName, number: prNumber, action },
-    github_delivery: delivery,
-  });
-  if (evErr) {
-    // 23505 = unique_violation → evento repetido, já processado.
-    if (evErr.code === "23505") return json({ ok: true, duplicate: true });
-    return json({ error: evErr.message }, 500);
-  }
+  const eventName = action === "closed" ? (pr.merged ? "pr_merged" : "pr_closed") : `pr_${action}`;
+
+  // Idempotência por (task_id, X-GitHub-Delivery): a mesma entrega toca todas as
+  // tarefas da PR, mas cada uma registra o evento uma única vez.
+  const { error: evErr } = await sb.from("task_events").insert(
+    tasks.map((t) => ({
+      task_id: t.id,
+      event: eventName,
+      detail: { pr_url: htmlUrl, repo: repoFullName, number: prNumber, action },
+      github_delivery: delivery,
+    })),
+  );
+  // 23505 = unique_violation → entrega repetida. A transição de status abaixo é
+  // idempotente (filtra por status), então seguimos mesmo em replay.
+  const duplicate = evErr?.code === "23505";
+  if (evErr && !duplicate) return json({ error: evErr.message }, 500);
+
+  const ids = tasks.map((t) => t.id);
 
   if (action === "closed" && pr.merged) {
-    await sb
+    const { data: done } = await sb
       .from("tasks")
       .update({ status: "completed", completed_at: new Date().toISOString() })
-      .eq("id", task.id)
       .eq("org_id", orgId)
-      .eq("status", "in_review");
-    return json({ ok: true, transition: "completed" });
+      .in("id", ids)
+      .eq("status", "in_review")
+      .select("id");
+    return json({ ok: true, transition: "completed", tasks: done?.length ?? 0, duplicate });
   }
 
   if (action === "closed" && !pr.merged) {
-    // PR fechado sem merge: recoloca a tarefa na fila.
-    await sb
+    // PR fechado sem merge: recoloca as tarefas na fila.
+    const { data: requeued } = await sb
       .from("tasks")
       .update({
         status: "pending",
@@ -274,11 +278,12 @@ Deno.serve(async (req) => {
         pr_url: null,
         branch: null,
       })
-      .eq("id", task.id)
       .eq("org_id", orgId)
-      .eq("status", "in_review");
-    return json({ ok: true, transition: "requeued" });
+      .in("id", ids)
+      .eq("status", "in_review")
+      .select("id");
+    return json({ ok: true, transition: "requeued", tasks: requeued?.length ?? 0, duplicate });
   }
 
-  return json({ ok: true, recorded: action });
+  return json({ ok: true, recorded: action, tasks: ids.length });
 });

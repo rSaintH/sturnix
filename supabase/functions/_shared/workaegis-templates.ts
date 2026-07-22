@@ -87,6 +87,19 @@ automatically, so you never pass the key by hand.
      - Execute and validate; complete via the CLI. Only commit/push if the task
        explicitly asks for it.
 
+   Several tasks in ONE PR (e.g. "do all priority-1 tasks and close them in a single
+   PR"): supported. Claim each task first (claim is atomic — respect exit code 3), do
+   all the work on ONE shared branch, open ONE PR, then complete EACH task with the
+   SAME --pr-url and --branch. On the SAME system:
+     - Shared branch name: workaegis/batch-{SHORT_TASK_ID} using the first claimed
+       task's short id. Reuse it on every task's --branch.
+     - require_pr = true: every task goes to in_review; when the PR is merged, the
+       webhook completes ALL tasks pointing to that pr_url at once (and if the PR is
+       closed unmerged, all of them go back to pending).
+     - require_pr = false: just complete each task after validating; no PR needed.
+     - Only bundle tasks from the same system/repo — one branch and one PR cannot span
+       repositories.
+
 6. Generate and send the output attachment before completing:
    \`\`\`bash
    git diff main > "/tmp/workaegis-{TASK_ID}.patch"
@@ -136,8 +149,10 @@ automatically, so you never pass the key by hand.
      workaegis release {TASK_ID}
      \`\`\`
 
-8. Repeat: go back to step 1 until the pending list comes back empty. One task at a
-   time (claim → execute → output → complete), unless the user asks for parallelism.
+8. Repeat: go back to step 1 until the pending list comes back empty. By default do
+   one task at a time (claim → execute → output → complete). Two exceptions, only when
+   the user asks: parallelism, and bundling several tasks into a single PR (step 5 —
+   claim all, one branch, one PR, complete each with the same --pr-url/--branch).
 
 ### Rules
 
@@ -191,6 +206,11 @@ with \`npx\` if it is not installed: \`npx workaegis@latest <command>\`.
    PR rule (require_pr).
 4. Repeat until \`workaegis list-pending\` is empty across all systems.
 5. Report a summary: completed, under review (PR open) and failed.
+
+If the user asks to close several tasks of the same system in a SINGLE PR, hand
+that whole group to ONE subagent (not one per task): it claims each task, works on
+one shared branch, opens one PR and completes each task with the same
+--pr-url/--branch. On merge the webhook closes all of them at once.
 
 The detail of each step (claim, attachments, PR, metrics, expected outputs)
 is the same as the per-project docs/WORKAEGIS.md file.
