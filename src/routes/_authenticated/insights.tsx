@@ -45,9 +45,24 @@ type TaskRow = {
   agent_name: string | null;
   tokens_used: number | null;
   duration_seconds: number | null;
+  created_at: string;
   started_at: string | null;
   completed_at: string | null;
 };
+
+// Duração efetiva de uma task em segundos (usa duration_seconds; senão deriva
+// de started_at/completed_at). Retorna null quando não dá para saber.
+function taskDuration(t: TaskRow): number | null {
+  if (t.duration_seconds != null) return t.duration_seconds;
+  if (t.started_at && t.completed_at) {
+    return (new Date(t.completed_at).getTime() - new Date(t.started_at).getTime()) / 1000;
+  }
+  return null;
+}
+
+function average(nums: number[]): number | null {
+  return nums.length > 0 ? Math.round(nums.reduce((a, b) => a + b, 0) / nums.length) : null;
+}
 
 type SystemRow = { id: string; name: string; slug: string };
 
@@ -88,7 +103,7 @@ function InsightsPage() {
       const { data, error } = await supabase
         .from("tasks")
         .select(
-          "system_id, status, agent_name, tokens_used, duration_seconds, started_at, completed_at",
+          "system_id, status, agent_name, tokens_used, duration_seconds, created_at, started_at, completed_at",
         )
         .eq("org_id", activeOrg!.id)
         .gte("created_at", cutoff.toISOString());
@@ -106,22 +121,18 @@ function InsightsPage() {
     const completed = filtered.filter((t) => t.status === "completed").length;
     const failed = filtered.filter((t) => t.status === "failed").length;
     const finished = completed + failed;
-    const durations = filtered
-      .map((t) =>
-        t.duration_seconds != null
-          ? t.duration_seconds
-          : t.started_at && t.completed_at
-            ? (new Date(t.completed_at).getTime() - new Date(t.started_at).getTime()) / 1000
-            : null,
-      )
-      .filter((d): d is number => d != null && d > 0);
+    const durations = filtered.map(taskDuration).filter((d): d is number => d != null && d > 0);
+    // Espera na fila: do created_at até o started_at (claim).
+    const waits = filtered
+      .filter((t) => t.started_at)
+      .map((t) => (new Date(t.started_at!).getTime() - new Date(t.created_at).getTime()) / 1000)
+      .filter((w) => w >= 0);
     return {
       total: filtered.length,
+      pending: filtered.filter((t) => t.status === "pending").length,
       successRate: finished > 0 ? Math.round((completed / finished) * 100) : null,
-      avgDuration:
-        durations.length > 0
-          ? Math.round(durations.reduce((a, b) => a + b, 0) / durations.length)
-          : null,
+      avgDuration: average(durations),
+      avgWait: average(waits),
       tokens: filtered.reduce((sum, t) => sum + (t.tokens_used ?? 0), 0),
     };
   }, [filtered]);
@@ -152,6 +163,7 @@ function InsightsPage() {
     return (systems ?? [])
       .map((s) => {
         const rows = (tasks ?? []).filter((t) => t.system_id === s.id);
+        const durations = rows.map(taskDuration).filter((d): d is number => d != null && d > 0);
         return {
           id: s.id,
           name: s.name,
@@ -159,6 +171,7 @@ function InsightsPage() {
           completed: rows.filter((t) => t.status === "completed").length,
           failed: rows.filter((t) => t.status === "failed").length,
           pending: rows.filter((t) => t.status === "pending").length,
+          avgDuration: average(durations),
           tokens: rows.reduce((sum, t) => sum + (t.tokens_used ?? 0), 0),
         };
       })
@@ -215,7 +228,7 @@ function InsightsPage() {
         </div>
       ) : (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <StatTile label={t("statTasksInPeriod")} value={String(stats.total)} />
             <StatTile
               label={t("statSuccessRate")}
@@ -225,6 +238,16 @@ function InsightsPage() {
             <StatTile
               label={t("statAvgDuration")}
               value={stats.avgDuration != null ? formatDuration(stats.avgDuration) : "—"}
+            />
+            <StatTile
+              label={t("statPending")}
+              value={String(stats.pending)}
+              hint={t("statPendingHint")}
+            />
+            <StatTile
+              label={t("statAvgWait")}
+              value={stats.avgWait != null ? formatDuration(stats.avgWait) : "—"}
+              hint={t("statAvgWaitHint")}
             />
             <StatTile label={t("statTokens")} value={stats.tokens.toLocaleString("pt-BR")} />
           </div>
@@ -320,6 +343,7 @@ function InsightsPage() {
                     <th className="p-3 text-right font-medium">{t("colCompleted")}</th>
                     <th className="p-3 text-right font-medium">{t("colFailed")}</th>
                     <th className="p-3 text-right font-medium">{t("colPending")}</th>
+                    <th className="p-3 text-right font-medium">{t("colAvgDuration")}</th>
                     <th className="p-3 text-right font-medium">{t("colTokens")}</th>
                   </tr>
                 </thead>
@@ -331,6 +355,9 @@ function InsightsPage() {
                       <td className="p-3 text-right text-status-completed">{s.completed}</td>
                       <td className="p-3 text-right text-status-failed">{s.failed}</td>
                       <td className="p-3 text-right">{s.pending}</td>
+                      <td className="p-3 text-right">
+                        {s.avgDuration != null ? formatDuration(s.avgDuration) : "—"}
+                      </td>
                       <td className="p-3 text-right">{s.tokens.toLocaleString("pt-BR")}</td>
                     </tr>
                   ))}
