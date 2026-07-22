@@ -71,6 +71,13 @@ async function taskStateError(
   return json({ error: conflictError }, 409);
 }
 
+// Email do criador da task (provenance) — service role lê auth.users.
+async function emailForUser(sb: ReturnType<typeof admin>, userId: string | null | undefined) {
+  if (!userId) return null;
+  const { data } = await sb.auth.admin.getUserById(userId);
+  return data.user?.email ?? null;
+}
+
 async function attachmentsFor(sb: ReturnType<typeof admin>, taskId: string, orgId: string) {
   const { data: rows } = await sb
     .from("task_attachments")
@@ -222,7 +229,7 @@ Deno.serve(async (req) => {
         const { data: task, error } = await sb
           .from("tasks")
           .select(
-            "id, title, prompt, status, priority, agent_name, result_notes, error_message, pr_url, branch, base_commit_sha, created_at, started_at, completed_at, system_id, systems(slug, name, repo, require_pr)",
+            "id, title, prompt, status, priority, agent_name, result_notes, error_message, pr_url, branch, base_commit_sha, created_at, started_at, completed_at, system_id, user_id, systems(slug, name, repo, require_pr)",
           )
           .eq("id", taskId)
           .eq("org_id", orgId)
@@ -230,7 +237,11 @@ Deno.serve(async (req) => {
         if (error) return json({ error: error.message }, 500);
         if (!task) return json({ error: "not_found" }, 404);
         const attachments = await attachmentsFor(sb, taskId, orgId);
-        return json({ task: { ...task, attachments } });
+        const createdByEmail = await emailForUser(
+          sb,
+          (task as { user_id?: string } | null)?.user_id,
+        );
+        return json({ task: { ...task, created_by_email: createdByEmail, attachments } });
       }
 
       const body = req.method === "POST" ? await req.json().catch(() => ({})) : {};
@@ -280,13 +291,17 @@ Deno.serve(async (req) => {
         const { data: task } = await sb
           .from("tasks")
           .select(
-            "id, title, prompt, status, priority, agent_name, started_at, base_commit_sha, systems(slug, name, repo, require_pr)",
+            "id, title, prompt, status, priority, agent_name, started_at, base_commit_sha, user_id, systems(slug, name, repo, require_pr)",
           )
           .eq("id", taskId)
           .eq("org_id", orgId)
           .maybeSingle();
         const attachments = await attachmentsFor(sb, taskId, orgId);
-        return json({ task: { ...task, attachments } });
+        const createdByEmail = await emailForUser(
+          sb,
+          (task as { user_id?: string } | null)?.user_id,
+        );
+        return json({ task: { ...task, created_by_email: createdByEmail, attachments } });
       }
 
       // POST /tasks/:id/complete
