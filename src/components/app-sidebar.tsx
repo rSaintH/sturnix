@@ -100,8 +100,11 @@ export function AppSidebar() {
                   void queryClient.invalidateQueries();
                 }}
               >
-                <span className="truncate">{org.name}</span>
-                {org.id === activeOrg?.id && <Check className="ml-auto" />}
+                <div className="flex min-w-0 flex-col">
+                  <span className="truncate">{org.name}</span>
+                  <span className="truncate text-xs text-muted-foreground">{org.slug}</span>
+                </div>
+                {org.id === activeOrg?.id && <Check className="ml-auto shrink-0" />}
               </DropdownMenuItem>
             ))}
             <DropdownMenuSeparator />
