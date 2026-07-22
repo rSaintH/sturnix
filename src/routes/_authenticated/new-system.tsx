@@ -28,7 +28,7 @@ function NewSystem() {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [repo, setRepo] = useState("");
-  const [requirePr, setRequirePr] = useState(false);
+  const [requirePr, setRequirePr] = useState(true);
 
   const create = useMutation({
     mutationFn: async () => {
@@ -121,12 +121,19 @@ function NewSystem() {
           <p className="text-xs text-muted-foreground">{t("repoHelp")}</p>
         </div>
 
-        <div className="flex items-center justify-between rounded-lg border p-3">
-          <div>
-            <Label htmlFor="require-pr">{t("requirePr")}</Label>
-            <p className="text-xs text-muted-foreground">{t("requirePrHelp")}</p>
+        <div className="rounded-lg border p-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <Label htmlFor="require-pr">{t("requirePr")}</Label>
+              <p className="text-xs text-muted-foreground">{t("requirePrHelp")}</p>
+            </div>
+            <Switch id="require-pr" checked={requirePr} onCheckedChange={setRequirePr} />
           </div>
-          <Switch id="require-pr" checked={requirePr} onCheckedChange={setRequirePr} />
+          {!requirePr && (
+            <p className="mt-2 rounded-md bg-status-failed/10 px-2.5 py-1.5 text-xs text-status-failed">
+              {t("requirePrWarn")}
+            </p>
+          )}
         </div>
 
         <div className="flex justify-end gap-2">

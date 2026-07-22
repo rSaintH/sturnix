@@ -22,6 +22,8 @@ export const system = {
     repoHelp: "Usado pelo loop de PR: o webhook do GitHub conclui a tarefa quando o PR é mergeado.",
     requirePr: "Exigir PR",
     requirePrHelp: 'Agentes não podem concluir sem abrir um PR (status vira "Em revisão").',
+    requirePrWarn:
+      "Sem PR, o agente conclui e pode enviar código sem revisão humana. Como o prompt da tarefa é executado por uma IA, desligue apenas em repositórios sem risco.",
     save: "Salvar",
   },
   en: {
@@ -47,6 +49,8 @@ export const system = {
     repoHelp: "Used by the PR loop: the GitHub webhook completes the task when the PR is merged.",
     requirePr: "Require PR",
     requirePrHelp: 'Agents cannot complete without opening a PR (status becomes "In review").',
+    requirePrWarn:
+      "Without a PR, the agent completes and may ship code with no human review. Since the task prompt is executed by an AI, turn this off only for no-risk repositories.",
     save: "Save",
   },
 } as const;
