@@ -761,8 +761,6 @@ function LiveExecution({ events, isRunning }: { events: TaskEvent[]; isRunning: 
     .reverse()
     .find((e) => e.event === "progress" && e.detail?.tokens_used != null)?.detail?.tokens_used;
 
-  const hasProgress = events.some((e) => e.event === "progress");
-
   return (
     <section className="rounded-lg border bg-card p-4">
       <div className="mb-3 flex items-center justify-between">
@@ -785,7 +783,7 @@ function LiveExecution({ events, isRunning }: { events: TaskEvent[]; isRunning: 
         )}
       </div>
 
-      {isRunning && !hasProgress && events.length <= 1 && (
+      {isRunning && events.length === 0 && (
         <p className="py-2 text-sm text-muted-foreground">{t("waitingAgent")}</p>
       )}
 
