@@ -48,6 +48,10 @@ automatically, so you never pass the key by hand.
    - The output carries the full prompt, the attachments array and the system data,
      including systems.repo and systems.require_pr.
    - Keep require_pr: it determines the completion flow.
+   - Claim records the repo HEAD (base_commit_sha) automatically for rewind. If a
+     previous agent botched a task, a new agent can start clean by reading the task's
+     base_commit_sha (workaegis task {ID}) and running:
+     \`git reset --hard {base_commit_sha}\` (or checking out a fresh branch from it).
 
 3. Download the attachments (if the task has any):
    \`\`\`bash
@@ -81,6 +85,11 @@ automatically, so you never pass the key by hand.
        default branch nor migrations the task did not explicitly ask for.
      - The completion must include --pr-url and --branch. Without --pr-url the API
        returns 422 pr_required.
+     - --pr-url must be the REAL PR URL (https://github.com/{owner}/{repo}/pull/{number}),
+       the one that exists AFTER the PR is opened. NEVER send the "create PR" link
+       (.../pull/new/...) nor a compare link — the API returns 422 invalid_pr_url and,
+       if it slipped through, the merge webhook would never match and the task would
+       stay stuck in_review. Open the PR first, copy its /pull/{number} URL, then complete.
      - The task moves to in_review and only becomes completed once the PR is merged.
        If the PR is closed without merging, it goes back to pending.
    - If require_pr = false:

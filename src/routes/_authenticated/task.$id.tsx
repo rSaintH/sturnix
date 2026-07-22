@@ -100,7 +100,7 @@ function TaskDetail() {
       const { data, error } = await supabase
         .from("tasks")
         .select(
-          "id, title, prompt, status, priority, agent_name, result_notes, error_message, pr_url, branch, commit_sha, git_diff_stat, tokens_used, duration_seconds, files_touched, model, reasoning_effort, created_at, started_at, completed_at, system_id, systems(slug, name, repo)",
+          "id, title, prompt, status, priority, agent_name, result_notes, error_message, pr_url, branch, base_commit_sha, commit_sha, git_diff_stat, tokens_used, duration_seconds, files_touched, model, reasoning_effort, created_at, started_at, completed_at, system_id, systems(slug, name, repo)",
         )
         .eq("id", id)
         .eq("org_id", activeOrg!.id)
@@ -264,6 +264,7 @@ function TaskDetail() {
     task.tokens_used != null ||
     task.git_diff_stat ||
     task.commit_sha ||
+    task.base_commit_sha ||
     task.model ||
     (task.files_touched?.length ?? 0) > 0;
 
@@ -462,6 +463,13 @@ function TaskDetail() {
                 {task.branch && <ExecFact label={t("branch")} value={task.branch} mono />}
                 {task.commit_sha && (
                   <ExecFact label={t("commit")} value={task.commit_sha.slice(0, 10)} mono />
+                )}
+                {task.base_commit_sha && (
+                  <ExecFact
+                    label={t("baseCommit")}
+                    value={task.base_commit_sha.slice(0, 10)}
+                    mono
+                  />
                 )}
               </dl>
               {task.git_diff_stat && (

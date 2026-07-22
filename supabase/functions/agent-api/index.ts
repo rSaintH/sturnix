@@ -222,7 +222,7 @@ Deno.serve(async (req) => {
         const { data: task, error } = await sb
           .from("tasks")
           .select(
-            "id, title, prompt, status, priority, agent_name, result_notes, error_message, pr_url, branch, created_at, started_at, completed_at, system_id, systems(slug, name, repo, require_pr)",
+            "id, title, prompt, status, priority, agent_name, result_notes, error_message, pr_url, branch, base_commit_sha, created_at, started_at, completed_at, system_id, systems(slug, name, repo, require_pr)",
           )
           .eq("id", taskId)
           .eq("org_id", orgId)
@@ -238,13 +238,19 @@ Deno.serve(async (req) => {
       // POST /tasks/:id/claim
       if (req.method === "POST" && action === "/claim") {
         const agentName = String(body?.agent_name ?? "unknown");
+        // HEAD do repo no momento do claim — base para rewind por outro agente.
+        const baseSha = body?.base_commit_sha
+          ? String(body.base_commit_sha).trim().slice(0, 64)
+          : null;
+        const claimUpdate: Record<string, unknown> = {
+          status: "in_progress",
+          agent_name: agentName,
+          started_at: new Date().toISOString(),
+        };
+        if (baseSha) claimUpdate.base_commit_sha = baseSha;
         const { data: updated, error } = await sb
           .from("tasks")
-          .update({
-            status: "in_progress",
-            agent_name: agentName,
-            started_at: new Date().toISOString(),
-          })
+          .update(claimUpdate)
           .eq("id", taskId)
           .eq("org_id", orgId)
           .eq("status", "pending")
@@ -258,12 +264,12 @@ Deno.serve(async (req) => {
         await sb.from("task_events").insert({
           task_id: taskId,
           event: "claimed",
-          detail: { agent_name: agentName },
+          detail: { agent_name: agentName, base_commit_sha: baseSha },
         });
         const { data: task } = await sb
           .from("tasks")
           .select(
-            "id, title, prompt, status, priority, agent_name, started_at, systems(slug, name, repo, require_pr)",
+            "id, title, prompt, status, priority, agent_name, started_at, base_commit_sha, systems(slug, name, repo, require_pr)",
           )
           .eq("id", taskId)
           .eq("org_id", orgId)
@@ -275,7 +281,24 @@ Deno.serve(async (req) => {
       // POST /tasks/:id/complete
       if (req.method === "POST" && action === "/complete") {
         const notes = String(body?.result_notes ?? "");
-        const prUrl = body?.pr_url ? String(body.pr_url) : null;
+        const prUrl = body?.pr_url ? String(body.pr_url).trim() : null;
+
+        // pr_url precisa ser a URL de um PR REAL (.../pull/{número}); rejeita o
+        // link de "criar PR" (.../pull/new/...) e páginas de compare, senão o
+        // webhook do merge nunca casa e a task fica presa em in_review.
+        if (
+          prUrl &&
+          !/^https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/pull\/\d+(?:[/?#].*)?$/.test(prUrl)
+        ) {
+          return json(
+            {
+              error: "invalid_pr_url",
+              message:
+                "pr_url must be a real PR URL like https://github.com/{owner}/{repo}/pull/{number} — not a '/pull/new/...' create-PR link. Open the PR first, then send its URL.",
+            },
+            422,
+          );
+        }
 
         const { data: current, error: fetchErr } = await sb
           .from("tasks")

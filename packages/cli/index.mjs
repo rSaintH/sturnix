@@ -9,6 +9,7 @@
 // Zero dependencies. Requires Node >= 18 (native fetch).
 
 import { readFileSync, writeFileSync, existsSync, mkdirSync, chmodSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { homedir } from "node:os";
 import { join, dirname } from "node:path";
 import { createInterface } from "node:readline/promises";
@@ -179,6 +180,19 @@ function completionBody(flags) {
   return b;
 }
 
+// Current repo HEAD (full SHA), or null if not a git repo. Best-effort.
+function gitHead() {
+  try {
+    return execFileSync("git", ["rev-parse", "HEAD"], {
+      stdio: ["ignore", "pipe", "ignore"],
+    })
+      .toString()
+      .trim();
+  } catch {
+    return null;
+  }
+}
+
 // ---------- file helpers ----------
 function ensureLineInFile(path, lines) {
   // Make sure each entry in `lines` exists in the file (create it if missing).
@@ -262,7 +276,9 @@ async function cmdLogin(flags) {
   const apiBase = resolveApiBase(flags);
   let key = flags.key;
   if (!key) {
-    console.log(c.dim(`Paste your queue key (aq_...). Generate one on the site's "API Keys" page.`));
+    console.log(
+      c.dim(`Paste your queue key (aq_...). Generate one on the site's "API Keys" page.`),
+    );
     key = await ask("QUEUE_KEY: ", { secret: true });
   }
   if (!key) die("No key provided.");
@@ -303,7 +319,9 @@ async function cmdWhoami(flags) {
   }
   console.log(c.bold("\nOrg systems:"));
   for (const s of systems) {
-    console.log(`  ${c.cyan(s.slug)}  ${c.dim("—")} ${s.name}  ${c.dim(`(${s.pending_tasks} pending)`)}`);
+    console.log(
+      `  ${c.cyan(s.slug)}  ${c.dim("—")} ${s.name}  ${c.dim(`(${s.pending_tasks} pending)`)}`,
+    );
   }
 }
 
@@ -317,7 +335,9 @@ async function pickSystem(apiBase, key, preferSlug) {
   }
   if (systems.length === 0) {
     warn("No systems registered in the org. Using the placeholder <this-system-slug>.");
-    warn("Register the system on the site and run 'workaegis init' again, or edit the slug by hand.");
+    warn(
+      "Register the system on the site and run 'workaegis init' again, or edit the slug by hand.",
+    );
     return null;
   }
   console.log(c.bold("\nAvailable systems:"));
@@ -416,7 +436,9 @@ async function cmdInit(flags) {
     warn("Edit docs/WORKAEGIS.md and replace <this-system-slug> with the real slug.");
   }
   console.log(
-    c.dim(`Ask the agent: "check the site and do the pending tasks". It will follow docs/WORKAEGIS.md.`),
+    c.dim(
+      `Ask the agent: "check the site and do the pending tasks". It will follow docs/WORKAEGIS.md.`,
+    ),
   );
 }
 
@@ -440,7 +462,11 @@ async function cmdTask(flags, id) {
 async function cmdClaim(flags, id) {
   requireId(id);
   const agent = flags.agent ? String(flags.agent) : "claude-code";
-  await emit("POST", `/tasks/${id}/claim`, flags, { agent_name: agent });
+  // Base para rewind: HEAD atual do repo. Explícito via --base, senão auto do git.
+  const base = flags.base != null ? String(flags.base) : gitHead();
+  const body = { agent_name: agent };
+  if (base) body.base_commit_sha = base;
+  await emit("POST", `/tasks/${id}/claim`, flags, body);
 }
 
 async function cmdComplete(flags, id) {
@@ -527,7 +553,9 @@ async function cmdPull(flags, id) {
     writeFileSync(dest, buf);
     saved.push({ file_name: a.file_name, kind: a.kind, path: dest, size_bytes: buf.length });
   }
-  process.stdout.write(JSON.stringify({ dir, count: saved.length, attachments: saved }, null, 2) + "\n");
+  process.stdout.write(
+    JSON.stringify({ dir, count: saved.length, attachments: saved }, null, 2) + "\n",
+  );
 }
 
 // ---------- arg parsing ----------
@@ -566,7 +594,8 @@ ${c.bold("Queue (agent-facing, prints JSON; uses the stored key):")}
   workaegis tasks [--system S] [--status pending]   List tasks
   workaegis list-pending [--system S]               Shortcut for --status pending
   workaegis task <id>                 Task details (attachments with signed URLs)
-  workaegis claim <id> [--agent claude-code]        Claim a task
+  workaegis claim <id> [--agent claude-code] [--base SHA]   Claim a task
+                                      (--base defaults to git HEAD; saved for rewind)
   workaegis progress <id> --message "..." [--phase P] [--step N --of M] [--tokens T] [--files "a,b"]
                                       Post a live-progress event (best-effort, non-fatal)
   workaegis pull <id> [--dir DIR]     Download attachments (default ./.workaegis/<id>/)

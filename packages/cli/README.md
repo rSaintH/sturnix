@@ -55,7 +55,7 @@ workaegis systems                                 # systems + pending counts
 workaegis tasks [--system S] [--status pending]   # list tasks
 workaegis list-pending [--system S]               # shortcut for --status pending
 workaegis task <id>                               # details (attachments w/ signed URLs)
-workaegis claim <id> [--agent claude-code]        # claim a task
+workaegis claim <id> [--agent claude-code] [--base SHA]   # claim (saves HEAD for rewind)
 workaegis pull <id> [--dir DIR]                   # download attachments (./.workaegis/<id>/)
 workaegis output <id> --file PATH [--mime T]      # upload output attachment
 workaegis complete <id> --notes "..." [metrics]   # complete
@@ -64,6 +64,12 @@ workaegis release <id>                            # back to the queue
 ```
 
 `complete` metrics (all optional): `--pr-url` `--branch` `--commit` `--diff-stat` `--model` `--effort` `--duration` `--tokens` `--files "a.ts,b.ts"`.
+
+`--pr-url` must be the **real** PR URL (`https://github.com/{owner}/{repo}/pull/{number}`),
+never the create-PR link (`.../pull/new/...`) — the API rejects it with `422 invalid_pr_url`.
+
+`claim` saves the repo HEAD (`--base`, defaults to `git rev-parse HEAD`) as the task's
+`base_commit_sha`, so another agent can rewind (`git reset --hard <base>`) if a run goes wrong.
 
 Exit codes: `0` ok · `1` error · `3` conflict (409, e.g. already claimed) · `4` not found (404).
 

@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase-browser";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
@@ -88,7 +88,7 @@ function SystemPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("tasks")
-        .select("id, title, status, priority, agent_name, created_at")
+        .select("id, title, status, priority, agent_name, created_at, pr_url")
         .eq("org_id", activeOrg!.id)
         .eq("system_id", system!.id)
         .order("priority", { ascending: false })
@@ -115,6 +115,23 @@ function SystemPage() {
       supabase.removeChannel(channel);
     };
   }, [activeOrg, system?.id, qc]);
+
+  // Lote: tarefas que compartilham o mesmo pr_url (várias tasks, um único PR).
+  // Deriva o identificador do lote pelo número do PR na URL. Antes dos early
+  // returns abaixo — hooks precisam rodar em toda renderização.
+  const batchByPrUrl = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const t of tasks ?? []) {
+      if (t.pr_url) counts.set(t.pr_url, (counts.get(t.pr_url) ?? 0) + 1);
+    }
+    const map = new Map<string, string>();
+    for (const [prUrl, count] of counts) {
+      if (count < 2) continue; // lote = 2+ tasks no mesmo PR
+      const num = prUrl.match(/\/pull\/(\d+)/)?.[1];
+      map.set(prUrl, num ? `Lote · PR #${num}` : "Lote");
+    }
+    return map;
+  }, [tasks]);
 
   // Ainda carregando ou trocando de org (deep-link para outra org).
   if (systemLoading || (system && activeOrg && system.org_id !== activeOrg.id)) {
@@ -229,6 +246,12 @@ function SystemPage() {
                           {t.priority > 0 && (
                             <span className="rounded bg-muted px-1.5 py-0.5 text-xs font-medium">
                               P{t.priority}
+                            </span>
+                          )}
+                          {t.pr_url && batchByPrUrl.has(t.pr_url) && (
+                            <span className="flex items-center gap-1 rounded bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary">
+                              <GitBranch className="h-3 w-3" />
+                              {batchByPrUrl.get(t.pr_url)}
                             </span>
                           )}
                           <span className="truncate font-medium">{t.title}</span>

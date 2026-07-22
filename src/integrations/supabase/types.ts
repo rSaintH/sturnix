@@ -443,6 +443,7 @@ export type Database = {
       tasks: {
         Row: {
           agent_name: string | null;
+          base_commit_sha: string | null;
           branch: string | null;
           commit_sha: string | null;
           completed_at: string | null;
@@ -468,6 +469,7 @@ export type Database = {
         };
         Insert: {
           agent_name?: string | null;
+          base_commit_sha?: string | null;
           branch?: string | null;
           commit_sha?: string | null;
           completed_at?: string | null;
@@ -493,6 +495,7 @@ export type Database = {
         };
         Update: {
           agent_name?: string | null;
+          base_commit_sha?: string | null;
           branch?: string | null;
           commit_sha?: string | null;
           completed_at?: string | null;
