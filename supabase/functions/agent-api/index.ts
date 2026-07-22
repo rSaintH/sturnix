@@ -182,6 +182,30 @@ Deno.serve(async (req) => {
       });
     }
 
+    // GET /signing-keys — chaves públicas autorizadas da org, para o CLI FIXAR no
+    // repo (.workaegis/trusted-keys.json) e verificar assinaturas offline no claim.
+    if (req.method === "GET" && path === "/signing-keys") {
+      const { data: members } = await sb.from("org_members").select("user_id").eq("org_id", orgId);
+      const userIds = (members ?? []).map((m) => m.user_id as string);
+      if (userIds.length === 0) return json({ keys: [] });
+      const { data: keys, error } = await sb
+        .from("user_signing_keys")
+        .select("key_id, public_key, label, user_id")
+        .in("user_id", userIds)
+        .is("revoked_at", null);
+      if (error) return json({ error: error.message }, 500);
+      const out = [] as Array<Record<string, unknown>>;
+      for (const k of keys ?? []) {
+        out.push({
+          key_id: k.key_id,
+          public_key: k.public_key,
+          label: k.label ?? null,
+          email: await emailForUser(sb, k.user_id as string),
+        });
+      }
+      return json({ keys: out });
+    }
+
     // GET /tasks
     if (req.method === "GET" && path === "/tasks") {
       const status = url.searchParams.get("status") ?? "pending";
@@ -229,7 +253,7 @@ Deno.serve(async (req) => {
         const { data: task, error } = await sb
           .from("tasks")
           .select(
-            "id, title, prompt, status, priority, agent_name, result_notes, error_message, pr_url, branch, base_commit_sha, created_at, started_at, completed_at, system_id, user_id, systems(slug, name, repo, require_pr)",
+            "id, title, prompt, status, priority, agent_name, result_notes, error_message, pr_url, branch, base_commit_sha, created_at, started_at, completed_at, org_id, system_id, user_id, prompt_sig, signer_key_id, sig_nonce, systems(slug, name, repo, require_pr, require_signed_task)",
           )
           .eq("id", taskId)
           .eq("org_id", orgId)
@@ -291,7 +315,7 @@ Deno.serve(async (req) => {
         const { data: task } = await sb
           .from("tasks")
           .select(
-            "id, title, prompt, status, priority, agent_name, started_at, base_commit_sha, user_id, systems(slug, name, repo, require_pr)",
+            "id, title, prompt, status, priority, agent_name, started_at, base_commit_sha, org_id, system_id, user_id, prompt_sig, signer_key_id, sig_nonce, systems(slug, name, repo, require_pr, require_signed_task)",
           )
           .eq("id", taskId)
           .eq("org_id", orgId)
