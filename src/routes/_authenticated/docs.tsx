@@ -53,6 +53,12 @@ function DocsPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-8">
       <section className="space-y-2">
+        <h2 className="text-lg font-semibold">{t("agentInstallHeading")}</h2>
+        <p className="text-sm text-muted-foreground">{t("agentInstallIntro")}</p>
+        <CodeBlock>{t("agentInstallPrompt")}</CodeBlock>
+      </section>
+
+      <section className="space-y-2">
         <h2 className="text-lg font-semibold">{t("quickSetupHeading")}</h2>
         <p className="text-sm text-muted-foreground">
           {t("cliDesc1")}

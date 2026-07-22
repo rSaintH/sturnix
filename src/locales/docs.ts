@@ -3,6 +3,19 @@ export const docs = {
     copied: "Copiado",
     title: "Documentação da API",
     subtitle: "Endpoints para integrar seus agentes (Claude Code, Codex, etc.).",
+    agentInstallHeading: "Instalar com um agente de IA",
+    agentInstallIntro:
+      "Cole o prompt abaixo no seu agente (Claude Code, Codex, etc.) dentro do repositório do sistema. Ele instala o CLI, conecta o repo à fila e passa a seguir o fluxo do Workaegis.",
+    agentInstallPrompt: `Instale o Workaegis neste repositório e conecte-o à fila de tarefas.
+
+1. Rode: npx workaegis@latest login — cole a chave aq_... (peça a chave a mim se não tiver; gere uma na página "API Keys" do site).
+2. Rode: npx workaegis@latest init — na lista, escolha o sistema correspondente a este repositório.
+   Isso cria docs/WORKAEGIS.md, adiciona um bloco em CLAUDE.md/AGENTS.md, preenche .env.local (WORKAEGIS_QUEUE_KEY) e ajusta .gitignore.
+3. Leia docs/WORKAEGIS.md por inteiro — é o fluxo obrigatório para pegar, executar e concluir tarefas (claim, progress, output, complete/fail/release).
+4. Valide com: npx workaegis@latest whoami — deve listar os sistemas da organização.
+5. Nunca commite .env.local nem a pasta .workaegis/. Nunca exponha a chave aq_... em código, logs ou notas.
+
+A partir daí, quando eu disser "veja o site" ou "faça as tarefas pendentes", siga docs/WORKAEGIS.md. Durante a execução, envie progresso ao vivo com "npx workaegis@latest progress <TASK_ID> --message ... --phase ..." nos marcos (setup, testes, diff, PR).`,
     quickSetupHeading: "Configuração rápida (CLI)",
     cliDesc1: "A forma mais rápida de conectar um repositório à fila. Ele escreve ",
     cliDesc2: ", o bloco em ",
@@ -51,6 +64,19 @@ export const docs = {
     copied: "Copied",
     title: "API documentation",
     subtitle: "Endpoints to integrate your agents (Claude Code, Codex, etc.).",
+    agentInstallHeading: "Install with an AI agent",
+    agentInstallIntro:
+      "Paste the prompt below into your agent (Claude Code, Codex, etc.) inside the system's repository. It installs the CLI, wires the repo into the queue and starts following the Workaegis flow.",
+    agentInstallPrompt: `Install Workaegis in this repository and connect it to the task queue.
+
+1. Run: npx workaegis@latest login — paste the aq_... key (ask me for it if you don't have one; generate it on the site's "API Keys" page).
+2. Run: npx workaegis@latest init — in the list, pick the system that matches this repository.
+   This creates docs/WORKAEGIS.md, adds a block to CLAUDE.md/AGENTS.md, fills in .env.local (WORKAEGIS_QUEUE_KEY) and updates .gitignore.
+3. Read docs/WORKAEGIS.md in full — it is the mandatory flow to claim, run and complete tasks (claim, progress, output, complete/fail/release).
+4. Validate with: npx workaegis@latest whoami — it should list the organization's systems.
+5. Never commit .env.local or the .workaegis/ folder. Never expose the aq_... key in code, logs or notes.
+
+From then on, when I say "check the site" or "do the pending tasks", follow docs/WORKAEGIS.md. During execution, post live progress with "npx workaegis@latest progress <TASK_ID> --message ... --phase ..." at each milestone (setup, tests, diff, PR).`,
     quickSetupHeading: "Quick setup (CLI)",
     cliDesc1: "The fastest way to plug a repo into the queue. It writes ",
     cliDesc2: ", the block in ",
