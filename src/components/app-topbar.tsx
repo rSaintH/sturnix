@@ -9,6 +9,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { cn } from "@/lib/utils";
 import { useT } from "@/lib/i18n";
 import { usePageTitleValue } from "@/lib/page-title";
+import { QueueHealth } from "@/components/queue-health";
 import type { TaskStatus } from "@/components/status-badge";
 
 type SystemOption = { id: string; name: string; slug: string };
@@ -237,6 +238,9 @@ export function AppTopbar() {
           </div>
         </PopoverContent>
       </Popover>
+      <div className="ml-auto">
+        <QueueHealth />
+      </div>
     </header>
   );
 }
