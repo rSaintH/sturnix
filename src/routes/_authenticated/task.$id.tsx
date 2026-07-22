@@ -144,8 +144,14 @@ function TaskDetail() {
     systemId: task?.system_id ?? undefined,
     repo: sysRepo,
   });
+  // Agente pode mandar SHA curto (7) e o deployment guarda o SHA completo (40);
+  // casa por prefixo do menor dos dois.
   const taskDeployment = task?.commit_sha
-    ? deploymentsQuery.data?.find((d) => d.commit_sha === task.commit_sha)
+    ? deploymentsQuery.data?.find((d) => {
+        if (!d.commit_sha) return false;
+        const n = Math.min(d.commit_sha.length, task.commit_sha!.length);
+        return n >= 7 && d.commit_sha.slice(0, n) === task.commit_sha!.slice(0, n);
+      })
     : undefined;
 
   // Realtime: stream de task_events (execução ao vivo) + refresh da task.
