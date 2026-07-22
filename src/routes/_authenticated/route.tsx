@@ -2,6 +2,7 @@ import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 import { supabase } from "@/lib/supabase-browser";
 import { AppSidebar } from "@/components/app-sidebar";
 import { AppTopbar } from "@/components/app-topbar";
+import { CommandPalette } from "@/components/command-palette";
 import { PageTitleProvider } from "@/lib/page-title";
 import { OrgProvider, useOrg } from "@/hooks/use-org";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -31,6 +32,7 @@ function AuthenticatedContent() {
 
   return (
     <div className="flex min-h-screen flex-col bg-background">
+      <CommandPalette />
       <div
         className="h-1 w-full shrink-0"
         style={{

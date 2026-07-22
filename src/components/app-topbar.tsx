@@ -10,6 +10,8 @@ import { cn } from "@/lib/utils";
 import { useT } from "@/lib/i18n";
 import { usePageTitleValue } from "@/lib/page-title";
 import { QueueHealth } from "@/components/queue-health";
+import { openCommandPalette } from "@/lib/command-palette-bus";
+import { Search } from "lucide-react";
 import type { TaskStatus } from "@/components/status-badge";
 
 type SystemOption = { id: string; name: string; slug: string };
@@ -238,7 +240,15 @@ export function AppTopbar() {
           </div>
         </PopoverContent>
       </Popover>
-      <div className="ml-auto">
+      <div className="ml-auto flex items-center gap-2">
+        <button
+          type="button"
+          onClick={openCommandPalette}
+          className="flex items-center gap-2 rounded-md border px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        >
+          <Search className="h-3.5 w-3.5" />
+          <kbd className="rounded border bg-muted px-1 py-0.5 text-[10px]">⌘K</kbd>
+        </button>
         <QueueHealth />
       </div>
     </header>

@@ -1,4 +1,5 @@
 import { activity } from "./activity";
+import { palette } from "./palette";
 import { root } from "./root";
 import { index } from "./index_page";
 import { auth } from "./auth";
@@ -23,6 +24,7 @@ import { route } from "./route";
 
 const namespaces = {
   activity,
+  palette,
   root,
   index,
   auth,
