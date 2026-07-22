@@ -61,6 +61,8 @@ workaegis output <id> --file PATH [--mime T]      # upload output attachment
 workaegis complete <id> --notes "..." [metrics]   # complete
 workaegis fail <id> --error "..."                 # mark failed
 workaegis release <id>                            # back to the queue
+workaegis rewind <id> [--run] [--branch B]        # reset repo to the task's base commit
+
 ```
 
 `complete` metrics (all optional): `--pr-url` `--branch` `--commit` `--diff-stat` `--model` `--effort` `--duration` `--tokens` `--files "a.ts,b.ts"`.
@@ -69,7 +71,10 @@ workaegis release <id>                            # back to the queue
 never the create-PR link (`.../pull/new/...`) — the API rejects it with `422 invalid_pr_url`.
 
 `claim` saves the repo HEAD (`--base`, defaults to `git rev-parse HEAD`) as the task's
-`base_commit_sha`, so another agent can rewind (`git reset --hard <base>`) if a run goes wrong.
+`base_commit_sha` — kept from the **first** claim, so re-claiming a re-queued task never
+overwrites the clean starting point. `workaegis rewind <id>` uses it to get back there:
+by default it prints the git commands; `--run` executes the safe one (a fresh branch at
+the base commit, nothing destroyed). Abandon the bad branch/PR and redo from there.
 
 Exit codes: `0` ok · `1` error · `3` conflict (409, e.g. already claimed) · `4` not found (404).
 

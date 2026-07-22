@@ -242,12 +242,23 @@ Deno.serve(async (req) => {
         const baseSha = body?.base_commit_sha
           ? String(body.base_commit_sha).trim().slice(0, 64)
           : null;
+        // Preserva o base_commit_sha ORIGINAL: em re-claim (task voltou pra fila),
+        // não regrava com o HEAD atual — que pode já estar poluído por um run ruim.
+        // Assim o ponto limpo de partida da task nunca é perdido.
+        const { data: pre } = await sb
+          .from("tasks")
+          .select("base_commit_sha")
+          .eq("id", taskId)
+          .eq("org_id", orgId)
+          .maybeSingle();
+        const existingBase = pre?.base_commit_sha as string | null | undefined;
+        const effectiveBase = existingBase || baseSha;
         const claimUpdate: Record<string, unknown> = {
           status: "in_progress",
           agent_name: agentName,
           started_at: new Date().toISOString(),
         };
-        if (baseSha) claimUpdate.base_commit_sha = baseSha;
+        if (baseSha && !existingBase) claimUpdate.base_commit_sha = baseSha;
         const { data: updated, error } = await sb
           .from("tasks")
           .update(claimUpdate)
@@ -264,7 +275,7 @@ Deno.serve(async (req) => {
         await sb.from("task_events").insert({
           task_id: taskId,
           event: "claimed",
-          detail: { agent_name: agentName, base_commit_sha: baseSha },
+          detail: { agent_name: agentName, base_commit_sha: effectiveBase ?? null },
         });
         const { data: task } = await sb
           .from("tasks")

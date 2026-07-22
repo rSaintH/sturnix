@@ -48,10 +48,15 @@ automatically, so you never pass the key by hand.
    - The output carries the full prompt, the attachments array and the system data,
      including systems.repo and systems.require_pr.
    - Keep require_pr: it determines the completion flow.
-   - Claim records the repo HEAD (base_commit_sha) automatically for rewind. If a
-     previous agent botched a task, a new agent can start clean by reading the task's
-     base_commit_sha (workaegis task {ID}) and running:
-     \`git reset --hard {base_commit_sha}\` (or checking out a fresh branch from it).
+   - Claim records the repo HEAD (base_commit_sha) automatically for rewind. It is
+     kept from the FIRST claim — re-claiming a re-queued task never overwrites the
+     original clean starting point. If a previous agent botched a task, start clean:
+     \`\`\`bash
+     workaegis rewind {TASK_ID}          # prints the git commands (safe + destructive)
+     workaegis rewind {TASK_ID} --run    # executes the SAFE one: fresh branch at the base
+     \`\`\`
+     The safe path branches off base_commit_sha (nothing is destroyed); abandon the bad
+     branch/PR. Only reset --hard in place if the mess is local and unpushed.
 
 3. Download the attachments (if the task has any):
    \`\`\`bash

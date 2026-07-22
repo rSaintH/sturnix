@@ -486,6 +486,61 @@ async function cmdRelease(flags, id) {
   await emit("POST", `/tasks/${id}/release`, flags);
 }
 
+// Rewind: leva o repo de volta ao ponto limpo em que a task nasceu
+// (base_commit_sha, gravado no claim), para refazer do zero se o run anterior
+// deu errado. Por padrão só IMPRIME os comandos; --run executa a opção segura
+// (branch nova a partir do base — não destrói nada).
+async function cmdRewind(flags, id) {
+  requireId(id);
+  const key = requireKey(flags);
+  const apiBase = resolveApiBase(flags);
+  const { ok, status, body } = await apiRequest("GET", apiBase, `/tasks/${id}`, key);
+  if (!ok) {
+    process.stdout.write(JSON.stringify(body, null, 2) + "\n");
+    process.exitCode = status === 404 ? 4 : 1;
+    return;
+  }
+  const task = body?.task ?? {};
+  const base = task.base_commit_sha;
+  if (!base) {
+    die(
+      "This task has no base_commit_sha — it was claimed before rewind existed, or never claimed. Nothing to rewind to.",
+    );
+  }
+  const short = id.slice(0, 8);
+  const branch = flags.branch ? String(flags.branch) : `workaegis/retry-${short}`;
+
+  const safe = ["git", ["fetch", "origin"]];
+  const safeBranch = ["git", ["checkout", "-b", branch, base]];
+  const hard = ["git", ["reset", "--hard", base]];
+
+  console.log(`${c.bold("Rewind")} for task ${c.dim(short)} → base commit ${c.cyan(base)}`);
+  console.log(c.dim(`(task: ${task.title ?? "?"} · status: ${task.status ?? "?"})\n`));
+  console.log(`${c.bold("Option A — fresh branch (safe, recommended):")}`);
+  console.log(`  ${safe[0]} ${safe[1].join(" ")}`);
+  console.log(`  ${safeBranch[0]} ${safeBranch[1].join(" ")}\n`);
+  console.log(
+    `${c.bold("Option B — reset the current branch (DESTRUCTIVE, discards local changes):")}`,
+  );
+  console.log(`  ${hard[0]} ${hard[1].join(" ")}\n`);
+
+  if (!flags.run) {
+    info("Nothing executed. Re-run with --run to execute Option A (the safe one).");
+    info("Option B is never auto-run — copy it yourself if you really want to reset in place.");
+    return;
+  }
+  // --run executes only the safe option.
+  for (const [cmd, cmdArgs] of [safe, safeBranch]) {
+    console.log(c.dim(`$ ${cmd} ${cmdArgs.join(" ")}`));
+    try {
+      execFileSync(cmd, cmdArgs, { stdio: "inherit" });
+    } catch (e) {
+      die(`Command failed: ${cmd} ${cmdArgs.join(" ")} (${e.message})`);
+    }
+  }
+  ok(`On a fresh branch ${c.cyan(branch)} at ${c.dim(base)}. Redo the task from here.`);
+}
+
 // Post a live-progress event. Best-effort: never fails the task (exit 0 even on
 // HTTP error) so the agent can fire-and-forget during execution.
 async function cmdProgress(flags, id) {
@@ -603,6 +658,8 @@ ${c.bold("Queue (agent-facing, prints JSON; uses the stored key):")}
   workaegis complete <id> --notes "..." [metrics]   Complete (see below)
   workaegis fail <id> --error "..."   Mark as failed
   workaegis release <id>              Return the task to the queue
+  workaegis rewind <id> [--run] [--branch B]   Print (or --run) git cmds to reset the
+                                      repo to the task's base_commit_sha and redo it
 
 ${c.bold("complete metrics (all optional):")}
   --pr-url URL  --branch B  --commit SHA  --diff-stat "..."  --model M
@@ -665,6 +722,9 @@ if (flags.help || flags.h) {
       break;
     case "release":
       await cmdRelease(flags, id);
+      break;
+    case "rewind":
+      await cmdRewind(flags, id);
       break;
     case "progress":
     case "event":
