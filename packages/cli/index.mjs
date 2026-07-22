@@ -442,6 +442,59 @@ async function cmdInit(flags) {
   );
 }
 
+// Refresh ONLY the docs (docs/WORKAEGIS.md + the CLAUDE.md/AGENTS.md managed block)
+// from the server template. Non-interactive, does not touch .env/.gitignore. Meant to
+// run at the start of every queue session so the agent always follows the latest flow.
+async function cmdSync(flags) {
+  const apiBase = resolveApiBase(flags);
+  const key = requireKey(flags);
+  const cwd = process.cwd();
+  const docPath = join(cwd, "docs", "WORKAEGIS.md");
+
+  // Slug precedence: --system > the one already written in docs/WORKAEGIS.md > none.
+  // Keeping the current slug is important: without it the template falls back to the
+  // placeholder and would wipe the real slug.
+  let slug = flags.system ? String(flags.system) : null;
+  if (!slug && existsSync(docPath)) {
+    const m = readFileSync(docPath, "utf8").match(/SYSTEM_SLUG:\s*(\S+)/);
+    if (m && m[1] !== "<this-system-slug>") slug = m[1];
+  }
+
+  const q = slug ? `?system=${encodeURIComponent(slug)}` : "";
+  const tpl = await apiGet(apiBase, `/setup-template${q}`, key);
+  const files = tpl.files ?? {};
+  const workaegisContent = files["docs/WORKAEGIS.md"];
+  const claudeRefBlock = files["claude_ref"];
+  if (!workaegisContent || !claudeRefBlock) die("Endpoint response missing the expected files.");
+
+  const label = {
+    created: "created",
+    updated: "updated",
+    "updated-noop": "already up to date",
+    appended: "block appended",
+    upgraded: "migrated to markers + updated",
+  };
+
+  mkdirSync(dirname(docPath), { recursive: true });
+  const rDoc = upsertManagedBlock(docPath, workaegisContent);
+  (rDoc === "updated-noop" ? info : ok)(`docs/WORKAEGIS.md: ${label[rDoc]}.`);
+
+  // Only refresh CLAUDE.md/AGENTS.md if they already exist — sync never creates them
+  // (that's init's job). Keeps sync purely a docs refresh.
+  for (const name of ["CLAUDE.md", "AGENTS.md"]) {
+    const p = join(cwd, name);
+    if (!existsSync(p)) continue;
+    const r = upsertManagedBlock(p, claudeRefBlock, { header: `# ${name.replace(".md", "")}` });
+    (r === "updated-noop" ? info : ok)(`${name}: ${label[r]}.`);
+  }
+
+  if (!slug) {
+    warn(
+      "No system slug found — synced with the placeholder. Run 'workaegis init --system <slug>' once.",
+    );
+  }
+}
+
 // ---------- API subcommands (agent-facing) ----------
 async function cmdSystems(flags) {
   await emit("GET", "/systems", flags);
@@ -643,6 +696,8 @@ ${c.bold("Setup:")}
   workaegis logout                    Remove the stored key
   workaegis whoami                    Validate the key and list the org's systems
   workaegis init [options]            Wire the current repository into the queue
+  workaegis sync [--system S]         Refresh docs/WORKAEGIS.md (+ CLAUDE.md/AGENTS.md
+                                      block) from the server. Docs-only, non-interactive.
 
 ${c.bold("Queue (agent-facing, prints JSON; uses the stored key):")}
   workaegis systems                   List systems + pending counts
@@ -697,6 +752,9 @@ if (flags.help || flags.h) {
     case "init":
     case undefined:
       await cmdInit(flags);
+      break;
+    case "sync":
+      await cmdSync(flags);
       break;
     // API wrappers (agent-facing)
     case "systems":

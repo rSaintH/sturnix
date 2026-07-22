@@ -93,8 +93,10 @@ workaegis login [--key aq_...]
 workaegis logout
 workaegis whoami
 workaegis init [--system <slug>] [--key <aq_...>] [--api-base <url>]
+workaegis sync [--system <slug>]
 ```
 
+- `workaegis sync` — refreshes **only** `docs/WORKAEGIS.md` (and the `CLAUDE.md`/`AGENTS.md` managed block) from the server template. Docs-only, non-interactive, never touches `.env.local`/`.gitignore`. The generated docs tell the agent to run this at the start of every queue session, so the flow it follows is always current. Keeps the current system slug (reads it from the existing file; override with `--system`).
 - `--system <slug>` — this repo's system slug. Without it, the CLI lists the org's systems and you pick one.
 - `--api-base <url>` — point at another instance (default: production).
 - `--key <aq_...>` / env `WORKAEGIS_QUEUE_KEY` override the stored key on any command.

@@ -31,6 +31,14 @@ automatically, so you never pass the key by hand.
 
 ### Workflow (mandatory, in this order)
 
+0. Keep this file current — run FIRST, every session:
+   \`\`\`bash
+   npx workaegis@latest sync
+   \`\`\`
+   Rewrites docs/WORKAEGIS.md (and the CLAUDE.md/AGENTS.md block) with the latest
+   server version. Docs-only: never touches .env/.gitignore. If this file changed,
+   re-read it before continuing so you follow the newest flow.
+
 1. List this system's pending tasks:
    \`\`\`bash
    workaegis list-pending --system ${slug}
@@ -187,8 +195,11 @@ export function claudeRef(): string {
   return `## Workaegis
 
 This project uses the Workaegis task queue. When the user asks to "check the
-site", "fetch tasks" or "do the pending tasks", follow the flow described in
-docs/WORKAEGIS.md.
+site", "fetch tasks" or "do the pending tasks":
+
+1. First refresh the flow: \`npx workaegis@latest sync\` (rewrites docs/WORKAEGIS.md
+   with the latest server version — docs-only, safe).
+2. Then read and follow docs/WORKAEGIS.md.
 `;
 }
 
