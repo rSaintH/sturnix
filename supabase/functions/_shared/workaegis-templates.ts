@@ -101,12 +101,20 @@ automatically, so you never pass the key by hand.
      validate.
    - Include the available metrics, without making them up: --pr-url, --branch,
      --commit, --diff-stat, --tokens, --duration, --files, --model, --effort.
+   - --files must be the COMPLETE list of files you changed — never a subset and
+     never typed by hand. Derive it from git so nothing is missed:
+     \`\`\`bash
+     FILES=$(git diff --name-only HEAD | paste -sd, -)   # all changed files, comma-separated
+     STAT=$(git diff --stat HEAD | tail -1)              # e.g. "20 files changed, ..."
+     \`\`\`
+     (On a PR branch use \`git diff --name-only main\`.) Pass "$FILES" to --files and
+     "$STAT" to --diff-stat. A run that changed 20 files must report 20, not 1.
    - Success without PR (require_pr = false):
      \`\`\`bash
      workaegis complete {TASK_ID} \\
        --notes "Summary of what was done and how to test." \\
-       --commit {SHA} --diff-stat "{STAT}" --duration 300 \\
-       --files "src/example.ts" --model claude-fable-5 --effort high
+       --commit {SHA} --diff-stat "$STAT" --duration 300 \\
+       --files "$FILES" --model claude-fable-5 --effort high
      \`\`\`
      Expected output: {"ok":true,"status":"completed"}.
    - Success with PR (require_pr = true):
@@ -114,8 +122,8 @@ automatically, so you never pass the key by hand.
      workaegis complete {TASK_ID} \\
        --notes "Summary of what was done and validated." \\
        --pr-url "https://github.com/org/repo/pull/42" --branch "workaegis/ab12cd34" \\
-       --commit {SHA} --diff-stat "{STAT}" --duration 300 \\
-       --files "src/example.ts" --model claude-fable-5 --effort high
+       --commit {SHA} --diff-stat "$STAT" --duration 300 \\
+       --files "$FILES" --model claude-fable-5 --effort high
      \`\`\`
      Expected output: {"ok":true,"status":"in_review"}. Do not report it as merged;
      say it is under review and give the PR URL.
