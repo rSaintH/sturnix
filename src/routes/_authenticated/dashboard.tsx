@@ -3,7 +3,15 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase-browser";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Plus, ArrowRight, ListChecks } from "lucide-react";
+import {
+  Plus,
+  ArrowRight,
+  ListChecks,
+  CheckCircle2,
+  Circle,
+  KeyRound,
+  Terminal,
+} from "lucide-react";
 import { useOrg } from "@/hooks/use-org";
 import { usePageTitle } from "@/lib/page-title";
 import { useT } from "@/lib/i18n";
@@ -40,14 +48,16 @@ const emptyCounts = (): Counts => ({
 });
 
 async function fetchDashboard(orgId: string) {
-  const [{ data: systems, error: se }, { data: tasks, error: te }] = await Promise.all([
-    supabase
-      .from("systems")
-      .select("id, name, slug, description, repo")
-      .eq("org_id", orgId)
-      .order("created_at", { ascending: false }),
-    supabase.from("tasks").select("system_id, status").eq("org_id", orgId),
-  ]);
+  const [{ data: systems, error: se }, { data: tasks, error: te }, { count: apiKeysCount }] =
+    await Promise.all([
+      supabase
+        .from("systems")
+        .select("id, name, slug, description, repo")
+        .eq("org_id", orgId)
+        .order("created_at", { ascending: false }),
+      supabase.from("tasks").select("system_id, status").eq("org_id", orgId),
+      supabase.from("api_keys").select("id", { count: "exact", head: true }).eq("org_id", orgId),
+    ]);
   if (se) throw se;
   if (te) throw te;
   const countsBySystem = new Map<string, Counts>();
@@ -64,6 +74,8 @@ async function fetchDashboard(orgId: string) {
     systems: (systems ?? []) as SystemRow[],
     countsBySystem,
     global,
+    apiKeysCount: apiKeysCount ?? 0,
+    tasksTotal: (tasks ?? []).length,
   };
 }
 
@@ -101,7 +113,7 @@ function Dashboard() {
         <>
           <AllTasksCard counts={data!.global} />
           {data!.systems.length === 0 ? (
-            <EmptyState />
+            <GettingStarted apiKeysCount={data!.apiKeysCount} tasksTotal={data!.tasksTotal} />
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {data!.systems.map((s) => (
@@ -230,12 +242,99 @@ function SystemCard({ system, counts }: { system: SystemRow; counts: Counts }) {
   );
 }
 
-function EmptyState() {
+function GettingStarted({
+  apiKeysCount,
+  tasksTotal,
+}: {
+  apiKeysCount: number;
+  tasksTotal: number;
+}) {
   const t = useT("dashboard");
+  // Passo 1 (sistema) sempre pendente aqui — este guia só aparece sem sistemas.
+  const steps = [
+    {
+      done: false,
+      title: t("gsStep1Title"),
+      desc: t("gsStep1Desc"),
+      cta: { to: "/new-system" as const, label: t("gsStep1Cta"), icon: Plus },
+    },
+    {
+      done: apiKeysCount > 0,
+      title: t("gsStep2Title"),
+      desc: t("gsStep2Desc"),
+      cta: { to: "/api-keys" as const, label: t("gsStep2Cta"), icon: KeyRound },
+    },
+    {
+      done: tasksTotal > 0,
+      title: t("gsStep3Title"),
+      desc: t("gsStep3Desc"),
+      cta: { to: "/new-task" as const, label: t("gsStep3Cta"), icon: Plus },
+    },
+  ];
+  const done = steps.filter((s) => s.done).length;
+
   return (
-    <div className="rounded-lg border border-dashed p-10 text-center">
-      <p className="text-lg font-medium">{t("emptyTitle")}</p>
-      <p className="mt-1 text-sm text-muted-foreground">{t("emptyDescription")}</p>
+    <div className="rounded-lg border bg-card p-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-lg font-semibold">{t("gsTitle")}</h2>
+          <p className="mt-0.5 text-sm text-muted-foreground">{t("gsSubtitle")}</p>
+        </div>
+        <span className="text-xs text-muted-foreground tabular-nums">
+          {t("gsProgress", { done, total: steps.length })}
+        </span>
+      </div>
+
+      <ol className="mt-5 space-y-3">
+        {steps.map((s, i) => {
+          const CtaIcon = s.cta.icon;
+          return (
+            <li
+              key={i}
+              className="flex items-start gap-3 rounded-lg border p-3.5 transition-colors"
+            >
+              {s.done ? (
+                <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-status-completed" />
+              ) : (
+                <Circle className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground/40" />
+              )}
+              <div className="min-w-0 flex-1">
+                <p
+                  className={
+                    s.done ? "font-medium text-muted-foreground line-through" : "font-medium"
+                  }
+                >
+                  {s.title}
+                </p>
+                <p className="mt-0.5 text-sm text-muted-foreground">{s.desc}</p>
+              </div>
+              {!s.done && (
+                <Button asChild size="sm" variant="outline" className="shrink-0">
+                  <Link to={s.cta.to}>
+                    <CtaIcon className="mr-1 h-4 w-4" /> {s.cta.label}
+                  </Link>
+                </Button>
+              )}
+            </li>
+          );
+        })}
+
+        {/* Passo 4 — informativo (não rastreável pelo servidor): conectar o repo. */}
+        <li className="flex items-start gap-3 rounded-lg border p-3.5">
+          <Terminal className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground/70" />
+          <div className="min-w-0 flex-1">
+            <p className="font-medium">{t("gsStep4Title")}</p>
+            <p className="mt-0.5 text-sm text-muted-foreground">{t("gsStep4Desc")}</p>
+            <pre className="mt-2 overflow-x-auto rounded-md bg-muted px-3 py-2 font-mono text-xs">
+              npx workaegis@latest init
+            </pre>
+          </div>
+        </li>
+      </ol>
+
+      {done === steps.length && (
+        <p className="mt-4 text-sm font-medium text-status-completed">{t("gsDone")}</p>
+      )}
     </div>
   );
 }
