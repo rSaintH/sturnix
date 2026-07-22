@@ -1,0 +1,311 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { KeyRound, ShieldCheck, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import { supabase } from "@/lib/supabase-browser";
+import { getSigningKeyInfo } from "@/lib/signing";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useT } from "@/lib/i18n";
+import { usePageTitle } from "@/lib/page-title";
+
+export const Route = createFileRoute("/_authenticated/security")({
+  component: SecurityPage,
+});
+
+function SecurityPage() {
+  const t = useT("security");
+  usePageTitle(t("title"));
+  const qc = useQueryClient();
+
+  const device = useQuery({
+    queryKey: ["device-signing-key"],
+    queryFn: () => getSigningKeyInfo(),
+  });
+
+  const keys = useQuery({
+    queryKey: ["my-signing-keys"],
+    queryFn: async () => {
+      const { data: u } = await supabase.auth.getUser();
+      const { data, error } = await supabase
+        .from("user_signing_keys")
+        .select("key_id, label, created_at")
+        .eq("user_id", u.user!.id)
+        .is("revoked_at", null)
+        .order("created_at");
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
+  const register = useMutation({
+    mutationFn: async () => {
+      const { data: u } = await supabase.auth.getUser();
+      const info = device.data!;
+      const { error } = await supabase.from("user_signing_keys").insert({
+        key_id: info.keyId,
+        user_id: u.user!.id,
+        public_key: info.spkiB64,
+        label: navigator.userAgent.slice(0, 80),
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success(t("registerOk"));
+      qc.invalidateQueries({ queryKey: ["my-signing-keys"] });
+    },
+    onError: () => toast.error(t("registered2fa")),
+  });
+
+  const revoke = useMutation({
+    mutationFn: async (keyId: string) => {
+      const { data, error } = await supabase
+        .from("user_signing_keys")
+        .update({ revoked_at: new Date().toISOString() })
+        .eq("key_id", keyId)
+        .select("key_id");
+      if (error) throw error;
+      if (!data || data.length === 0) throw new Error("aal");
+    },
+    onSuccess: () => {
+      toast.success(t("revoked"));
+      qc.invalidateQueries({ queryKey: ["my-signing-keys"] });
+    },
+    onError: () => toast.error(t("revokeNeeds2fa")),
+  });
+
+  const isRegistered =
+    !!device.data && (keys.data ?? []).some((k) => k.key_id === device.data!.keyId);
+
+  return (
+    <div className="max-w-2xl space-y-6">
+      <div>
+        <h1 className="text-lg font-semibold">{t("title")}</h1>
+        <p className="text-sm text-muted-foreground">{t("subtitle")}</p>
+      </div>
+
+      {/* Chaves de assinatura */}
+      <section className="space-y-4 rounded-lg border bg-card p-5">
+        <div className="flex items-center gap-2">
+          <KeyRound className="h-4 w-4 text-muted-foreground" />
+          <h2 className="text-sm font-semibold">{t("keysHeading")}</h2>
+        </div>
+        <p className="text-xs text-muted-foreground">{t("keysIntro")}</p>
+
+        <div className="rounded-lg border p-3">
+          <p className="text-sm font-medium">{t("deviceKey")}</p>
+          {device.isLoading ? (
+            <Skeleton className="mt-2 h-4 w-48" />
+          ) : (
+            <>
+              <p className="mt-1 font-mono text-xs text-muted-foreground">
+                {t("keyId")}: {device.data?.keyId}
+              </p>
+              <div className="mt-2 flex items-center gap-2">
+                {isRegistered ? (
+                  <span className="flex items-center gap-1 text-xs font-medium text-status-completed">
+                    <ShieldCheck className="h-3.5 w-3.5" /> {t("registered")}
+                  </span>
+                ) : (
+                  <>
+                    <span className="text-xs text-muted-foreground">{t("notRegistered")}</span>
+                    <Button
+                      size="sm"
+                      onClick={() => register.mutate()}
+                      disabled={register.isPending}
+                    >
+                      {t("register")}
+                    </Button>
+                  </>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+
+        <div>
+          <p className="mb-2 text-xs font-medium text-muted-foreground">{t("yourKeys")}</p>
+          {keys.isLoading ? (
+            <Skeleton className="h-16 rounded-lg" />
+          ) : (keys.data ?? []).length === 0 ? (
+            <p className="text-sm text-muted-foreground">{t("noKeys")}</p>
+          ) : (
+            <ul className="divide-y rounded-lg border">
+              {(keys.data ?? []).map((k) => (
+                <li key={k.key_id} className="flex items-center justify-between gap-3 px-3 py-2.5">
+                  <div className="min-w-0">
+                    <p className="truncate font-mono text-xs">{k.key_id}</p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {k.label || "—"}
+                      {k.key_id === device.data?.keyId && ` · ${t("thisDevice")}`}
+                    </p>
+                  </div>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => revoke.mutate(k.key_id)}
+                    disabled={revoke.isPending}
+                  >
+                    <Trash2 className="mr-1 h-3.5 w-3.5" /> {t("revoke")}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </section>
+
+      <MfaSection />
+    </div>
+  );
+}
+
+function MfaSection() {
+  const t = useT("security");
+  const qc = useQueryClient();
+  const [enroll, setEnroll] = useState<{ factorId: string; qr: string; secret: string } | null>(
+    null,
+  );
+  const [code, setCode] = useState("");
+
+  const state = useQuery({
+    queryKey: ["mfa-state"],
+    queryFn: async () => {
+      const { data: factors } = await supabase.auth.mfa.listFactors();
+      const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+      const totp = (factors?.totp ?? []).find((f) => f.status === "verified");
+      return { totp: totp ?? null, level: aal?.currentLevel ?? "aal1" };
+    },
+  });
+
+  const startEnroll = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await supabase.auth.mfa.enroll({ factorType: "totp" });
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: (d) => setEnroll({ factorId: d.id, qr: d.totp.qr_code, secret: d.totp.secret }),
+    onError: (e) => toast.error((e as Error).message),
+  });
+
+  const verify = useMutation({
+    mutationFn: async () => {
+      const factorId = enroll?.factorId ?? state.data?.totp?.id;
+      if (!factorId) throw new Error("no factor");
+      const { data: ch, error: ce } = await supabase.auth.mfa.challenge({ factorId });
+      if (ce) throw ce;
+      const { error } = await supabase.auth.mfa.verify({
+        factorId,
+        challengeId: ch.id,
+        code: code.trim(),
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success(enroll ? t("mfaEnrolledOk") : t("mfaVerifiedOk"));
+      setEnroll(null);
+      setCode("");
+      qc.invalidateQueries({ queryKey: ["mfa-state"] });
+    },
+    onError: (e) => toast.error((e as Error).message),
+  });
+
+  const unenroll = useMutation({
+    mutationFn: async () => {
+      const factorId = state.data?.totp?.id;
+      if (!factorId) return;
+      const { error } = await supabase.auth.mfa.unenroll({ factorId });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success(t("mfaRemovedOk"));
+      qc.invalidateQueries({ queryKey: ["mfa-state"] });
+    },
+    onError: (e) => toast.error((e as Error).message),
+  });
+
+  const hasFactor = !!state.data?.totp;
+  const isAal2 = state.data?.level === "aal2";
+
+  return (
+    <section className="space-y-4 rounded-lg border bg-card p-5">
+      <div className="flex items-center gap-2">
+        <ShieldCheck className="h-4 w-4 text-muted-foreground" />
+        <h2 className="text-sm font-semibold">{t("mfaHeading")}</h2>
+      </div>
+      <p className="text-xs text-muted-foreground">{t("mfaIntro")}</p>
+
+      {state.isLoading ? (
+        <Skeleton className="h-10 rounded-lg" />
+      ) : (
+        <>
+          <p className="text-xs">
+            {t("mfaLevel")}: <span className="font-medium">{state.data?.level}</span>
+            {" — "}
+            {hasFactor ? (isAal2 ? t("mfaVerified") : t("mfaNeeded")) : t("mfaNeeded")}
+          </p>
+
+          {/* Fluxo de enrollment */}
+          {enroll ? (
+            <div className="space-y-3 rounded-lg border p-3">
+              <p className="text-xs text-muted-foreground">{t("mfaScan")}</p>
+              <img src={enroll.qr} alt="TOTP QR" className="h-40 w-40" />
+              <p className="font-mono text-xs break-all text-muted-foreground">{enroll.secret}</p>
+              <div className="flex items-end gap-2">
+                <div className="flex-1">
+                  <Label htmlFor="mfa-code">{t("mfaCode")}</Label>
+                  <Input
+                    id="mfa-code"
+                    inputMode="numeric"
+                    value={code}
+                    onChange={(e) => setCode(e.target.value)}
+                  />
+                </div>
+                <Button onClick={() => verify.mutate()} disabled={verify.isPending}>
+                  {t("mfaVerify")}
+                </Button>
+                <Button variant="ghost" onClick={() => setEnroll(null)}>
+                  {t("cancel")}
+                </Button>
+              </div>
+            </div>
+          ) : !hasFactor ? (
+            <Button onClick={() => startEnroll.mutate()} disabled={startEnroll.isPending}>
+              {t("mfaEnroll")}
+            </Button>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2">
+              {!isAal2 && (
+                <div className="flex items-end gap-2">
+                  <div>
+                    <Label htmlFor="mfa-stepup">{t("mfaCode")}</Label>
+                    <Input
+                      id="mfa-stepup"
+                      inputMode="numeric"
+                      className="w-32"
+                      value={code}
+                      onChange={(e) => setCode(e.target.value)}
+                    />
+                  </div>
+                  <Button onClick={() => verify.mutate()} disabled={verify.isPending}>
+                    {t("mfaStepUp")}
+                  </Button>
+                </div>
+              )}
+              <Button
+                variant="outline"
+                onClick={() => unenroll.mutate()}
+                disabled={unenroll.isPending}
+              >
+                {t("mfaUnenroll")}
+              </Button>
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  );
+}

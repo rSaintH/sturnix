@@ -60,7 +60,7 @@ function SystemPage() {
       // não cai em tela vazia — trocamos a org ativa no efeito abaixo.
       const { data, error } = await supabase
         .from("systems")
-        .select("id, name, slug, description, repo, require_pr, org_id")
+        .select("id, name, slug, description, repo, require_pr, require_signed_task, org_id")
         .eq("slug", slug);
       if (error) throw error;
       if (!data?.length) return null;
@@ -295,6 +295,7 @@ function SystemSettingsDialog({
     description: string | null;
     repo: string | null;
     require_pr: boolean;
+    require_signed_task: boolean;
   };
   onSaved: () => void;
 }) {
@@ -303,13 +304,15 @@ function SystemSettingsDialog({
   const [open, setOpen] = useState(false);
   const [repo, setRepo] = useState(system.repo ?? "");
   const [requirePr, setRequirePr] = useState(system.require_pr);
+  const [requireSignedTask, setRequireSignedTask] = useState(system.require_signed_task);
 
   useEffect(() => {
     if (open) {
       setRepo(system.repo ?? "");
       setRequirePr(system.require_pr);
+      setRequireSignedTask(system.require_signed_task);
     }
-  }, [open, system.repo, system.require_pr]);
+  }, [open, system.repo, system.require_pr, system.require_signed_task]);
 
   const mut = useMutation({
     mutationFn: async () => {
@@ -319,7 +322,11 @@ function SystemSettingsDialog({
       }
       const { error } = await supabase
         .from("systems")
-        .update({ repo: trimmed || null, require_pr: requirePr })
+        .update({
+          repo: trimmed || null,
+          require_pr: requirePr,
+          require_signed_task: requireSignedTask,
+        })
         .eq("id", system.id)
         .eq("org_id", activeOrg!.id);
       if (error) throw error;
@@ -368,6 +375,17 @@ function SystemSettingsDialog({
                 {t("requirePrWarn")}
               </p>
             )}
+          </div>
+          <div className="flex items-center justify-between rounded-lg border p-3">
+            <div>
+              <Label htmlFor="require-signed">{t("requireSigned")}</Label>
+              <p className="text-xs text-muted-foreground">{t("requireSignedHelp")}</p>
+            </div>
+            <Switch
+              id="require-signed"
+              checked={requireSignedTask}
+              onCheckedChange={setRequireSignedTask}
+            />
           </div>
           <DialogFooter>
             <Button type="submit" disabled={mut.isPending}>

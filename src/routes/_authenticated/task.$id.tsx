@@ -31,6 +31,8 @@ import {
   ScrollText,
   Loader2,
   ChevronRight,
+  ShieldCheck,
+  ShieldOff,
 } from "lucide-react";
 import { toast } from "sonner";
 import { format, formatDistanceToNow, type Locale } from "date-fns";
@@ -100,7 +102,7 @@ function TaskDetail() {
       const { data, error } = await supabase
         .from("tasks")
         .select(
-          "id, title, prompt, status, priority, agent_name, result_notes, error_message, pr_url, branch, base_commit_sha, commit_sha, git_diff_stat, tokens_used, duration_seconds, files_touched, model, reasoning_effort, created_at, started_at, completed_at, system_id, systems(slug, name, repo)",
+          "id, title, prompt, status, priority, agent_name, result_notes, error_message, pr_url, branch, base_commit_sha, commit_sha, git_diff_stat, tokens_used, duration_seconds, files_touched, model, reasoning_effort, created_at, started_at, completed_at, system_id, prompt_sig, systems(slug, name, repo)",
         )
         .eq("id", id)
         .eq("org_id", activeOrg!.id)
@@ -334,7 +336,18 @@ function TaskDetail() {
 
           <section className="rounded-lg border bg-card p-4">
             <div className="mb-2 flex items-center justify-between">
-              <h2 className="text-sm font-semibold">{t("prompt")}</h2>
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm font-semibold">{t("prompt")}</h2>
+                {task.prompt_sig ? (
+                  <span className="flex items-center gap-1 rounded bg-status-completed/10 px-1.5 py-0.5 text-xs font-medium text-status-completed">
+                    <ShieldCheck className="h-3 w-3" /> {t("signed")}
+                  </span>
+                ) : (
+                  <span className="flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">
+                    <ShieldOff className="h-3 w-3" /> {t("unsigned")}
+                  </span>
+                )}
+              </div>
               <Button variant="ghost" size="sm" onClick={copyPrompt}>
                 <Copy className="mr-1 h-3.5 w-3.5" /> {t("copy")}
               </Button>

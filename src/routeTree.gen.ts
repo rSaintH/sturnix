@@ -14,6 +14,7 @@ import { Route as EulaRouteImport } from './routes/eula'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AuthenticatedSecurityRouteImport } from './routes/_authenticated/security'
 import { Route as AuthenticatedOrgRouteImport } from './routes/_authenticated/org'
 import { Route as AuthenticatedOnboardingRouteImport } from './routes/_authenticated/onboarding'
 import { Route as AuthenticatedNewTaskRouteImport } from './routes/_authenticated/new-task'
@@ -52,6 +53,11 @@ const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AuthenticatedSecurityRoute = AuthenticatedSecurityRouteImport.update({
+  id: '/security',
+  path: '/security',
+  getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedOrgRoute = AuthenticatedOrgRouteImport.update({
   id: '/org',
@@ -143,6 +149,7 @@ export interface FileRoutesByFullPath {
   '/new-task': typeof AuthenticatedNewTaskRoute
   '/onboarding': typeof AuthenticatedOnboardingRoute
   '/org': typeof AuthenticatedOrgRoute
+  '/security': typeof AuthenticatedSecurityRoute
   '/invite/$token': typeof AuthenticatedInviteTokenRoute
   '/system/$slug': typeof AuthenticatedSystemSlugRoute
   '/task/$id': typeof AuthenticatedTaskIdRoute
@@ -163,6 +170,7 @@ export interface FileRoutesByTo {
   '/new-task': typeof AuthenticatedNewTaskRoute
   '/onboarding': typeof AuthenticatedOnboardingRoute
   '/org': typeof AuthenticatedOrgRoute
+  '/security': typeof AuthenticatedSecurityRoute
   '/invite/$token': typeof AuthenticatedInviteTokenRoute
   '/system/$slug': typeof AuthenticatedSystemSlugRoute
   '/task/$id': typeof AuthenticatedTaskIdRoute
@@ -185,6 +193,7 @@ export interface FileRoutesById {
   '/_authenticated/new-task': typeof AuthenticatedNewTaskRoute
   '/_authenticated/onboarding': typeof AuthenticatedOnboardingRoute
   '/_authenticated/org': typeof AuthenticatedOrgRoute
+  '/_authenticated/security': typeof AuthenticatedSecurityRoute
   '/_authenticated/invite/$token': typeof AuthenticatedInviteTokenRoute
   '/_authenticated/system/$slug': typeof AuthenticatedSystemSlugRoute
   '/_authenticated/task/$id': typeof AuthenticatedTaskIdRoute
@@ -207,6 +216,7 @@ export interface FileRouteTypes {
     | '/new-task'
     | '/onboarding'
     | '/org'
+    | '/security'
     | '/invite/$token'
     | '/system/$slug'
     | '/task/$id'
@@ -227,6 +237,7 @@ export interface FileRouteTypes {
     | '/new-task'
     | '/onboarding'
     | '/org'
+    | '/security'
     | '/invite/$token'
     | '/system/$slug'
     | '/task/$id'
@@ -248,6 +259,7 @@ export interface FileRouteTypes {
     | '/_authenticated/new-task'
     | '/_authenticated/onboarding'
     | '/_authenticated/org'
+    | '/_authenticated/security'
     | '/_authenticated/invite/$token'
     | '/_authenticated/system/$slug'
     | '/_authenticated/task/$id'
@@ -297,6 +309,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_authenticated/security': {
+      id: '/_authenticated/security'
+      path: '/security'
+      fullPath: '/security'
+      preLoaderRoute: typeof AuthenticatedSecurityRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/org': {
       id: '/_authenticated/org'
@@ -411,6 +430,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedNewTaskRoute: typeof AuthenticatedNewTaskRoute
   AuthenticatedOnboardingRoute: typeof AuthenticatedOnboardingRoute
   AuthenticatedOrgRoute: typeof AuthenticatedOrgRoute
+  AuthenticatedSecurityRoute: typeof AuthenticatedSecurityRoute
   AuthenticatedInviteTokenRoute: typeof AuthenticatedInviteTokenRoute
   AuthenticatedSystemSlugRoute: typeof AuthenticatedSystemSlugRoute
   AuthenticatedTaskIdRoute: typeof AuthenticatedTaskIdRoute
@@ -428,6 +448,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedNewTaskRoute: AuthenticatedNewTaskRoute,
   AuthenticatedOnboardingRoute: AuthenticatedOnboardingRoute,
   AuthenticatedOrgRoute: AuthenticatedOrgRoute,
+  AuthenticatedSecurityRoute: AuthenticatedSecurityRoute,
   AuthenticatedInviteTokenRoute: AuthenticatedInviteTokenRoute,
   AuthenticatedSystemSlugRoute: AuthenticatedSystemSlugRoute,
   AuthenticatedTaskIdRoute: AuthenticatedTaskIdRoute,

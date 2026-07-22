@@ -15,6 +15,9 @@ export const newSystem = {
     requirePrHelp: 'Agentes não podem concluir sem abrir um PR (status vira "Em revisão").',
     requirePrWarn:
       "Sem PR, o agente conclui e pode enviar código sem revisão humana. Como o prompt da tarefa é executado por uma IA, desligue apenas em repositórios sem risco.",
+    requireSigned: "Exigir tarefa assinada",
+    requireSignedHelp:
+      "O CLI recusa tarefas sem assinatura válida (verificada contra as chaves fixadas no repo). Protege contra prompt adulterado.",
     cancel: "Cancelar",
     createSystem: "Criar sistema",
   },
@@ -34,6 +37,9 @@ export const newSystem = {
     requirePrHelp: 'Agents cannot complete without opening a PR (status becomes "In review").',
     requirePrWarn:
       "Without a PR, the agent completes and may ship code with no human review. Since the task prompt is executed by an AI, turn this off only for no-risk repositories.",
+    requireSigned: "Require signed task",
+    requireSignedHelp:
+      "The CLI refuses tasks without a valid signature (verified against the keys pinned in the repo). Protects against a tampered prompt.",
     cancel: "Cancel",
     createSystem: "Create system",
   },

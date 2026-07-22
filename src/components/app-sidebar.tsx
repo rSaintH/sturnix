@@ -16,6 +16,7 @@ import {
   Plus,
   Rocket,
   Settings,
+  ShieldCheck,
   Sun,
 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -40,6 +41,7 @@ const navItems = [
   { to: "/insights", labelKey: "insights", icon: BarChart3 },
   { to: "/deployments", labelKey: "deployments", icon: Rocket },
   { to: "/integrations", labelKey: "integrations", icon: Plug },
+  { to: "/security", labelKey: "security", icon: ShieldCheck },
   { to: "/docs", labelKey: "docs", icon: BookOpen },
 ] as const;
 

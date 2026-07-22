@@ -29,6 +29,7 @@ function NewSystem() {
   const [description, setDescription] = useState("");
   const [repo, setRepo] = useState("");
   const [requirePr, setRequirePr] = useState(true);
+  const [requireSignedTask, setRequireSignedTask] = useState(false);
 
   const create = useMutation({
     mutationFn: async () => {
@@ -63,6 +64,7 @@ function NewSystem() {
         description: description || null,
         repo: trimmedRepo || null,
         require_pr: requirePr,
+        require_signed_task: requireSignedTask,
       });
       if (error) throw error;
       return slug;
@@ -134,6 +136,18 @@ function NewSystem() {
               {t("requirePrWarn")}
             </p>
           )}
+        </div>
+
+        <div className="flex items-center justify-between rounded-lg border p-3">
+          <div>
+            <Label htmlFor="require-signed">{t("requireSigned")}</Label>
+            <p className="text-xs text-muted-foreground">{t("requireSignedHelp")}</p>
+          </div>
+          <Switch
+            id="require-signed"
+            checked={requireSignedTask}
+            onCheckedChange={setRequireSignedTask}
+          />
         </div>
 
         <div className="flex justify-end gap-2">
