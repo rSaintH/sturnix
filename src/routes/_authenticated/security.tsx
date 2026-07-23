@@ -207,6 +207,25 @@ function OrgKeysSection() {
     onError: () => toast.error(t("orgKeysMarkNeeds2fa")),
   });
 
+  // Auto-PR de distrust: a edge function github-app cria branch + PR em cada
+  // repo da org que tem workaegis.trusted-keys.json (precisa contents:write +
+  // pull_requests:write no GitHub App).
+  const distrustPr = useMutation({
+    mutationFn: async (keyId: string) => {
+      const { data, error } = await supabase.functions.invoke("github-app", {
+        body: { action: "distrust_pr", org_id: activeOrg!.id, key_id: keyId },
+      });
+      if (error) throw error;
+      return data as { pull_requests?: { url: string }[] };
+    },
+    onSuccess: (data) => {
+      const n = data.pull_requests?.length ?? 0;
+      if (n > 0) toast.success(t("orgKeysDistrustPrOk", { count: n }));
+      else toast.message(t("orgKeysDistrustPrNone"));
+    },
+    onError: () => toast.error(t("orgKeysDistrustPrErr")),
+  });
+
   if (!isAdmin) return null;
 
   return (
@@ -234,9 +253,19 @@ function OrgKeysSection() {
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 {k.compromised_at ? (
-                  <span className="rounded bg-destructive/15 px-1.5 py-0.5 text-xs font-medium text-destructive">
-                    {t("orgKeysStatusCompromised")}
-                  </span>
+                  <>
+                    <span className="rounded bg-destructive/15 px-1.5 py-0.5 text-xs font-medium text-destructive">
+                      {t("orgKeysStatusCompromised")}
+                    </span>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => distrustPr.mutate(k.key_id)}
+                      disabled={distrustPr.isPending}
+                    >
+                      {t("orgKeysDistrustPr")}
+                    </Button>
+                  </>
                 ) : k.revoked_at ? (
                   <span className="rounded bg-destructive/15 px-1.5 py-0.5 text-xs text-destructive">
                     {t("orgKeysStatusRevoked")}

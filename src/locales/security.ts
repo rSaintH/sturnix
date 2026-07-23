@@ -51,6 +51,11 @@ export const security = {
     orgKeysMarkConfirm: "Marcar comprometida",
     orgKeysMarkedOk: "Chave marcada como comprometida.",
     orgKeysMarkNeeds2fa: "Marcar exige 2FA verificado. Habilite/verifique o 2FA abaixo.",
+    orgKeysDistrustPr: "Abrir PRs de distrust",
+    orgKeysDistrustPrOk: "{{count}} PR(s) aberto(s) nos repositórios da org.",
+    orgKeysDistrustPrNone:
+      "Nenhum PR aberto. Verifique se os repositórios têm workaegis.trusted-keys.json e se o GitHub App tem permissão de escrita.",
+    orgKeysDistrustPrErr: "Falha ao abrir PRs de distrust.",
   },
   en: {
     title: "Security",
@@ -103,5 +108,10 @@ export const security = {
     orgKeysMarkConfirm: "Mark compromised",
     orgKeysMarkedOk: "Key marked as compromised.",
     orgKeysMarkNeeds2fa: "Marking requires verified 2FA. Enable/verify 2FA below.",
+    orgKeysDistrustPr: "Open distrust PRs",
+    orgKeysDistrustPrOk: "{{count}} PR(s) opened in the org repositories.",
+    orgKeysDistrustPrNone:
+      "No PRs opened. Check that repositories have workaegis.trusted-keys.json and that the GitHub App has write permission.",
+    orgKeysDistrustPrErr: "Failed to open distrust PRs.",
   },
 } as const;

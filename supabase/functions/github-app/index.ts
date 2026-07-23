@@ -45,6 +45,21 @@ const githubHeaders = (token: string) => ({
   "X-GitHub-Api-Version": "2022-11-28",
 });
 
+const TRUSTED_KEYS_FILE = "workaegis.trusted-keys.json";
+
+function b64encodeUtf8(text: string): string {
+  const bytes = new TextEncoder().encode(text);
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin);
+}
+
+function b64decodeUtf8(b64: string): string {
+  const bin = atob(b64.replace(/\s/g, ""));
+  const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+  return new TextDecoder().decode(bytes);
+}
+
 async function createAppJwt(db: ReturnType<typeof sb>) {
   const [{ data: app }, { data: secrets }] = await Promise.all([
     db.from("github_app").select("app_id, slug").eq("id", 1).maybeSingle(),
@@ -388,6 +403,231 @@ async function listInstallationRepositories(req: Request) {
   });
 }
 
+// Ação distrust_pr: para cada repo da org que tem workaegis.trusted-keys.json,
+// cria branch, remove a key comprometida de `keys`, adiciona em `untrusted` e
+// abre PR. Revisão humana aplica o distrust no pin. Exige contents:write +
+// pull_requests:write no GitHub App (senão devolve permission_required).
+async function distrustPr(req: Request) {
+  const authorization = req.headers.get("Authorization") ?? "";
+  const accessToken = authorization.replace(/^Bearer\s+/i, "");
+  if (!accessToken) return json({ error: "unauthorized" }, 401);
+
+  let body: { org_id?: string; key_id?: string } = {};
+  try {
+    body = await req.json();
+  } catch {
+    return json({ error: "invalid_json" }, 400);
+  }
+  if (!body.org_id) return json({ error: "org_id_required" }, 400);
+  if (!body.key_id) return json({ error: "key_id_required" }, 400);
+  const orgId = body.org_id;
+  const keyId = body.key_id;
+
+  const db = sb();
+  const { data: authData, error: authError } = await db.auth.getUser(accessToken);
+  if (authError || !authData.user) return json({ error: "unauthorized" }, 401);
+
+  const { data: membership } = await db
+    .from("org_members")
+    .select("role")
+    .eq("org_id", orgId)
+    .eq("user_id", authData.user.id)
+    .maybeSingle();
+  if (!membership || (membership.role !== "admin" && membership.role !== "owner")) {
+    return json({ error: "forbidden" }, 403);
+  }
+
+  // A key precisa estar de fato marcada como comprometida e pertencer a um
+  // membro da org (a marcação já exigiu AAL2 na RPC).
+  const { data: keyRow } = await db
+    .from("user_signing_keys")
+    .select("key_id, user_id, compromised_at")
+    .eq("key_id", keyId)
+    .maybeSingle();
+  if (!keyRow?.compromised_at) return json({ error: "key_not_compromised" }, 400);
+  const { data: keyMember } = await db
+    .from("org_members")
+    .select("user_id")
+    .eq("org_id", orgId)
+    .eq("user_id", keyRow.user_id)
+    .maybeSingle();
+  if (!keyMember) return json({ error: "key_not_in_org" }, 403);
+
+  const [{ data: systems }, { data: installations }, appAuth] = await Promise.all([
+    db.from("systems").select("repo").eq("org_id", orgId).not("repo", "is", null),
+    db
+      .from("github_installations")
+      .select("installation_id")
+      .eq("org_id", orgId)
+      .order("installed_at"),
+    createAppJwt(db),
+  ]);
+  if (!installations?.length) return json({ error: "repository_not_installed" }, 404);
+  if (!appAuth) return json({ error: "github_app_not_configured" }, 503);
+
+  // Repos únicos da org.
+  const repos = Array.from(new Set((systems ?? []).map((s) => s.repo as string).filter(Boolean)));
+  if (!repos.length) return json({ pull_requests: [], skipped: [], message: "no_repos" });
+
+  // Um token por installation (cacheado durante a execução).
+  const tokenCache = new Map<number, string | null>();
+  async function tokenFor(installationId: number) {
+    if (tokenCache.has(installationId)) return tokenCache.get(installationId)!;
+    const tk = await createInstallationToken(appAuth!.jwt, installationId);
+    tokenCache.set(installationId, tk);
+    return tk;
+  }
+
+  const pullRequests: Array<{ repo: string; url: string }> = [];
+  const skipped: Array<{ repo: string; reason: string }> = [];
+
+  for (const repo of repos) {
+    const [owner, repository, ...extra] = repo.split("/");
+    if (!owner || !repository || extra.length) {
+      skipped.push({ repo, reason: "invalid_repository" });
+      continue;
+    }
+    const base = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repository)}`;
+
+    // Descobre a installation que enxerga este repo.
+    let token: string | null = null;
+    let repoInfo: { default_branch?: string } | null = null;
+    for (const inst of installations) {
+      const tk = await tokenFor(inst.installation_id);
+      if (!tk) continue;
+      const r = await fetch(base, { headers: githubHeaders(tk) });
+      if (r.status === 404) continue;
+      if (r.status === 403) {
+        skipped.push({ repo, reason: "permission_required" });
+        token = null;
+        break;
+      }
+      if (!r.ok) continue;
+      token = tk;
+      repoInfo = (await r.json()) as { default_branch?: string };
+      break;
+    }
+    if (!token || !repoInfo) {
+      if (!skipped.some((s) => s.repo === repo)) skipped.push({ repo, reason: "not_accessible" });
+      continue;
+    }
+    const defaultBranch = repoInfo.default_branch ?? "main";
+
+    // Lê o pin atual.
+    const fileRes = await fetch(
+      `${base}/contents/${encodeURIComponent(TRUSTED_KEYS_FILE)}?ref=${encodeURIComponent(defaultBranch)}`,
+      { headers: githubHeaders(token) },
+    );
+    if (fileRes.status === 404) {
+      skipped.push({ repo, reason: "no_trusted_keys_file" });
+      continue;
+    }
+    if (!fileRes.ok) {
+      skipped.push({ repo, reason: `contents_read_${fileRes.status}` });
+      continue;
+    }
+    const fileJson = (await fileRes.json()) as { content?: string; sha?: string };
+    let doc: { version?: number; keys?: Array<{ key_id: string }>; untrusted?: string[] };
+    try {
+      doc = JSON.parse(b64decodeUtf8(fileJson.content ?? ""));
+    } catch {
+      skipped.push({ repo, reason: "invalid_json" });
+      continue;
+    }
+
+    const beforeKeys = (doc.keys ?? []).length;
+    doc.keys = (doc.keys ?? []).filter((k) => k.key_id !== keyId);
+    const untrusted = new Set(doc.untrusted ?? []);
+    const alreadyUntrusted = untrusted.has(keyId);
+    untrusted.add(keyId);
+    doc.untrusted = Array.from(untrusted);
+    // Nada mudou (key já distrusted e não estava em keys) → não abre PR vazio.
+    if (doc.keys.length === beforeKeys && alreadyUntrusted) {
+      skipped.push({ repo, reason: "already_distrusted" });
+      continue;
+    }
+    const newContent = JSON.stringify(doc, null, 2) + "\n";
+
+    // Cria branch a partir do default.
+    const refRes = await fetch(`${base}/git/ref/heads/${encodeURIComponent(defaultBranch)}`, {
+      headers: githubHeaders(token),
+    });
+    if (!refRes.ok) {
+      skipped.push({ repo, reason: `ref_read_${refRes.status}` });
+      continue;
+    }
+    const refJson = (await refRes.json()) as { object?: { sha?: string } };
+    const baseSha = refJson.object?.sha;
+    if (!baseSha) {
+      skipped.push({ repo, reason: "no_base_sha" });
+      continue;
+    }
+    const branch = `workaegis/distrust-${keyId.slice(0, 12)}-${Date.now()}`;
+    const createRef = await fetch(`${base}/git/refs`, {
+      method: "POST",
+      headers: githubHeaders(token),
+      body: JSON.stringify({ ref: `refs/heads/${branch}`, sha: baseSha }),
+    });
+    if (!createRef.ok) {
+      const detail = await createRef.text();
+      skipped.push({
+        repo,
+        reason: createRef.status === 403 ? "permission_required" : `branch_${createRef.status}`,
+      });
+      console.error("create ref failed", repo, createRef.status, detail);
+      continue;
+    }
+
+    // Atualiza o arquivo no branch novo.
+    const putRes = await fetch(`${base}/contents/${encodeURIComponent(TRUSTED_KEYS_FILE)}`, {
+      method: "PUT",
+      headers: githubHeaders(token),
+      body: JSON.stringify({
+        message: `chore(security): distrust chave comprometida ${keyId.slice(0, 12)}`,
+        content: b64encodeUtf8(newContent),
+        sha: fileJson.sha,
+        branch,
+      }),
+    });
+    if (!putRes.ok) {
+      skipped.push({
+        repo,
+        reason: putRes.status === 403 ? "permission_required" : `commit_${putRes.status}`,
+      });
+      console.error("put contents failed", repo, putRes.status, await putRes.text());
+      continue;
+    }
+
+    // Abre o PR.
+    const prRes = await fetch(`${base}/pulls`, {
+      method: "POST",
+      headers: githubHeaders(token),
+      body: JSON.stringify({
+        title: `Distrust chave de assinatura comprometida (${keyId.slice(0, 12)})`,
+        head: branch,
+        base: defaultBranch,
+        body:
+          `A chave de assinatura \`${keyId}\` foi marcada como **comprometida** no Workaegis.\n\n` +
+          `Este PR remove a chave de \`keys\` e a adiciona em \`untrusted\` no \`${TRUSTED_KEYS_FILE}\`. ` +
+          `Após o merge, o CLI (\`workaegis claim\`) passa a recusar tarefas assinadas por ela.\n\n` +
+          `Revise e faça o merge para aplicar o distrust.`,
+      }),
+    });
+    if (!prRes.ok) {
+      skipped.push({
+        repo,
+        reason: prRes.status === 403 ? "permission_required" : `pr_${prRes.status}`,
+      });
+      console.error("create pr failed", repo, prRes.status, await prRes.text());
+      continue;
+    }
+    const prJson = (await prRes.json()) as { html_url?: string };
+    if (prJson.html_url) pullRequests.push({ repo, url: prJson.html_url });
+  }
+
+  return json({ pull_requests: pullRequests, skipped });
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   const url = new URL(req.url);
@@ -406,6 +646,9 @@ Deno.serve(async (req) => {
     }
     if (clonedBody.action === "sync_deployments") {
       return syncSystemDeployments(req);
+    }
+    if (clonedBody.action === "distrust_pr") {
+      return distrustPr(req);
     }
     return json({ error: "invalid_action" }, 400);
   }
