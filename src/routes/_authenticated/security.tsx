@@ -107,7 +107,7 @@ function SecurityPage() {
     !!device.data && (keys.data ?? []).some((k) => k.key_id === device.data!.keyId);
 
   return (
-    <Tabs defaultValue="api" className="max-w-2xl">
+    <Tabs defaultValue="api" className="max-w-4xl">
       <TabsList>
         <TabsTrigger value="api">{t("tabApiKeys")}</TabsTrigger>
         <TabsTrigger value="signing">{t("tabSigning")}</TabsTrigger>
