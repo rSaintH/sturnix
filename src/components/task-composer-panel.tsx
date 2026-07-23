@@ -1,10 +1,11 @@
 import { useRef, useState } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Upload, X, ImageIcon, FileText, ShieldAlert } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase-browser";
-import { ed25519Supported, getSigningKeyInfo, signTask, type TaskSignature } from "@/lib/signing";
+import { getSigningKeyInfo, signTask, type TaskSignature } from "@/lib/signing";
+import { useDeviceSigning } from "@/hooks/use-device-signing";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -39,28 +40,10 @@ export function TaskComposerPanel({
   const addFiles = (list: FileList | File[]) => setFiles((prev) => [...prev, ...Array.from(list)]);
   const removeFile = (i: number) => setFiles((prev) => prev.filter((_, idx) => idx !== i));
 
-  // Probe de suporte a Ed25519 (cacheado) + registro da chave deste dispositivo.
-  const { data: canSign } = useQuery({
-    queryKey: ["ed25519-supported"],
-    queryFn: () => ed25519Supported(),
-  });
-  const { data: deviceRegistered } = useQuery({
-    queryKey: ["device-key-registered"],
-    queryFn: async () => {
-      const info = await getSigningKeyInfo();
-      const { data } = await supabase
-        .from("user_signing_keys")
-        .select("key_id")
-        .eq("key_id", info.keyId)
-        .is("revoked_at", null)
-        .maybeSingle();
-      return !!data;
-    },
-  });
-
-  const noSupport = canSign === false;
-  const notRegistered = canSign !== false && deviceRegistered === false;
-  const signBlocked = system.require_signed_task && (noSupport || notRegistered);
+  // Estado da chave de assinatura deste dispositivo.
+  const { noSupport, wouldSignUntrusted, isTrusted } = useDeviceSigning();
+  const blockRequire = system.require_signed_task && (noSupport || !isTrusted);
+  const signBlocked = wouldSignUntrusted || blockRequire;
 
   const create = useMutation({
     mutationFn: async () => {
@@ -257,11 +240,17 @@ export function TaskComposerPanel({
           <div className="flex items-start gap-2.5 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-destructive">
             <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
             <div className="space-y-1 text-xs">
-              <p className="font-medium">{t("signRequiredTitle")}</p>
-              <p className="text-destructive/90">
-                {noSupport ? t("signNoSupport") : t("signNotRegistered")}
+              <p className="font-medium">
+                {wouldSignUntrusted ? t("signUntrustedTitle") : t("signRequiredTitle")}
               </p>
-              {notRegistered && (
+              <p className="text-destructive/90">
+                {wouldSignUntrusted
+                  ? t("signUntrusted")
+                  : noSupport
+                    ? t("signNoSupport")
+                    : t("signNotRegistered")}
+              </p>
+              {!noSupport && (
                 <Link
                   to="/security"
                   className="inline-block font-medium underline underline-offset-2"

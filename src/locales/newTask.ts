@@ -27,6 +27,9 @@ export const newTask = {
     signNotRegistered:
       "Este dispositivo ainda não está registrado para assinar. Registre-o em /security antes de criar tarefas neste sistema.",
     signGoToSecurity: "Registrar dispositivo",
+    signUntrustedTitle: "Chave de assinatura não confiável",
+    signUntrusted:
+      "A chave deste dispositivo foi revogada ou comprometida. Gere uma nova em /security antes de criar tarefas — a assinatura sairia inválida.",
   },
   en: {
     notAuthenticated: "Not authenticated",
@@ -56,5 +59,8 @@ export const newTask = {
     signNotRegistered:
       "This device is not registered for signing yet. Register it at /security before creating tasks in this system.",
     signGoToSecurity: "Register device",
+    signUntrustedTitle: "Untrusted signing key",
+    signUntrusted:
+      "This device's key was revoked or compromised. Generate a new one at /security before creating tasks — the signature would be invalid.",
   },
 } as const;

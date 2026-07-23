@@ -3,7 +3,8 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { ShieldAlert } from "lucide-react";
 import { supabase } from "@/lib/supabase-browser";
-import { ed25519Supported, getSigningKeyInfo, signTask, type TaskSignature } from "@/lib/signing";
+import { getSigningKeyInfo, signTask, type TaskSignature } from "@/lib/signing";
+import { useDeviceSigning } from "@/hooks/use-device-signing";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -63,33 +64,16 @@ function NewTask() {
   });
 
   const selectedSystem = (systems ?? []).find((s) => s.id === systemId);
+  const requireSigned = !!selectedSystem?.require_signed_task;
 
-  // Probe de suporte a Ed25519 neste navegador (cacheado).
-  const { data: canSign } = useQuery({
-    queryKey: ["ed25519-supported"],
-    queryFn: () => ed25519Supported(),
-  });
+  // Estado da chave de assinatura deste dispositivo.
+  const { noSupport, wouldSignUntrusted, isTrusted, status } = useDeviceSigning();
 
-  // Chave deste dispositivo está registrada (não-revogada) na conta?
-  const { data: deviceRegistered } = useQuery({
-    queryKey: ["device-key-registered"],
-    queryFn: async () => {
-      const info = await getSigningKeyInfo();
-      const { data } = await supabase
-        .from("user_signing_keys")
-        .select("key_id")
-        .eq("key_id", info.keyId)
-        .is("revoked_at", null)
-        .maybeSingle();
-      return !!data;
-    },
-  });
-
-  // Bloqueia quando o sistema exige assinado E este dispositivo não consegue
-  // produzir assinatura verificável (sem Ed25519 OU chave não registrada).
-  const noSupport = canSign === false;
-  const notRegistered = canSign !== false && deviceRegistered === false;
-  const signBlocked = !!selectedSystem?.require_signed_task && (noSupport || notRegistered);
+  // Bloqueia se:
+  // - assinaria com chave revogada/comprometida (badge ficaria vermelha) — SEMPRE; ou
+  // - o sistema exige assinado e não há chave confiável (sem Ed25519 ou não registrada).
+  const blockRequire = requireSigned && (noSupport || !isTrusted);
+  const signBlocked = wouldSignUntrusted || blockRequire;
 
   useEffect(() => {
     if (!systemId && systems && systems.length > 0) {
@@ -340,11 +324,17 @@ function NewTask() {
           <div className="flex items-start gap-3 rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-destructive">
             <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0" />
             <div className="space-y-1 text-sm">
-              <p className="font-medium">{t("signRequiredTitle")}</p>
-              <p className="text-destructive/90">
-                {noSupport ? t("signNoSupport") : t("signNotRegistered")}
+              <p className="font-medium">
+                {wouldSignUntrusted ? t("signUntrustedTitle") : t("signRequiredTitle")}
               </p>
-              {notRegistered && (
+              <p className="text-destructive/90">
+                {wouldSignUntrusted
+                  ? t("signUntrusted")
+                  : noSupport
+                    ? t("signNoSupport")
+                    : t("signNotRegistered")}
+              </p>
+              {!noSupport && (
                 <Link
                   to="/security"
                   className="inline-block font-medium underline underline-offset-2"

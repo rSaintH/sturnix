@@ -37,6 +37,103 @@ function admin() {
   });
 }
 
+function b64ToBytes(b64: string): Uint8Array {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+// Payload canônico — DEVE bater byte a byte com src/lib/signing.ts e o CLI.
+function canonicalPayload(fields: {
+  org_id: string;
+  system_id: string;
+  title: string;
+  nonce: string;
+  prompt: string;
+}): string {
+  return JSON.stringify([
+    "workaegis-task-v1",
+    fields.org_id,
+    fields.system_id,
+    fields.title,
+    fields.nonce,
+    fields.prompt,
+  ]);
+}
+
+async function verifyEd25519(spkiB64: string, payload: string, sigB64: string): Promise<boolean> {
+  try {
+    const key = await crypto.subtle.importKey(
+      "spki",
+      b64ToBytes(spkiB64),
+      { name: "Ed25519" },
+      false,
+      ["verify"],
+    );
+    return await crypto.subtle.verify(
+      { name: "Ed25519" },
+      key,
+      b64ToBytes(sigB64),
+      new TextEncoder().encode(payload),
+    );
+  } catch {
+    return false;
+  }
+}
+
+// Verificação de assinatura no servidor (defesa em profundidade — NÃO substitui
+// a verificação do CLI contra o pin no repo). Espelha a lógica do CLI:
+// - sem assinatura: recusa só se o system exige assinado;
+// - com assinatura: a pública tem que estar confiável (registrada, não
+//   revogada, não comprometida) num membro da org, E a assinatura tem que bater.
+// Retorna { ok } ou { ok:false, reason }.
+async function verifyTaskSignatureServer(
+  sb: ReturnType<typeof admin>,
+  orgId: string,
+  task: {
+    org_id: string;
+    system_id: string;
+    title: string;
+    prompt: string;
+    prompt_sig: string | null;
+    signer_key_id: string | null;
+    sig_nonce: string | null;
+    require_signed: boolean;
+  },
+): Promise<{ ok: boolean; reason?: string }> {
+  if (!task.prompt_sig || !task.signer_key_id || !task.sig_nonce) {
+    if (task.require_signed) return { ok: false, reason: "signature_required" };
+    return { ok: true };
+  }
+  // Pública confiável do signatário (registrada, não revogada, não comprometida).
+  const { data: keyRow } = await sb
+    .from("user_signing_keys")
+    .select("public_key, user_id")
+    .eq("key_id", task.signer_key_id)
+    .is("revoked_at", null)
+    .is("compromised_at", null)
+    .maybeSingle();
+  if (!keyRow?.public_key) return { ok: false, reason: "untrusted_signer" };
+  // O dono da chave tem que ser membro da org da task.
+  const { data: member } = await sb
+    .from("org_members")
+    .select("user_id")
+    .eq("org_id", orgId)
+    .eq("user_id", keyRow.user_id as string)
+    .maybeSingle();
+  if (!member) return { ok: false, reason: "untrusted_signer" };
+  const payload = canonicalPayload({
+    org_id: task.org_id,
+    system_id: task.system_id,
+    title: task.title,
+    nonce: task.sig_nonce,
+    prompt: task.prompt,
+  });
+  const good = await verifyEd25519(keyRow.public_key as string, payload, task.prompt_sig);
+  return good ? { ok: true } : { ok: false, reason: "invalid_signature" };
+}
+
 async function resolveUserFromKey(req: Request) {
   const key = req.headers.get("x-api-key") || req.headers.get("X-API-Key");
   if (!key) return { error: json({ error: "missing_api_key" }, 401) };
@@ -294,10 +391,32 @@ Deno.serve(async (req) => {
         // Assim o ponto limpo de partida da task nunca é perdido.
         const { data: pre } = await sb
           .from("tasks")
-          .select("base_commit_sha")
+          .select(
+            "base_commit_sha, org_id, system_id, title, prompt, prompt_sig, signer_key_id, sig_nonce, systems(require_signed_task)",
+          )
           .eq("id", taskId)
           .eq("org_id", orgId)
           .maybeSingle();
+        if (!pre) return json({ error: "not_found" }, 404);
+
+        // Verificação server-side da assinatura (defesa em profundidade — o CLI
+        // continua verificando contra o pin do repo). Recusa ANTES de reivindicar
+        // e NÃO entrega o prompt.
+        const sys = (pre as { systems?: { require_signed_task?: boolean } }).systems;
+        const verdict = await verifyTaskSignatureServer(sb, orgId, {
+          org_id: pre.org_id as string,
+          system_id: pre.system_id as string,
+          title: pre.title as string,
+          prompt: pre.prompt as string,
+          prompt_sig: (pre.prompt_sig as string | null) ?? null,
+          signer_key_id: (pre.signer_key_id as string | null) ?? null,
+          sig_nonce: (pre.sig_nonce as string | null) ?? null,
+          require_signed: !!sys?.require_signed_task,
+        });
+        if (!verdict.ok) {
+          return json({ error: "signature_verification_failed", reason: verdict.reason }, 422);
+        }
+
         const existingBase = pre?.base_commit_sha as string | null | undefined;
         const effectiveBase = existingBase || baseSha;
         const claimUpdate: Record<string, unknown> = {
