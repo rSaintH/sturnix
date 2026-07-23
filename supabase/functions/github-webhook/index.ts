@@ -282,6 +282,18 @@ Deno.serve(async (req) => {
       .in("id", ids)
       .eq("status", "in_review")
       .select("id");
+    // Evento de volta à fila p/ a timeline (item 7). Só para as tarefas que
+    // realmente transicionaram: em replay, o update filtra por in_review e
+    // retorna vazio, então não duplica (sem depender de github_delivery).
+    if (requeued?.length) {
+      await sb.from("task_events").insert(
+        requeued.map((task) => ({
+          task_id: task.id,
+          event: "released",
+          detail: { reason: "pr_closed", pr_url: htmlUrl, api_key_id: null },
+        })),
+      );
+    }
     return json({ ok: true, transition: "requeued", tasks: requeued?.length ?? 0, duplicate });
   }
 

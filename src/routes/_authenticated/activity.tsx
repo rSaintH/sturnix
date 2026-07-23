@@ -1,7 +1,15 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { AlertCircle, Bot, CheckCircle2, GitMerge, GitPullRequest, XCircle } from "lucide-react";
+import {
+  AlertCircle,
+  Bot,
+  CheckCircle2,
+  GitMerge,
+  GitPullRequest,
+  RotateCcw,
+  XCircle,
+} from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { ptBR, enUS } from "date-fns/locale";
 import { supabase } from "@/lib/supabase-browser";
@@ -31,6 +39,7 @@ type ActivityRow = {
 // Eventos de marco (exclui "progress", granular demais para um feed org-wide).
 const MILESTONE_EVENTS = [
   "claimed",
+  "released",
   "completed",
   "failed",
   "pr_submitted",
@@ -153,6 +162,11 @@ function describe(
   switch (row.event) {
     case "claimed":
       return { icon: <Bot className="h-4 w-4 text-status-in-progress" />, label: t("claimed") };
+    case "released":
+      return {
+        icon: <RotateCcw className="h-4 w-4 text-muted-foreground" />,
+        label: t("released"),
+      };
     case "completed":
       return {
         icon: <CheckCircle2 className="h-4 w-4 text-status-completed" />,

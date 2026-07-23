@@ -51,7 +51,12 @@ async function resolveUserFromKey(req: Request) {
     return { error: json({ error: "invalid_api_key" }, 401) };
   }
   await sb.from("api_keys").update({ last_used_at: new Date().toISOString() }).eq("id", data.id);
-  return { userId: data.user_id as string, orgId: data.org_id as string, sb };
+  return {
+    userId: data.user_id as string,
+    orgId: data.org_id as string,
+    keyId: data.id as string,
+    sb,
+  };
 }
 
 // Distingue 404 (task não existe / não é da org) de 409 (estado inválido).
@@ -123,7 +128,7 @@ Deno.serve(async (req) => {
 
   const auth = await resolveUserFromKey(req);
   if ("error" in auth) return auth.error;
-  const { userId, orgId, sb } = auth;
+  const { userId, orgId, keyId, sb } = auth;
 
   try {
     // GET /systems
@@ -310,7 +315,11 @@ Deno.serve(async (req) => {
         await sb.from("task_events").insert({
           task_id: taskId,
           event: "claimed",
-          detail: { agent_name: agentName, base_commit_sha: effectiveBase ?? null },
+          detail: {
+            agent_name: agentName,
+            base_commit_sha: effectiveBase ?? null,
+            api_key_id: keyId,
+          },
         });
         const { data: task } = await sb
           .from("tasks")
@@ -530,6 +539,13 @@ Deno.serve(async (req) => {
 
       // POST /tasks/:id/release
       if (req.method === "POST" && action === "/release") {
+        // Guarda o agente que estava executando p/ compor a timeline do release.
+        const { data: pre } = await sb
+          .from("tasks")
+          .select("agent_name")
+          .eq("id", taskId)
+          .eq("org_id", orgId)
+          .maybeSingle();
         const { data: updated, error } = await sb
           .from("tasks")
           .update({
@@ -546,6 +562,12 @@ Deno.serve(async (req) => {
         if (!updated) {
           return await taskStateError(sb, taskId, orgId, "invalid_state");
         }
+        // Evento de volta à fila — fecha o ciclo do claim daquela key na timeline.
+        await sb.from("task_events").insert({
+          task_id: taskId,
+          event: "released",
+          detail: { agent_name: pre?.agent_name ?? null, api_key_id: keyId },
+        });
         return json({ ok: true });
       }
 

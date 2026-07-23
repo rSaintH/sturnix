@@ -40,6 +40,7 @@ const STATUS_VAR: Record<TaskStatus, string> = {
 };
 
 type TaskRow = {
+  id: string;
   system_id: string;
   status: string;
   agent_name: string | null;
@@ -72,6 +73,7 @@ function InsightsPage() {
   const statusLabel = useStatusLabel();
   const { activeOrg } = useOrg();
   const [systemId, setSystemId] = useState<string>("all");
+  const [apiKeyId, setApiKeyId] = useState<string>("all");
   const [period, setPeriod] = useState<string>("30");
 
   const PERIODS = [
@@ -103,7 +105,7 @@ function InsightsPage() {
       const { data, error } = await supabase
         .from("tasks")
         .select(
-          "system_id, status, agent_name, tokens_used, duration_seconds, created_at, started_at, completed_at",
+          "id, system_id, status, agent_name, tokens_used, duration_seconds, created_at, started_at, completed_at",
         )
         .eq("org_id", activeOrg!.id)
         .gte("created_at", cutoff.toISOString());
@@ -112,10 +114,57 @@ function InsightsPage() {
     },
   });
 
-  const filtered = useMemo(
-    () => (tasks ?? []).filter((t) => systemId === "all" || t.system_id === systemId),
-    [tasks, systemId],
-  );
+  // API keys da org para o seletor (revogadas incluídas, com tag).
+  const { data: apiKeys } = useQuery({
+    queryKey: ["insights-api-keys", activeOrg?.id],
+    enabled: !!activeOrg,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("api_keys")
+        .select("id, name, revoked")
+        .eq("org_id", activeOrg!.id)
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return (data ?? []) as { id: string; name: string; revoked: boolean }[];
+    },
+  });
+
+  // Task_ids reivindicados por cada API key (eventos "claimed" com api_key_id no
+  // detail). A atribuição é por HISTÓRICO: uma task pode ter várias keys.
+  const { data: claimsByKey } = useQuery({
+    queryKey: ["insights-claims-by-key", activeOrg?.id, period],
+    enabled: !!activeOrg && apiKeyId !== "all",
+    queryFn: async () => {
+      const cutoff = new Date();
+      cutoff.setDate(cutoff.getDate() - Number(period));
+      const { data, error } = await supabase
+        .from("task_events")
+        .select("task_id, detail, tasks!inner(org_id)")
+        .eq("event", "claimed")
+        .eq("tasks.org_id", activeOrg!.id)
+        .gte("created_at", cutoff.toISOString());
+      if (error) throw error;
+      const map: Record<string, Set<string>> = {};
+      for (const row of (data ?? []) as unknown as {
+        task_id: string;
+        detail: { api_key_id?: string | null } | null;
+      }[]) {
+        const k = row.detail?.api_key_id;
+        if (!k) continue;
+        (map[k] ??= new Set()).add(row.task_id);
+      }
+      return map;
+    },
+  });
+
+  const filtered = useMemo(() => {
+    const keyTaskIds = apiKeyId !== "all" ? claimsByKey?.[apiKeyId] : null;
+    return (tasks ?? []).filter(
+      (t) =>
+        (systemId === "all" || t.system_id === systemId) &&
+        (apiKeyId === "all" || (keyTaskIds?.has(t.id) ?? false)),
+    );
+  }, [tasks, systemId, apiKeyId, claimsByKey]);
 
   const stats = useMemo(() => {
     const completed = filtered.filter((t) => t.status === "completed").length;
@@ -202,6 +251,20 @@ function InsightsPage() {
             ))}
           </SelectContent>
         </Select>
+        <Select value={apiKeyId} onValueChange={setApiKeyId}>
+          <SelectTrigger className="w-56">
+            <SelectValue placeholder={t("apiKeyPlaceholder")} />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">{t("allApiKeys")}</SelectItem>
+            {(apiKeys ?? []).map((k) => (
+              <SelectItem key={k.id} value={k.id}>
+                {k.name}
+                {k.revoked ? ` · ${t("apiKeyRevoked")}` : ""}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <Select value={period} onValueChange={setPeriod}>
           <SelectTrigger className="w-44">
             <SelectValue placeholder={t("periodPlaceholder")} />
@@ -214,6 +277,9 @@ function InsightsPage() {
             ))}
           </SelectContent>
         </Select>
+        {apiKeyId !== "all" && (
+          <p className="w-full text-xs text-muted-foreground">{t("apiKeyFilterHint")}</p>
+        )}
       </div>
 
       {isLoading ? (

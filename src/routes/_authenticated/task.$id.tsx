@@ -65,6 +65,7 @@ type TaskEventName =
   | "pr_submitted"
   | "completed"
   | "failed"
+  | "released"
   | "pr_opened"
   | "pr_merged"
   | "pr_closed";
@@ -256,7 +257,7 @@ function TaskDetail() {
   const sys = task.systems as { slug: string; name: string } | null;
   const isRunning = task.status === "in_progress";
   const liveEvents = ((events ?? []) as TaskEvent[]).filter((e) =>
-    ["claimed", "progress", "completed", "failed", "pr_submitted"].includes(e.event),
+    ["claimed", "progress", "completed", "failed", "pr_submitted", "released"].includes(e.event),
   );
   const showLive = isRunning || liveEvents.length > 0;
   const inputAttachments = (attachments ?? []).filter((a) => a.kind !== "output");
@@ -852,6 +853,12 @@ function LiveEventItem({
     case "pr_submitted":
       icon = <GitPullRequest className="h-3.5 w-3.5 text-status-in-review" />;
       text = t("eventPrSubmitted");
+      break;
+    case "released":
+      icon = <RotateCcw className="h-3.5 w-3.5 text-muted-foreground" />;
+      text = e.detail?.agent_name
+        ? `${t("eventReleased")} — ${e.detail.agent_name}`
+        : t("eventReleased");
       break;
     default: // progress
       icon = <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" />;

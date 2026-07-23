@@ -8,6 +8,7 @@ export const activity = {
     unknownSystem: "sistema removido",
     // rótulos de evento
     claimed: "reivindicou a tarefa",
+    released: "devolveu a tarefa à fila",
     completed: "concluiu a tarefa",
     failed: "falhou na tarefa",
     prSubmitted: "abriu o PR",
@@ -24,6 +25,7 @@ export const activity = {
     live: "live",
     unknownSystem: "removed system",
     claimed: "claimed the task",
+    released: "returned the task to the queue",
     completed: "completed the task",
     failed: "failed the task",
     prSubmitted: "opened the PR",
