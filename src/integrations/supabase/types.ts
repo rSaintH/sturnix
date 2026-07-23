@@ -239,6 +239,7 @@ export type Database = {
         Row: {
           compromised_at: string | null;
           created_at: string;
+          distrust_pr_opened_at: string | null;
           key_id: string;
           label: string | null;
           public_key: string;
@@ -248,6 +249,7 @@ export type Database = {
         Insert: {
           compromised_at?: string | null;
           created_at?: string;
+          distrust_pr_opened_at?: string | null;
           key_id: string;
           label?: string | null;
           public_key: string;
@@ -257,6 +259,7 @@ export type Database = {
         Update: {
           compromised_at?: string | null;
           created_at?: string;
+          distrust_pr_opened_at?: string | null;
           key_id?: string;
           label?: string | null;
           public_key?: string;

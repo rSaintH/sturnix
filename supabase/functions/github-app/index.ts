@@ -625,6 +625,19 @@ async function distrustPr(req: Request) {
     if (prJson.html_url) pullRequests.push({ repo, url: prJson.html_url });
   }
 
+  // Marca "PRs de distrust abertos" quando abriu ≥1 PR OU quando não havia nada
+  // a abrir (todos os repos já distrusted). Assim o frontend esconde o botão.
+  // Se algum repo ficou pendente (sem permissão/arquivo/erro), NÃO marca — o
+  // botão continua para reexecutar.
+  const nothingLeft = skipped.every((s) => s.reason === "already_distrusted");
+  if (pullRequests.length > 0 || (repos.length > 0 && nothingLeft)) {
+    await db
+      .from("user_signing_keys")
+      .update({ distrust_pr_opened_at: new Date().toISOString() })
+      .eq("key_id", keyId)
+      .is("distrust_pr_opened_at", null);
+  }
+
   return json({ pull_requests: pullRequests, skipped });
 }
 

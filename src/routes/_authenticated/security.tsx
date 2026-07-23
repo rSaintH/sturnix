@@ -247,6 +247,7 @@ function OrgKeysSection() {
     onSuccess: (data) => {
       const prs = data.pull_requests ?? [];
       const skipped = data.skipped ?? [];
+      void qc.invalidateQueries({ queryKey: ["org-signing-keys", activeOrg?.id] });
       if (prs.length > 0) {
         toast.success(t("orgKeysDistrustPrOk", { count: prs.length }));
         return;
@@ -292,14 +293,20 @@ function OrgKeysSection() {
                     <span className="rounded bg-destructive/15 px-1.5 py-0.5 text-xs font-medium text-destructive">
                       {t("orgKeysStatusCompromised")}
                     </span>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => distrustPr.mutate(k.key_id)}
-                      disabled={distrustPr.isPending}
-                    >
-                      {t("orgKeysDistrustPr")}
-                    </Button>
+                    {k.distrust_pr_opened_at ? (
+                      <span className="text-xs text-muted-foreground">
+                        {t("orgKeysDistrustPrDone")}
+                      </span>
+                    ) : (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => distrustPr.mutate(k.key_id)}
+                        disabled={distrustPr.isPending}
+                      >
+                        {t("orgKeysDistrustPr")}
+                      </Button>
+                    )}
                   </>
                 ) : k.revoked_at ? (
                   <span className="rounded bg-destructive/15 px-1.5 py-0.5 text-xs text-destructive">

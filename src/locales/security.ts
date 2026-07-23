@@ -61,6 +61,7 @@ export const security = {
       "Nenhum PR aberto. Verifique se os repositórios têm workaegis.trusted-keys.json e se o GitHub App tem permissão de escrita.",
     orgKeysDistrustPrErr: "Falha ao abrir PRs de distrust.",
     orgKeysDistrustPrNoRepos: "Nenhum repositório de sistema encontrado na org.",
+    orgKeysDistrustPrDone: "PRs de distrust abertos",
   },
   en: {
     title: "Security",
@@ -123,5 +124,6 @@ export const security = {
       "No PRs opened. Check that repositories have workaegis.trusted-keys.json and that the GitHub App has write permission.",
     orgKeysDistrustPrErr: "Failed to open distrust PRs.",
     orgKeysDistrustPrNoRepos: "No system repository found in the org.",
+    orgKeysDistrustPrDone: "Distrust PRs opened",
   },
 } as const;
