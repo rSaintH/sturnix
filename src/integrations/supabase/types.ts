@@ -617,6 +617,10 @@ export type Database = {
         Args: { p_org: string; p_key_id: string };
         Returns: undefined;
       };
+      signing_key_status: {
+        Args: { p_org: string; p_key_id: string };
+        Returns: string;
+      };
       org_role: { Args: { p_org: string }; Returns: string };
     };
     Enums: {

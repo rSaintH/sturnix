@@ -33,6 +33,7 @@ import {
   ChevronRight,
   ShieldCheck,
   ShieldOff,
+  ShieldAlert,
 } from "lucide-react";
 import { toast } from "sonner";
 import { format, formatDistanceToNow, type Locale } from "date-fns";
@@ -103,13 +104,28 @@ function TaskDetail() {
       const { data, error } = await supabase
         .from("tasks")
         .select(
-          "id, title, prompt, status, priority, agent_name, result_notes, error_message, pr_url, branch, base_commit_sha, commit_sha, git_diff_stat, tokens_used, duration_seconds, files_touched, model, reasoning_effort, created_at, started_at, completed_at, system_id, prompt_sig, systems(slug, name, repo)",
+          "id, title, prompt, status, priority, agent_name, result_notes, error_message, pr_url, branch, base_commit_sha, commit_sha, git_diff_stat, tokens_used, duration_seconds, files_touched, model, reasoning_effort, created_at, started_at, completed_at, system_id, org_id, prompt_sig, signer_key_id, systems(slug, name, repo)",
         )
         .eq("id", id)
         .eq("org_id", activeOrg!.id)
         .maybeSingle();
       if (error) throw error;
       return data;
+    },
+  });
+
+  // Confiança da assinatura: 'trusted' | 'revoked' | 'compromised' | 'unknown'.
+  // A badge "Assinada" só é confiável quando trusted; senão vira alerta.
+  const { data: sigStatus } = useQuery({
+    queryKey: ["sig-status", task?.org_id, task?.signer_key_id],
+    enabled: !!task?.prompt_sig && !!task?.signer_key_id && !!task?.org_id,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("signing_key_status", {
+        p_org: task!.org_id,
+        p_key_id: task!.signer_key_id!,
+      });
+      if (error) throw error;
+      return data as string;
     },
   });
 
@@ -339,13 +355,19 @@ function TaskDetail() {
             <div className="mb-2 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <h2 className="text-sm font-semibold">{t("prompt")}</h2>
-                {task.prompt_sig ? (
-                  <span className="flex items-center gap-1 rounded bg-status-completed/10 px-1.5 py-0.5 text-xs font-medium text-status-completed">
-                    <ShieldCheck className="h-3 w-3" /> {t("signed")}
-                  </span>
-                ) : (
+                {!task.prompt_sig ? (
                   <span className="flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">
                     <ShieldOff className="h-3 w-3" /> {t("unsigned")}
+                  </span>
+                ) : sigStatus && sigStatus !== "trusted" ? (
+                  // Assinada, mas por chave revogada/comprometida/desconhecida.
+                  <span className="flex items-center gap-1 rounded bg-destructive/10 px-1.5 py-0.5 text-xs font-medium text-destructive">
+                    <ShieldAlert className="h-3 w-3" /> {t("signedUntrusted")}
+                  </span>
+                ) : (
+                  // Confiável (ou verificação ainda em andamento).
+                  <span className="flex items-center gap-1 rounded bg-status-completed/10 px-1.5 py-0.5 text-xs font-medium text-status-completed">
+                    <ShieldCheck className="h-3 w-3" /> {t("signed")}
                   </span>
                 )}
               </div>
