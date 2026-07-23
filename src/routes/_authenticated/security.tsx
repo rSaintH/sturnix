@@ -82,11 +82,6 @@ function SecurityPage() {
 
   return (
     <div className="max-w-2xl space-y-6">
-      <div>
-        <h1 className="text-lg font-semibold">{t("title")}</h1>
-        <p className="text-sm text-muted-foreground">{t("subtitle")}</p>
-      </div>
-
       {/* Chaves de assinatura */}
       <section className="space-y-4 rounded-lg border bg-card p-5">
         <div className="flex items-center gap-2">
