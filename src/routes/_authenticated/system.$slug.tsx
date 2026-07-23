@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { supabase } from "@/lib/supabase-browser";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
@@ -213,10 +213,11 @@ function SystemPage() {
       </div>
 
       <div
-        className={
-          composerOpen
-            ? "grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_400px]"
-            : "grid items-start gap-6"
+        className="flex flex-col gap-6 xl:grid xl:items-start xl:[grid-template-columns:var(--composer-cols)] xl:transition-[grid-template-columns] xl:duration-300 xl:ease-out"
+        style={
+          {
+            "--composer-cols": composerOpen ? "minmax(0,1fr) 400px" : "minmax(0,1fr) 0px",
+          } as CSSProperties
         }
       >
         <Tabs value={tab} onValueChange={(v) => setTab(v as TaskStatus)}>
