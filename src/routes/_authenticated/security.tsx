@@ -216,12 +216,24 @@ function OrgKeysSection() {
         body: { action: "distrust_pr", org_id: activeOrg!.id, key_id: keyId },
       });
       if (error) throw error;
-      return data as { pull_requests?: { url: string }[] };
+      return data as {
+        pull_requests?: { repo: string; url: string }[];
+        skipped?: { repo: string; reason: string }[];
+      };
     },
     onSuccess: (data) => {
-      const n = data.pull_requests?.length ?? 0;
-      if (n > 0) toast.success(t("orgKeysDistrustPrOk", { count: n }));
-      else toast.message(t("orgKeysDistrustPrNone"));
+      const prs = data.pull_requests ?? [];
+      const skipped = data.skipped ?? [];
+      if (prs.length > 0) {
+        toast.success(t("orgKeysDistrustPrOk", { count: prs.length }));
+        return;
+      }
+      // Sem PR: mostra o motivo por repo para diagnóstico (já distrusted, sem
+      // arquivo, sem permissão, repo não registrado como system, etc.).
+      const detail = skipped.length
+        ? skipped.map((s) => `${s.repo}: ${s.reason}`).join("\n")
+        : t("orgKeysDistrustPrNoRepos");
+      toast.message(t("orgKeysDistrustPrNone"), { description: detail });
     },
     onError: () => toast.error(t("orgKeysDistrustPrErr")),
   });
