@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
 import { ExternalLink, GitBranch, RefreshCw, Rocket, ScrollText } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { enUS, ptBR } from "date-fns/locale";
+import { supabase } from "@/lib/supabase-browser";
+import { useOrg } from "@/hooks/use-org";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -12,7 +15,7 @@ import {
 } from "@/hooks/use-system-deployments";
 import { useLocale, useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { deploymentFaviconUrl } from "@/lib/deployments";
+import { deploymentFaviconUrl, latestProductionDeployment } from "@/lib/deployments";
 
 export function DeploymentFavicon({
   deployment,
@@ -47,6 +50,43 @@ export function DeploymentFavicon({
         <span className="text-xs font-semibold uppercase">{name.slice(0, 1)}</span>
       )}
     </span>
+  );
+}
+
+// Favicon de um sistema para listas (sidebar, command palette, breadcrumb).
+// LÊ a tabela system_deployments (SELECT barato, cacheado) em vez de disparar
+// o sync via edge function — importante porque a sidebar fica sempre montada.
+// A tabela é mantida fresca pelos syncs do dashboard/página do sistema.
+export function SystemFavicon({
+  systemId,
+  name,
+  className,
+}: {
+  systemId: string;
+  name: string;
+  className?: string;
+}) {
+  const { activeOrg } = useOrg();
+  const { data } = useQuery({
+    queryKey: ["system-deployments-cached", activeOrg?.id, systemId],
+    enabled: !!activeOrg?.id && !!systemId,
+    staleTime: 300_000,
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("system_deployments")
+        .select("environment, state, environment_url, created_at")
+        .eq("org_id", activeOrg!.id)
+        .eq("system_id", systemId)
+        .order("created_at", { ascending: false });
+      return (data ?? []) as unknown as SystemDeployment[];
+    },
+  });
+  return (
+    <DeploymentFavicon
+      deployment={latestProductionDeployment(data)}
+      name={name}
+      className={className}
+    />
   );
 }
 

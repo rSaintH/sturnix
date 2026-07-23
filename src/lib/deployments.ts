@@ -12,7 +12,11 @@ function asHttpUrl(value: string | null | undefined) {
 
 export function deploymentFaviconUrl(deployment: SystemDeployment | undefined) {
   const url = asHttpUrl(deployment?.environment_url);
-  return url ? new URL("/favicon.ico", url).toString() : null;
+  if (!url) return null;
+  // Serviço do Google resolve o favicon real do host (segue <link rel="icon">,
+  // PNG, etc.) com fallback próprio — bem mais confiável que chutar /favicon.ico,
+  // que 404a na maioria dos sites.
+  return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(url.hostname)}&sz=64`;
 }
 
 export function latestProductionDeployment(deployments: SystemDeployment[] | undefined) {

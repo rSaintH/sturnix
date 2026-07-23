@@ -56,7 +56,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { useDeviceSigning } from "@/hooks/use-device-signing";
 import { signTask } from "@/lib/signing";
 import { useSystemDeployments } from "@/hooks/use-system-deployments";
-import { DeploymentState } from "@/components/system-deployments";
+import { DeploymentState, SystemFavicon } from "@/components/system-deployments";
 
 export const Route = createFileRoute("/_authenticated/task/$id")({
   component: TaskDetail,
@@ -375,8 +375,9 @@ function TaskDetail() {
                 to="/system/$slug"
                 params={{ slug: sys.slug }}
                 search={{ tab: task.status as TaskStatus }}
-                className="hover:underline"
+                className="inline-flex items-center gap-1 align-middle hover:underline"
               >
+                <SystemFavicon systemId={task.system_id} name={sys.name} className="h-4 w-4" />
                 {sys.name}
               </Link>
             </>

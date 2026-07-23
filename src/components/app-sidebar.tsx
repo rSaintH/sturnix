@@ -28,6 +28,7 @@ import { getStoredTheme, setStoredTheme, type Theme } from "@/lib/theme";
 import { toast } from "sonner";
 import { useOrg } from "@/hooks/use-org";
 import { useT, useLocale } from "@/lib/i18n";
+import { SystemFavicon } from "@/components/system-deployments";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -58,6 +59,20 @@ export function AppSidebar() {
   const { orgs, activeOrg, activeRole, setActiveOrg, loading } = useOrg();
   const params = useParams({ strict: false });
   const activeSlug = (params as { slug?: string }).slug;
+  // Sistema ativo (pelo slug da rota) só para exibir o favicon no link "overview".
+  const { data: activeSystem } = useQuery({
+    queryKey: ["sidebar-active-system", activeOrg?.id, activeSlug],
+    enabled: !!activeOrg?.id && !!activeSlug,
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("systems")
+        .select("id, name")
+        .eq("org_id", activeOrg!.id)
+        .eq("slug", activeSlug!)
+        .maybeSingle();
+      return data;
+    },
+  });
   const { locale, setLocale } = useLocale();
   const [theme, setTheme] = useState<Theme>("dark");
 
@@ -137,7 +152,15 @@ export function AppSidebar() {
             search={{ tab: "pending" }}
             className="flex items-center gap-2.5 rounded-md bg-muted px-2.5 py-2 text-[13px] text-foreground transition-colors"
           >
-            <LayoutGrid className="h-4 w-4 shrink-0" />
+            {activeSystem ? (
+              <SystemFavicon
+                systemId={activeSystem.id}
+                name={activeSystem.name}
+                className="h-4 w-4 shrink-0 text-[9px]"
+              />
+            ) : (
+              <LayoutGrid className="h-4 w-4 shrink-0" />
+            )}
             {t("overview")}
           </Link>
         ) : (

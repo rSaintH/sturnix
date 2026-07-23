@@ -26,6 +26,7 @@ import { supabase } from "@/lib/supabase-browser";
 import { useOrg } from "@/hooks/use-org";
 import { useT } from "@/lib/i18n";
 import { PALETTE_EVENT } from "@/lib/command-palette-bus";
+import { SystemFavicon } from "@/components/system-deployments";
 
 type SystemOption = { id: string; name: string; slug: string };
 
@@ -124,9 +125,7 @@ export function CommandPalette() {
                   )
                 }
               >
-                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-muted text-[10px] font-medium uppercase text-muted-foreground">
-                  {s.name.slice(0, 1)}
-                </span>
+                <SystemFavicon systemId={s.id} name={s.name} className="h-5 w-5 text-[10px]" />
                 {s.name}
               </CommandItem>
             ))}
