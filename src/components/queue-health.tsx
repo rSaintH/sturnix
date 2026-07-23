@@ -10,21 +10,23 @@ import { cn } from "@/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { TaskStatus } from "@/components/status-badge";
 
-type Health = { pending: number; inProgress: number; lastClaimAt: string | null };
+type PerSystem = Record<string, { pending: number; inProgress: number }>;
+type Health = {
+  pending: number;
+  inProgress: number;
+  lastClaimAt: string | null;
+  perSystem: PerSystem;
+};
 type SystemOption = { id: string; name: string; slug: string };
 
 async function fetchHealth(orgId: string): Promise<Health> {
-  const [pending, inProgress, lastClaim] = await Promise.all([
+  const [rows, lastClaim] = await Promise.all([
     supabase
       .from("tasks")
-      .select("id", { count: "exact", head: true })
+      .select("system_id, status")
       .eq("org_id", orgId)
-      .eq("status", "pending"),
-    supabase
-      .from("tasks")
-      .select("id", { count: "exact", head: true })
-      .eq("org_id", orgId)
-      .eq("status", "in_progress"),
+      .in("status", ["pending", "in_progress"])
+      .limit(2000),
     supabase
       .from("tasks")
       .select("started_at")
@@ -34,10 +36,24 @@ async function fetchHealth(orgId: string): Promise<Health> {
       .limit(1)
       .maybeSingle(),
   ]);
+  const perSystem: PerSystem = {};
+  let pending = 0;
+  let inProgress = 0;
+  for (const r of (rows.data ?? []) as { system_id: string; status: string }[]) {
+    const bucket = (perSystem[r.system_id] ??= { pending: 0, inProgress: 0 });
+    if (r.status === "pending") {
+      pending++;
+      bucket.pending++;
+    } else {
+      inProgress++;
+      bucket.inProgress++;
+    }
+  }
   return {
-    pending: pending.count ?? 0,
-    inProgress: inProgress.count ?? 0,
+    pending,
+    inProgress,
     lastClaimAt: (lastClaim.data as { started_at?: string } | null)?.started_at ?? null,
+    perSystem,
   };
 }
 
@@ -88,7 +104,7 @@ export function QueueHealth() {
 
   if (!activeOrg || !data) return null;
 
-  const { pending, inProgress, lastClaimAt } = data;
+  const { pending, inProgress, lastClaimAt, perSystem } = data;
   const tone = inProgress > 0 ? "active" : pending > 0 ? "waiting" : "idle";
   const label =
     tone === "active" ? t("queueActive") : tone === "waiting" ? t("queueWaiting") : t("queueIdle");
@@ -108,9 +124,19 @@ export function QueueHealth() {
       })
     : t("queueNoClaim");
 
-  // Aba de destino conforme o estado da fila: em execução → in_progress; caso
-  // contrário → pending (também quando idle).
-  const targetTab: TaskStatus = tone === "active" ? "in_progress" : "pending";
+  // Só sistemas que têm task pendente ou em execução.
+  const withTasks = systems.filter((s) => perSystem[s.id]);
+  // Aba de destino por sistema: se tem algo em execução → in_progress; senão pending.
+  const tabFor = (id: string): TaskStatus =>
+    perSystem[id]?.inProgress ? "in_progress" : "pending";
+  // Rótulo de status por sistema (ex.: "1 pendente · 1 em execução").
+  const statusFor = (id: string) => {
+    const b = perSystem[id];
+    const arr: string[] = [];
+    if (b?.pending) arr.push(t("queuePending", { count: b.pending }));
+    if (b?.inProgress) arr.push(t("queueRunning", { count: b.inProgress }));
+    return arr.join(" · ");
+  };
 
   const badgeClass =
     "flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground";
@@ -133,8 +159,8 @@ export function QueueHealth() {
     </>
   );
 
-  // Sem sistemas: cai no dashboard (lista de sistemas).
-  if (systems.length === 0) {
+  // Nenhum sistema com task: badge informativo, cai no dashboard.
+  if (withTasks.length === 0) {
     return (
       <Link to="/dashboard" title={title} className={badgeClass}>
         {inner}
@@ -142,13 +168,14 @@ export function QueueHealth() {
     );
   }
 
-  // Um sistema: link direto para a visão dele, na aba do estado atual.
-  if (systems.length === 1) {
+  // Um único sistema com task: link direto na aba do estado dele.
+  if (withTasks.length === 1) {
+    const s = withTasks[0];
     return (
       <Link
         to="/system/$slug"
-        params={{ slug: systems[0].slug }}
-        search={{ tab: targetTab }}
+        params={{ slug: s.slug }}
+        search={{ tab: tabFor(s.id) }}
         title={title}
         className={badgeClass}
       >
@@ -157,14 +184,14 @@ export function QueueHealth() {
     );
   }
 
-  // Vários sistemas: seletor ali mesmo para escolher qual abrir.
+  // Vários sistemas com task: seletor mostrando o status de cada um.
   return (
     <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
       <PopoverTrigger className={badgeClass} title={title}>
         {inner}
       </PopoverTrigger>
-      <PopoverContent align="end" sideOffset={6} className="w-56 p-1">
-        {systems.map((s) => (
+      <PopoverContent align="end" sideOffset={6} className="w-64 p-1">
+        {withTasks.map((s) => (
           <button
             key={s.id}
             type="button"
@@ -173,7 +200,7 @@ export function QueueHealth() {
               navigate({
                 to: "/system/$slug",
                 params: { slug: s.slug },
-                search: { tab: targetTab },
+                search: { tab: tabFor(s.id) },
               });
             }}
             className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm text-foreground outline-none hover:bg-muted"
@@ -181,7 +208,8 @@ export function QueueHealth() {
             <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-muted text-[10px] font-medium uppercase text-muted-foreground">
               {s.name.slice(0, 1)}
             </span>
-            <span className="truncate">{s.name}</span>
+            <span className="min-w-0 flex-1 truncate">{s.name}</span>
+            <span className="shrink-0 text-xs text-muted-foreground">{statusFor(s.id)}</span>
           </button>
         ))}
       </PopoverContent>
