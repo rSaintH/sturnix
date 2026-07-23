@@ -17,6 +17,8 @@ export const sidebar = {
     language: "Idioma",
     signOut: "Sair",
     sessionEnded: "Sessão encerrada",
+    signingActive: "Chave de assinatura ativa neste dispositivo",
+    signingInactive: "Sem chave de assinatura registrada neste dispositivo",
   },
   en: {
     orgFallback: "Organization",
@@ -36,5 +38,7 @@ export const sidebar = {
     language: "Language",
     signOut: "Sign out",
     sessionEnded: "Session ended",
+    signingActive: "Signing key active on this device",
+    signingInactive: "No signing key registered on this device",
   },
 } as const;

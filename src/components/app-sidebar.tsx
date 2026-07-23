@@ -7,6 +7,7 @@ import {
   Building2,
   Check,
   ChevronsUpDown,
+  KeyRound,
   Languages,
   LayoutGrid,
   LogOut,
@@ -18,9 +19,11 @@ import {
   ShieldCheck,
   Sun,
 } from "lucide-react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/lib/supabase-browser";
+import { getSigningKeyInfo } from "@/lib/signing";
+import { cn } from "@/lib/utils";
 import { getStoredTheme, setStoredTheme, type Theme } from "@/lib/theme";
 import { toast } from "sonner";
 import { useOrg } from "@/hooks/use-org";
@@ -196,16 +199,50 @@ export function AppSidebar() {
           <Languages className="h-4 w-4" />
           <span className="text-xs font-medium uppercase">{locale}</span>
         </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={signOut}
-          aria-label={t("signOut")}
-          className="ml-auto"
-        >
+        <SigningKeyIndicator />
+        <Button variant="ghost" size="icon" onClick={signOut} aria-label={t("signOut")}>
           <LogOut className="h-4 w-4" />
         </Button>
       </div>
     </aside>
+  );
+}
+
+// Indicador do rodapé: verde se a chave deste dispositivo está registrada e
+// usável (não revogada/comprometida) na conta; vermelho caso contrário.
+function SigningKeyIndicator() {
+  const t = useT("sidebar");
+  const { data: ok, isLoading } = useQuery({
+    queryKey: ["device-key-registered"],
+    queryFn: async () => {
+      const info = await getSigningKeyInfo();
+      const { data } = await supabase
+        .from("user_signing_keys")
+        .select("key_id")
+        .eq("key_id", info.keyId)
+        .is("revoked_at", null)
+        .is("compromised_at", null)
+        .maybeSingle();
+      return !!data;
+    },
+  });
+
+  return (
+    <Link
+      to="/security"
+      aria-label={ok ? t("signingActive") : t("signingInactive")}
+      title={ok ? t("signingActive") : t("signingInactive")}
+      className="ml-auto grid h-9 w-9 place-items-center rounded-md text-muted-foreground hover:bg-muted"
+    >
+      <span className="relative">
+        <KeyRound className="h-4 w-4" />
+        <span
+          className={cn(
+            "absolute -right-1 -top-1 h-2 w-2 rounded-full ring-2 ring-background",
+            isLoading ? "bg-muted-foreground/40" : ok ? "bg-status-completed" : "bg-destructive",
+          )}
+        />
+      </span>
+    </Link>
   );
 }
