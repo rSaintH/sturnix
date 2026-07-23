@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { RepoPicker } from "@/components/repo-picker";
 import { DeploymentFavicon } from "@/components/system-deployments";
+import { TaskComposerPanel } from "@/components/task-composer-panel";
 import {
   Dialog,
   DialogContent,
@@ -45,11 +46,20 @@ function SystemPage() {
   const t = useT("system");
   const { locale } = useLocale();
 
+  // Painel acoplado (docked) de nova task. Persistente: fecha só no X ou ao
+  // trocar de aba/sistema. Fora do Cmd+K.
+  const [composerOpen, setComposerOpen] = useState(false);
+
   const setTab = (value: TaskStatus) => {
     // replace: mantém um único registro no histórico, então o "Voltar" do
     // detalhe da tarefa retorna direto para a aba que estava ativa.
     navigate({ search: { tab: value }, replace: true });
   };
+
+  // Fecha o painel ao trocar de sistema ou de aba.
+  useEffect(() => {
+    setComposerOpen(false);
+  }, [slug, tab]);
 
   const { data: system, isLoading: systemLoading } = useQuery({
     queryKey: ["system", activeOrg?.id, slug],
@@ -196,15 +206,19 @@ function SystemPage() {
               }}
             />
           )}
-          <Link to="/new-task" search={{ system: system.slug }}>
-            <Button>
-              <Plus className="mr-1 h-4 w-4" /> {t("newTask")}
-            </Button>
-          </Link>
+          <Button onClick={() => setComposerOpen((v) => !v)}>
+            <Plus className="mr-1 h-4 w-4" /> {t("newTask")}
+          </Button>
         </div>
       </div>
 
-      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+      <div
+        className={
+          composerOpen
+            ? "grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_400px]"
+            : "grid items-start gap-6"
+        }
+      >
         <Tabs value={tab} onValueChange={(v) => setTab(v as TaskStatus)}>
           <TabsList>
             <TabsTrigger value="pending">{t("tabPending")}</TabsTrigger>
@@ -278,6 +292,18 @@ function SystemPage() {
             )}
           </TabsContent>
         </Tabs>
+
+        {composerOpen && (
+          <TaskComposerPanel
+            system={{
+              id: system.id,
+              slug: system.slug,
+              name: system.name,
+              require_signed_task: system.require_signed_task,
+            }}
+            onClose={() => setComposerOpen(false)}
+          />
+        )}
       </div>
     </div>
   );
