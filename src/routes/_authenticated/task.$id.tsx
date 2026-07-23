@@ -295,13 +295,14 @@ function TaskDetail() {
     toast.success(t("promptCopied"));
   };
 
-  // Reassinar só aparece em task pendente cuja assinatura está ausente ou não
-  // confiável, e só para quem pode editá-la (dono ou admin/owner). O botão fica
+  // Reassinar aparece em qualquer task pendente para quem pode editá-la (dono ou
+  // admin/owner). Não dá pra condicionar à "badge não confiável": a badge só
+  // reflete a confiança da CHAVE, não a validade da assinatura — uma task com
+  // conteúdo alterado após assinar fica verde mas falha no claim. O botão fica
   // habilitado apenas com chave confiável (badge verde) neste dispositivo.
-  const sigUntrusted = !task.prompt_sig || (!!sigStatus && sigStatus !== "trusted");
   const canManageTask =
     user?.id === task.user_id || activeRole === "admin" || activeRole === "owner";
-  const canResign = task.status === "pending" && sigUntrusted && canManageTask;
+  const canResign = task.status === "pending" && canManageTask;
 
   const download = async (path: string, fileName: string) => {
     const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(path, 60);
