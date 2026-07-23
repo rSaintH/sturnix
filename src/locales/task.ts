@@ -11,6 +11,14 @@ export const task = {
     signed: "Assinada",
     unsigned: "Não assinada",
     signedUntrusted: "Assinatura não confiável",
+    resign: "Reassinar",
+    resignConfirmTitle: "Reassinar esta task?",
+    resignConfirmDesc:
+      "Ao reassinar, você passa a AVALIZAR este prompt com a sua chave — a assinatura vincula você a ele exatamente como está acima. Revise o conteúdo antes de confirmar; se o prompt tiver sido adulterado, reassinar o torna confiável.",
+    resignAction: "Revisei — reassinar e avalizar",
+    resigned: "Task reassinada",
+    resignNeedsTrusted:
+      "Sua chave de assinatura precisa estar confiável (indicador verde no rodapé). Vá em Segurança.",
     taskAttachments: "Anexos da tarefa ({{count}})",
     agentOutput: "Saída do agente ({{count}})",
     pullRequest: "Pull Request",
@@ -76,6 +84,14 @@ export const task = {
     signed: "Signed",
     unsigned: "Unsigned",
     signedUntrusted: "Untrusted signature",
+    resign: "Re-sign",
+    resignConfirmTitle: "Re-sign this task?",
+    resignConfirmDesc:
+      "Re-signing means you VOUCH for this prompt with your key — the signature binds you to it exactly as shown above. Review the content before confirming; if the prompt was tampered with, re-signing makes it trusted.",
+    resignAction: "Reviewed — re-sign and vouch",
+    resigned: "Task re-signed",
+    resignNeedsTrusted:
+      "Your signing key must be trusted (green indicator in the footer). Go to Security.",
     taskAttachments: "Task attachments ({{count}})",
     agentOutput: "Agent output ({{count}})",
     pullRequest: "Pull Request",

@@ -34,6 +34,7 @@ import {
   ShieldCheck,
   ShieldOff,
   ShieldAlert,
+  PenLine,
 } from "lucide-react";
 import { toast } from "sonner";
 import { format, formatDistanceToNow, type Locale } from "date-fns";
@@ -51,6 +52,9 @@ import {
   AlertDialogAction,
 } from "@/components/ui/alert-dialog";
 import { useOrg } from "@/hooks/use-org";
+import { useAuth } from "@/hooks/use-auth";
+import { useDeviceSigning } from "@/hooks/use-device-signing";
+import { signTask } from "@/lib/signing";
 import { useSystemDeployments } from "@/hooks/use-system-deployments";
 import { DeploymentState } from "@/components/system-deployments";
 
@@ -94,7 +98,9 @@ function TaskDetail() {
   const router = useRouter();
   const canGoBack = useCanGoBack();
   const qc = useQueryClient();
-  const { activeOrg } = useOrg();
+  const { activeOrg, activeRole } = useOrg();
+  const { user } = useAuth();
+  const { isTrusted } = useDeviceSigning();
   const t = useT("task");
 
   const { data: task, isLoading } = useQuery({
@@ -104,7 +110,7 @@ function TaskDetail() {
       const { data, error } = await supabase
         .from("tasks")
         .select(
-          "id, title, prompt, status, priority, agent_name, result_notes, error_message, pr_url, branch, base_commit_sha, commit_sha, git_diff_stat, tokens_used, duration_seconds, files_touched, model, reasoning_effort, created_at, started_at, completed_at, system_id, org_id, prompt_sig, signer_key_id, systems(slug, name, repo)",
+          "id, title, prompt, status, priority, agent_name, result_notes, error_message, pr_url, branch, base_commit_sha, commit_sha, git_diff_stat, tokens_used, duration_seconds, files_touched, model, reasoning_effort, created_at, started_at, completed_at, system_id, org_id, user_id, prompt_sig, signer_key_id, systems(slug, name, repo)",
         )
         .eq("id", id)
         .eq("org_id", activeOrg!.id)
@@ -249,6 +255,37 @@ function TaskDetail() {
     },
   });
 
+  // Reassina o prompt da task pendente com a chave DESTE dispositivo. Só faz
+  // sentido quando a chave está confiável (badge verde) — uma assinatura com
+  // chave não confiável seria recusada de novo no claim. Reassinar = avalizar
+  // o prompt como está; por isso exige revisão humana (dialog de confirmação).
+  const resign = useMutation({
+    mutationFn: async () => {
+      if (!isTrusted) throw new Error(t("resignNeedsTrusted"));
+      const sig = await signTask({
+        org_id: task!.org_id,
+        system_id: task!.system_id,
+        title: task!.title,
+        prompt: task!.prompt,
+      });
+      const { error } = await supabase
+        .from("tasks")
+        .update({
+          prompt_sig: sig.prompt_sig,
+          signer_key_id: sig.signer_key_id,
+          sig_nonce: sig.sig_nonce,
+        })
+        .eq("id", id)
+        .eq("org_id", activeOrg!.id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success(t("resigned"));
+      qc.invalidateQueries({ queryKey: ["task", activeOrg?.id, id] });
+    },
+    onError: (e) => toast.error((e as Error).message),
+  });
+
   if (isLoading || !task) {
     return <Skeleton className="h-96 w-full rounded-lg" />;
   }
@@ -257,6 +294,14 @@ function TaskDetail() {
     navigator.clipboard.writeText(task.prompt);
     toast.success(t("promptCopied"));
   };
+
+  // Reassinar só aparece em task pendente cuja assinatura está ausente ou não
+  // confiável, e só para quem pode editá-la (dono ou admin/owner). O botão fica
+  // habilitado apenas com chave confiável (badge verde) neste dispositivo.
+  const sigUntrusted = !task.prompt_sig || (!!sigStatus && sigStatus !== "trusted");
+  const canManageTask =
+    user?.id === task.user_id || activeRole === "admin" || activeRole === "owner";
+  const canResign = task.status === "pending" && sigUntrusted && canManageTask;
 
   const download = async (path: string, fileName: string) => {
     const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(path, 60);
@@ -371,9 +416,43 @@ function TaskDetail() {
                   </span>
                 )}
               </div>
-              <Button variant="ghost" size="sm" onClick={copyPrompt}>
-                <Copy className="mr-1 h-3.5 w-3.5" /> {t("copy")}
-              </Button>
+              <div className="flex items-center gap-1">
+                {canResign &&
+                  (isTrusted ? (
+                    <AlertDialog>
+                      <AlertDialogTrigger asChild>
+                        <Button variant="ghost" size="sm" disabled={resign.isPending}>
+                          <PenLine className="mr-1 h-3.5 w-3.5" /> {t("resign")}
+                        </Button>
+                      </AlertDialogTrigger>
+                      <AlertDialogContent>
+                        <AlertDialogHeader>
+                          <AlertDialogTitle>{t("resignConfirmTitle")}</AlertDialogTitle>
+                          <AlertDialogDescription>{t("resignConfirmDesc")}</AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                          <AlertDialogCancel>{t("cancel")}</AlertDialogCancel>
+                          <AlertDialogAction onClick={() => resign.mutate()}>
+                            {t("resignAction")}
+                          </AlertDialogAction>
+                        </AlertDialogFooter>
+                      </AlertDialogContent>
+                    </AlertDialog>
+                  ) : (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled
+                      title={t("resignNeedsTrusted")}
+                      className="text-muted-foreground"
+                    >
+                      <PenLine className="mr-1 h-3.5 w-3.5" /> {t("resign")}
+                    </Button>
+                  ))}
+                <Button variant="ghost" size="sm" onClick={copyPrompt}>
+                  <Copy className="mr-1 h-3.5 w-3.5" /> {t("copy")}
+                </Button>
+              </div>
             </div>
             <pre className="overflow-x-auto rounded-lg bg-muted p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap">
               {task.prompt}
