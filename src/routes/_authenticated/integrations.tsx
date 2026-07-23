@@ -94,6 +94,29 @@ function IntegrationsPage() {
     onError: () => toast.error(t("vercelConnectError")),
   });
 
+  // Instalações antigas podem ter account_login/account_type nulos — sem isso
+  // o link "Gerenciar" aponta para a URL de usuário e dá 404 quando é org.
+  // Re-lê a conta no GitHub uma vez e preenche (self-healing, org ou usuário).
+  const refreshInstallations = useMutation({
+    mutationFn: async () => {
+      const { error } = await supabase.functions.invoke("github-app", {
+        body: { action: "refresh_installations", org_id: activeOrg!.id },
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["github-installations"] });
+    },
+  });
+
+  useEffect(() => {
+    if (!activeOrg) return;
+    if (installations.some((i) => !i.account_login) && !refreshInstallations.isPending) {
+      refreshInstallations.mutate();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeOrg, installations]);
+
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get("installed") === "1") {

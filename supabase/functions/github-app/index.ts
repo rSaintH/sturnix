@@ -628,6 +628,75 @@ async function distrustPr(req: Request) {
   return json({ pull_requests: pullRequests, skipped });
 }
 
+// Ação refresh_installations: re-lê no GitHub a conta de cada installation da
+// org e preenche account_login/account_type (instalações antigas gravaram null).
+// Serve org e usuário — o tipo determina a URL de "Gerenciar" no frontend.
+async function refreshInstallations(req: Request) {
+  const authorization = req.headers.get("Authorization") ?? "";
+  const accessToken = authorization.replace(/^Bearer\s+/i, "");
+  if (!accessToken) return json({ error: "unauthorized" }, 401);
+
+  let body: { org_id?: string } = {};
+  try {
+    body = await req.json();
+  } catch {
+    return json({ error: "invalid_json" }, 400);
+  }
+  if (!body.org_id) return json({ error: "org_id_required" }, 400);
+
+  const db = sb();
+  const { data: authData, error: authError } = await db.auth.getUser(accessToken);
+  if (authError || !authData.user) return json({ error: "unauthorized" }, 401);
+
+  const { data: membership } = await db
+    .from("org_members")
+    .select("role")
+    .eq("org_id", body.org_id)
+    .eq("user_id", authData.user.id)
+    .maybeSingle();
+  if (!membership) return json({ error: "forbidden" }, 403);
+
+  const [{ data: installations }, appAuth] = await Promise.all([
+    db
+      .from("github_installations")
+      .select("installation_id, account_login, account_type")
+      .eq("org_id", body.org_id)
+      .order("installed_at"),
+    createAppJwt(db),
+  ]);
+  if (!installations?.length) return json({ installations: [], updated: 0 });
+  if (!appAuth) return json({ error: "github_app_not_configured" }, 503);
+
+  let updated = 0;
+  for (const inst of installations) {
+    const r = await fetch(`https://api.github.com/app/installations/${inst.installation_id}`, {
+      headers: githubHeaders(appAuth.jwt),
+    });
+    if (!r.ok) {
+      console.error("installation details failed", inst.installation_id, r.status);
+      continue;
+    }
+    const detail = (await r.json()) as {
+      account?: { login?: string; type?: "Organization" | "User" };
+    };
+    const login = detail.account?.login ?? null;
+    const type = detail.account?.type ?? null;
+    if (login === inst.account_login && type === inst.account_type) continue;
+    const { error } = await db
+      .from("github_installations")
+      .update({ account_login: login, account_type: type })
+      .eq("installation_id", inst.installation_id);
+    if (!error) updated += 1;
+  }
+
+  const { data: fresh } = await db
+    .from("github_installations")
+    .select("installation_id, account_login, account_type, installed_at")
+    .eq("org_id", body.org_id)
+    .order("installed_at");
+  return json({ installations: fresh ?? [], updated });
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   const url = new URL(req.url);
@@ -649,6 +718,9 @@ Deno.serve(async (req) => {
     }
     if (clonedBody.action === "distrust_pr") {
       return distrustPr(req);
+    }
+    if (clonedBody.action === "refresh_installations") {
+      return refreshInstallations(req);
     }
     return json({ error: "invalid_action" }, 400);
   }
