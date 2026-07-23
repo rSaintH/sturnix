@@ -21,6 +21,7 @@ import {
   AlertDialogAction,
 } from "@/components/ui/alert-dialog";
 import { ApiKeysPanel } from "@/components/api-keys-panel";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { useOrg } from "@/hooks/use-org";
 import { useT } from "@/lib/i18n";
 import { usePageTitle } from "@/lib/page-title";
@@ -106,96 +107,109 @@ function SecurityPage() {
     !!device.data && (keys.data ?? []).some((k) => k.key_id === device.data!.keyId);
 
   return (
-    <div className="max-w-2xl space-y-6">
-      {/* API keys (agentes) */}
-      <ApiKeysPanel />
+    <Tabs defaultValue="api" className="max-w-2xl">
+      <TabsList>
+        <TabsTrigger value="api">{t("tabApiKeys")}</TabsTrigger>
+        <TabsTrigger value="signing">{t("tabSigning")}</TabsTrigger>
+      </TabsList>
 
-      {/* Chaves de assinatura */}
-      <section className="space-y-4 rounded-lg border bg-card p-5">
-        <div className="flex items-center gap-2">
-          <KeyRound className="h-4 w-4 text-muted-foreground" />
-          <h2 className="text-sm font-semibold">{t("keysHeading")}</h2>
-        </div>
-        <p className="text-xs text-muted-foreground">{t("keysIntro")}</p>
+      {/* Chaves de API (queue key dos agentes) */}
+      <TabsContent value="api" className="mt-4">
+        <ApiKeysPanel />
+      </TabsContent>
 
-        <div className="rounded-lg border p-3">
-          <p className="text-sm font-medium">{t("deviceKey")}</p>
-          {device.isLoading ? (
-            <Skeleton className="mt-2 h-4 w-48" />
-          ) : (
-            <>
-              <p className="mt-1 font-mono text-xs text-muted-foreground">
-                {t("keyId")}: {device.data?.keyId}
-              </p>
-              <div className="mt-2 flex items-center gap-2">
-                {isRegistered ? (
-                  <span className="flex items-center gap-1 text-xs font-medium text-status-completed">
-                    <ShieldCheck className="h-3.5 w-3.5" /> {t("registered")}
-                  </span>
-                ) : (
-                  <>
-                    <span className="text-xs text-muted-foreground">{t("notRegistered")}</span>
-                    <Button
-                      size="sm"
-                      onClick={() => register.mutate()}
-                      disabled={register.isPending}
-                    >
-                      {t("register")}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => resetKey.mutate()}
-                      disabled={resetKey.isPending}
-                    >
-                      {t("newDeviceKey")}
-                    </Button>
-                  </>
+      {/* Assinatura de prompt + 2FA */}
+      <TabsContent value="signing" className="mt-4 space-y-6">
+        {/* Chaves de assinatura */}
+        <section className="space-y-4 rounded-lg border bg-card p-5">
+          <div className="flex items-center gap-2">
+            <KeyRound className="h-4 w-4 text-muted-foreground" />
+            <h2 className="text-sm font-semibold">{t("keysHeading")}</h2>
+          </div>
+          <p className="text-xs text-muted-foreground">{t("keysIntro")}</p>
+
+          <div className="rounded-lg border p-3">
+            <p className="text-sm font-medium">{t("deviceKey")}</p>
+            {device.isLoading ? (
+              <Skeleton className="mt-2 h-4 w-48" />
+            ) : (
+              <>
+                <p className="mt-1 font-mono text-xs text-muted-foreground">
+                  {t("keyId")}: {device.data?.keyId}
+                </p>
+                <div className="mt-2 flex items-center gap-2">
+                  {isRegistered ? (
+                    <span className="flex items-center gap-1 text-xs font-medium text-status-completed">
+                      <ShieldCheck className="h-3.5 w-3.5" /> {t("registered")}
+                    </span>
+                  ) : (
+                    <>
+                      <span className="text-xs text-muted-foreground">{t("notRegistered")}</span>
+                      <Button
+                        size="sm"
+                        onClick={() => register.mutate()}
+                        disabled={register.isPending}
+                      >
+                        {t("register")}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => resetKey.mutate()}
+                        disabled={resetKey.isPending}
+                      >
+                        {t("newDeviceKey")}
+                      </Button>
+                    </>
+                  )}
+                </div>
+                {!isRegistered && (
+                  <p className="mt-2 text-xs text-muted-foreground">{t("newDeviceKeyHint")}</p>
                 )}
-              </div>
-              {!isRegistered && (
-                <p className="mt-2 text-xs text-muted-foreground">{t("newDeviceKeyHint")}</p>
-              )}
-            </>
-          )}
-        </div>
+              </>
+            )}
+          </div>
 
-        <div>
-          <p className="mb-2 text-xs font-medium text-muted-foreground">{t("yourKeys")}</p>
-          {keys.isLoading ? (
-            <Skeleton className="h-16 rounded-lg" />
-          ) : (keys.data ?? []).length === 0 ? (
-            <p className="text-sm text-muted-foreground">{t("noKeys")}</p>
-          ) : (
-            <ul className="divide-y rounded-lg border">
-              {(keys.data ?? []).map((k) => (
-                <li key={k.key_id} className="flex items-center justify-between gap-3 px-3 py-2.5">
-                  <div className="min-w-0">
-                    <p className="truncate font-mono text-xs">{k.key_id}</p>
-                    <p className="truncate text-xs text-muted-foreground">
-                      {k.label || "—"}
-                      {k.key_id === device.data?.keyId && ` · ${t("thisDevice")}`}
-                    </p>
-                  </div>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => revoke.mutate(k.key_id)}
-                    disabled={revoke.isPending}
+          <div>
+            <p className="mb-2 text-xs font-medium text-muted-foreground">{t("yourKeys")}</p>
+            {keys.isLoading ? (
+              <Skeleton className="h-16 rounded-lg" />
+            ) : (keys.data ?? []).length === 0 ? (
+              <p className="text-sm text-muted-foreground">{t("noKeys")}</p>
+            ) : (
+              <ul className="divide-y rounded-lg border">
+                {(keys.data ?? []).map((k) => (
+                  <li
+                    key={k.key_id}
+                    className="flex items-center justify-between gap-3 px-3 py-2.5"
                   >
-                    <Trash2 className="mr-1 h-3.5 w-3.5" /> {t("revoke")}
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </section>
+                    <div className="min-w-0">
+                      <p className="truncate font-mono text-xs">{k.key_id}</p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {k.label || "—"}
+                        {k.key_id === device.data?.keyId && ` · ${t("thisDevice")}`}
+                      </p>
+                    </div>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => revoke.mutate(k.key_id)}
+                      disabled={revoke.isPending}
+                    >
+                      <Trash2 className="mr-1 h-3.5 w-3.5" /> {t("revoke")}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </section>
 
-      <OrgKeysSection />
+        <OrgKeysSection />
 
-      <MfaSection />
-    </div>
+        <MfaSection />
+      </TabsContent>
+    </Tabs>
   );
 }
 

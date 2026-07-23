@@ -2,6 +2,8 @@ export const security = {
   pt: {
     title: "Segurança",
     subtitle: "Chave de assinatura deste dispositivo e verificação em duas etapas.",
+    tabApiKeys: "Chaves de API",
+    tabSigning: "Assinatura & 2FA",
     keysHeading: "Chaves de assinatura",
     keysIntro:
       "A privada nunca sai deste navegador. A pública é registrada na sua conta e fixada nos repositórios para o CLI verificar as tarefas.",
@@ -66,6 +68,8 @@ export const security = {
   en: {
     title: "Security",
     subtitle: "This device's signing key and two-factor verification.",
+    tabApiKeys: "API keys",
+    tabSigning: "Signing & 2FA",
     keysHeading: "Signing keys",
     keysIntro:
       "The private key never leaves this browser. The public key is registered to your account and pinned in repositories for the CLI to verify tasks.",
