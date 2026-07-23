@@ -1,6 +1,6 @@
 {
   "name": "workaegis",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "description": "CLI to plug a repository into the Workaegis task queue (docs/WORKAEGIS.md, CLAUDE.md/AGENTS.md, .env).",
   "type": "module",
   "bin": {
