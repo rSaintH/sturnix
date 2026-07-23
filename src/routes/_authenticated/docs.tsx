@@ -247,6 +247,29 @@ curl -X POST -H "X-API-Key: $AQ_KEY" \\
         </details>
       </section>
 
+      <section className="space-y-3">
+        <h2 className="text-lg font-semibold">{t("signingHeading")}</h2>
+        <p className="text-sm text-muted-foreground">{t("signingIntro")}</p>
+
+        <div>
+          <p className="mb-1 text-sm font-medium">{t("signingSyncTitle")}</p>
+          <CodeBlock>{`workaegis keys sync
+git add ${"workaegis.trusted-keys.json"}
+git commit -m "chore(security): sync trusted signing keys"`}</CodeBlock>
+          <p className="mt-1 text-sm text-muted-foreground">{t("signingSyncNote")}</p>
+        </div>
+
+        <div>
+          <p className="mb-1 text-sm font-medium">{t("signingEnrollTitle")}</p>
+          <p className="text-sm text-muted-foreground">{t("signingEnrollNote")}</p>
+        </div>
+
+        <div>
+          <p className="mb-1 text-sm font-medium">{t("signingCompromiseTitle")}</p>
+          <p className="text-sm text-muted-foreground">{t("signingCompromiseNote")}</p>
+        </div>
+      </section>
+
       <section className="space-y-2">
         <h2 className="text-lg font-semibold">{t("claudeRefHeading")}</h2>
         <p className="text-sm text-muted-foreground">

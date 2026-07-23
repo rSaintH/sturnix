@@ -47,6 +47,18 @@ A partir daí, quando eu disser "veja o site" ou "faça as tarefas pendentes", s
     exUpload: "Enviar anexo de saída (diff .patch)",
     exFail: "Falhar",
     exRelease: "Liberar",
+    signingHeading: "Assinatura de prompt & chaves confiáveis",
+    signingIntro:
+      "Camada anti-adulteração sobre o require_pr. A pública que assina as tarefas fica FIXADA no repo (workaegis.trusted-keys.json, commitado e revisado por PR); o CLI verifica a assinatura contra esse pin no claim — offline, sem confiar no servidor. Em systems com “exigir tarefa assinada”, o claim recusa (e devolve à fila, exit 5) tarefa sem assinatura ou com assinatura inválida.",
+    signingSyncTitle: "Fixar as chaves da org no repo (rode e commite)",
+    signingSyncNote:
+      "Gera workaegis.trusted-keys.json com as chaves ativas (trusted) e as comprometidas (untrusted). Commite o arquivo — a revisão do PR é o que aplica a confiança. Rode de novo após rotacionar ou marcar uma chave como comprometida.",
+    signingEnrollTitle: "Registrar o dispositivo que assina",
+    signingEnrollNote:
+      "A privada é gerada não-extraível no navegador (IndexedDB) e nunca sai dele. Registre a pública em /security. A 1ª chave é livre; adicionar/revogar/marcar comprometida exige 2FA (AAL2).",
+    signingCompromiseTitle: "Chave comprometida → distrust",
+    signingCompromiseNote:
+      "Em /security → “Chaves da organização” (admin/owner, com 2FA), marque a chave como comprometida. Ela entra em untrusted e o claim passa a recusá-la mesmo se ainda estiver em trusted (distrust vence). Aplique nos repos com “Abrir PRs de distrust” (auto-PR via GitHub App) OU manualmente com keys sync + commit.",
     claudeRefHeading: "CLAUDE.md / AGENTS.md — referência",
     r1: "Cole este bloco curto no ",
     r2: " ou ",
@@ -108,6 +120,18 @@ From then on, when I say "check the site" or "do the pending tasks", follow docs
     exUpload: "Upload output attachment (diff .patch)",
     exFail: "Fail",
     exRelease: "Release",
+    signingHeading: "Prompt signing & trusted keys",
+    signingIntro:
+      "Anti-tampering layer on top of require_pr. The public key that signs tasks is PINNED in the repo (workaegis.trusted-keys.json, committed and reviewed via PR); the CLI verifies the signature against that pin at claim time — offline, without trusting the server. On systems that “require signed tasks”, claim refuses (and returns to the queue, exit 5) any task that is unsigned or has an invalid signature.",
+    signingSyncTitle: "Pin the org keys in the repo (run and commit)",
+    signingSyncNote:
+      "Generates workaegis.trusted-keys.json with the active keys (trusted) and compromised ones (untrusted). Commit the file — the PR review is what applies trust. Re-run after rotating or marking a key compromised.",
+    signingEnrollTitle: "Register the signing device",
+    signingEnrollNote:
+      "The private key is generated non-extractable in the browser (IndexedDB) and never leaves it. Register the public key at /security. The 1st key is free; adding/revoking/marking compromised requires 2FA (AAL2).",
+    signingCompromiseTitle: "Compromised key → distrust",
+    signingCompromiseNote:
+      "In /security → “Organization keys” (admin/owner, with 2FA), mark the key as compromised. It goes into untrusted and claim refuses it even if still in trusted (distrust wins). Apply it to the repos with “Open distrust PRs” (auto-PR via GitHub App) OR manually with keys sync + commit.",
     claudeRefHeading: "CLAUDE.md / AGENTS.md — reference",
     r1: "Paste this short block into the project's ",
     r2: " or ",
