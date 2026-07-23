@@ -20,6 +20,7 @@ import {
   AlertDialogCancel,
   AlertDialogAction,
 } from "@/components/ui/alert-dialog";
+import { ApiKeysPanel } from "@/components/api-keys-panel";
 import { useOrg } from "@/hooks/use-org";
 import { useT } from "@/lib/i18n";
 import { usePageTitle } from "@/lib/page-title";
@@ -106,6 +107,9 @@ function SecurityPage() {
 
   return (
     <div className="max-w-2xl space-y-6">
+      {/* API keys (agentes) */}
+      <ApiKeysPanel />
+
       {/* Chaves de assinatura */}
       <section className="space-y-4 rounded-lg border bg-card p-5">
         <div className="flex items-center gap-2">

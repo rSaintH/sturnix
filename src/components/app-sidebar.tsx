@@ -7,7 +7,6 @@ import {
   Building2,
   Check,
   ChevronsUpDown,
-  KeyRound,
   Languages,
   LayoutGrid,
   LogOut,
@@ -35,13 +34,17 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-const navItems = [
+// Grupo de escopo de SISTEMA (filtrado pelo seletor da topbar).
+const systemNav = [
   { to: "/activity", labelKey: "activity", icon: Activity },
-  { to: "/api-keys", labelKey: "keys", icon: KeyRound },
   { to: "/insights", labelKey: "insights", icon: BarChart3 },
   { to: "/deployments", labelKey: "deployments", icon: Rocket },
-  { to: "/integrations", labelKey: "integrations", icon: Plug },
+] as const;
+
+// Grupo de conta/organização (não é escopo de sistema).
+const accountNav = [
   { to: "/security", labelKey: "security", icon: ShieldCheck },
+  { to: "/integrations", labelKey: "integrations", icon: Plug },
   { to: "/docs", labelKey: "docs", icon: BookOpen },
 ] as const;
 
@@ -144,7 +147,25 @@ export function AppSidebar() {
             {t("systems")}
           </Link>
         )}
-        {navItems.map((item) => {
+        {systemNav.map((item) => {
+          const Icon = item.icon;
+          return (
+            <Link
+              key={item.to}
+              to={item.to}
+              className="flex items-center gap-2.5 rounded-md px-2.5 py-2 text-[13px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              activeProps={{ className: "bg-muted text-foreground" }}
+            >
+              <Icon className="h-4 w-4 shrink-0" />
+              {t(item.labelKey)}
+            </Link>
+          );
+        })}
+
+        {/* Divisória: acima é escopo de sistema; abaixo é conta/organização. */}
+        <div className="mx-2.5 my-1.5 h-px bg-border" />
+
+        {accountNav.map((item) => {
           const Icon = item.icon;
           return (
             <Link

@@ -7,7 +7,7 @@ import {
   BookOpen,
   Building2,
   Check,
-  KeyRound,
+  ShieldCheck,
   LayoutGrid,
   Plug,
   Plus,
@@ -77,7 +77,7 @@ export function CommandPalette() {
     { key: "activity", icon: Activity, to: "/activity" as const },
     { key: "insights", icon: BarChart3, to: "/insights" as const },
     { key: "deployments", icon: Rocket, to: "/deployments" as const },
-    { key: "keys", icon: KeyRound, to: "/api-keys" as const },
+    { key: "security", icon: ShieldCheck, to: "/security" as const },
     { key: "integrations", icon: Plug, to: "/integrations" as const },
     { key: "docs", icon: BookOpen, to: "/docs" as const },
   ];

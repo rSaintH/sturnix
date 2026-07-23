@@ -1,9 +1,10 @@
-import { useMatchRoute, useNavigate, useParams, useSearch } from "@tanstack/react-router";
+import { useLocation, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { ChevronsUpDown, LayoutGrid, Plus } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useOrg } from "@/hooks/use-org";
+import { useSystemFilter } from "@/hooks/use-system-filter";
 import { supabase } from "@/lib/supabase-browser";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
@@ -30,18 +31,27 @@ export function AppTopbar() {
   const t = useT("topbar");
   const navigate = useNavigate();
   const { activeOrg } = useOrg();
+  const { systemFilter, setSystemFilter } = useSystemFilter();
   const params = useParams({ strict: false });
   const search = useSearch({ strict: false });
-  const matchRoute = useMatchRoute();
-  const onDeployments = !!matchRoute({ to: "/deployments" });
-  const activeSlug = onDeployments
-    ? (search as { system?: string }).system
-    : (params as { slug?: string }).slug;
+  const location = useLocation();
+  // Páginas de escopo de sistema filtradas pelo seletor (sem navegar).
+  const FILTERABLE = ["/activity", "/insights", "/deployments"];
+  const onFilterablePage = FILTERABLE.some((p) => location.pathname.startsWith(p));
+  const slugParam = (params as { slug?: string }).slug;
+  // Sistema exibido no seletor: o da rota /system/$slug, senão o filtro global.
+  const activeSlug = slugParam ?? systemFilter ?? undefined;
   const currentTab =
-    activeSlug && TASK_STATUSES.includes(search.tab as TaskStatus)
+    slugParam && TASK_STATUSES.includes(search.tab as TaskStatus)
       ? (search.tab as TaskStatus)
       : "pending";
   const centerTitle = usePageTitleValue();
+
+  // Ao abrir a página de um sistema, sincroniza o filtro global com o slug da
+  // rota, para o seletor refletir e as outras abas herdarem a seleção.
+  useEffect(() => {
+    if (slugParam && slugParam !== systemFilter) setSystemFilter(slugParam);
+  }, [slugParam, systemFilter, setSystemFilter]);
 
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -82,11 +92,10 @@ export function AppTopbar() {
       active: !activeSystem,
       leading: <LayoutGrid className="h-4 w-4 shrink-0 text-muted-foreground" />,
       onSelect: () => {
-        if (onDeployments) {
-          navigate({ to: "/deployments", search: {} });
-        } else {
-          navigate({ to: "/dashboard" });
-        }
+        setSystemFilter(null);
+        // Nas abas filtráveis, só troca o filtro (fica na página). Fora delas,
+        // "todos" leva ao dashboard (lista de sistemas).
+        if (!onFilterablePage) navigate({ to: "/dashboard" });
         close();
       },
     },
@@ -100,9 +109,9 @@ export function AppTopbar() {
         </span>
       ),
       onSelect: () => {
-        if (onDeployments) {
-          navigate({ to: "/deployments", search: { system: s.slug } });
-        } else {
+        setSystemFilter(s.slug);
+        // Nas abas filtráveis, só filtra. Fora delas, abre a visão do sistema.
+        if (!onFilterablePage) {
           navigate({ to: "/system/$slug", params: { slug: s.slug }, search: { tab: currentTab } });
         }
         close();

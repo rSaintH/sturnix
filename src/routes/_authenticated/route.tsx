@@ -5,6 +5,7 @@ import { AppTopbar } from "@/components/app-topbar";
 import { CommandPalette } from "@/components/command-palette";
 import { PageTitleProvider } from "@/lib/page-title";
 import { OrgProvider, useOrg } from "@/hooks/use-org";
+import { SystemFilterProvider } from "@/hooks/use-system-filter";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export const Route = createFileRoute("/_authenticated")({
@@ -22,7 +23,9 @@ export const Route = createFileRoute("/_authenticated")({
 function AuthLayout() {
   return (
     <OrgProvider>
-      <AuthenticatedContent />
+      <SystemFilterProvider>
+        <AuthenticatedContent />
+      </SystemFilterProvider>
     </OrgProvider>
   );
 }

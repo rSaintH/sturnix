@@ -1,7 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { GitBranch, RefreshCw } from "lucide-react";
-import { z } from "zod";
 import { supabase } from "@/lib/supabase-browser";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -9,12 +8,12 @@ import { DeploymentFavicon, DeploymentsBody } from "@/components/system-deployme
 import { useSystemDeployments } from "@/hooks/use-system-deployments";
 import { latestProductionDeployment } from "@/lib/deployments";
 import { useOrg } from "@/hooks/use-org";
+import { useSystemFilter } from "@/hooks/use-system-filter";
 import { useT } from "@/lib/i18n";
 import { usePageTitle } from "@/lib/page-title";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/deployments")({
-  validateSearch: z.object({ system: z.string().optional() }),
   component: DeploymentsPage,
 });
 
@@ -24,7 +23,7 @@ function DeploymentsPage() {
   const t = useT("deployments");
   usePageTitle(t("title"));
   const { activeOrg } = useOrg();
-  const { system: activeSlug } = Route.useSearch();
+  const { systemFilter: activeSlug } = useSystemFilter();
 
   const { data: systems, isLoading } = useQuery({
     queryKey: ["deployments-systems", activeOrg?.id],

@@ -262,7 +262,7 @@ function GettingStarted({
       done: apiKeysCount > 0,
       title: t("gsStep2Title"),
       desc: t("gsStep2Desc"),
-      cta: { to: "/api-keys" as const, label: t("gsStep2Cta"), icon: KeyRound },
+      cta: { to: "/security" as const, label: t("gsStep2Cta"), icon: KeyRound },
     },
     {
       done: tasksTotal > 0,

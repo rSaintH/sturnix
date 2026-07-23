@@ -22,6 +22,7 @@ import {
 } from "recharts";
 import { useStatusLabel, type TaskStatus } from "@/components/status-badge";
 import { useOrg } from "@/hooks/use-org";
+import { useSystemFilter } from "@/hooks/use-system-filter";
 import { useT } from "@/lib/i18n";
 import { usePageTitle } from "@/lib/page-title";
 
@@ -72,7 +73,7 @@ function InsightsPage() {
   usePageTitle(t("title"));
   const statusLabel = useStatusLabel();
   const { activeOrg } = useOrg();
-  const [systemId, setSystemId] = useState<string>("all");
+  const { systemFilter } = useSystemFilter();
   const [apiKeyId, setApiKeyId] = useState<string>("all");
   const [period, setPeriod] = useState<string>("30");
 
@@ -95,6 +96,11 @@ function InsightsPage() {
       return (data ?? []) as SystemRow[];
     },
   });
+
+  // Sistema filtrado vem do seletor global da topbar (slug → id).
+  const systemId = systemFilter
+    ? ((systems ?? []).find((s) => s.slug === systemFilter)?.id ?? "all")
+    : "all";
 
   const { data: tasks, isLoading } = useQuery({
     queryKey: ["insights-tasks", activeOrg?.id, period],
@@ -238,19 +244,6 @@ function InsightsPage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap gap-2">
-        <Select value={systemId} onValueChange={setSystemId}>
-          <SelectTrigger className="w-56">
-            <SelectValue placeholder={t("systemPlaceholder")} />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">{t("allSystems")}</SelectItem>
-            {(systems ?? []).map((s) => (
-              <SelectItem key={s.id} value={s.id}>
-                {s.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
         <Select value={apiKeyId} onValueChange={setApiKeyId}>
           <SelectTrigger className="w-56">
             <SelectValue placeholder={t("apiKeyPlaceholder")} />

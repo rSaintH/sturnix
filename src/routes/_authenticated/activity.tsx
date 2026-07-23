@@ -15,6 +15,7 @@ import { ptBR, enUS } from "date-fns/locale";
 import { supabase } from "@/lib/supabase-browser";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useOrg } from "@/hooks/use-org";
+import { useSystemFilter } from "@/hooks/use-system-filter";
 import { useT, useLocale } from "@/lib/i18n";
 import { usePageTitle } from "@/lib/page-title";
 
@@ -54,21 +55,23 @@ function ActivityPage() {
   const { locale } = useLocale();
   const dfLocale = locale === "pt" ? ptBR : enUS;
   const { activeOrg } = useOrg();
+  const { systemFilter } = useSystemFilter();
   const qc = useQueryClient();
 
   const { data, isLoading } = useQuery({
-    queryKey: ["activity", activeOrg?.id],
+    queryKey: ["activity", activeOrg?.id, systemFilter],
     enabled: !!activeOrg,
     queryFn: async () => {
-      const { data, error } = await supabase
+      // systems!inner permite filtrar pelo slug do sistema (filtro global).
+      let query = supabase
         .from("task_events")
         .select(
-          "id, event, detail, created_at, task_id, tasks!inner(id, title, org_id, systems(slug, name))",
+          "id, event, detail, created_at, task_id, tasks!inner(id, title, org_id, systems!inner(slug, name))",
         )
         .eq("tasks.org_id", activeOrg!.id)
-        .in("event", MILESTONE_EVENTS)
-        .order("created_at", { ascending: false })
-        .limit(100);
+        .in("event", MILESTONE_EVENTS);
+      if (systemFilter) query = query.eq("tasks.systems.slug", systemFilter);
+      const { data, error } = await query.order("created_at", { ascending: false }).limit(100);
       if (error) throw error;
       return (data ?? []) as unknown as ActivityRow[];
     },
