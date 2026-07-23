@@ -31,10 +31,12 @@ function ApiKeysPage() {
   const t = useT("apiKeys");
   usePageTitle(t("title"));
   const qc = useQueryClient();
-  const { activeOrg } = useOrg();
+  const { activeOrg, activeRole } = useOrg();
   const [name, setName] = useState("");
   const [open, setOpen] = useState(false);
   const [showKey, setShowKey] = useState<string | null>(null);
+
+  const isAdmin = activeRole === "admin" || activeRole === "owner";
 
   const { data, isLoading } = useQuery({
     queryKey: ["api-keys", activeOrg?.id],
@@ -42,11 +44,27 @@ function ApiKeysPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("api_keys")
-        .select("id, name, key_prefix, revoked, created_at, last_used_at")
+        .select("id, name, key_prefix, revoked, created_at, last_used_at, user_id")
         .eq("org_id", activeOrg!.id)
         .order("created_at", { ascending: false });
       if (error) throw error;
       return data;
+    },
+  });
+
+  // Admin/owner enxergam o dono (email) de cada chave da org. Member não
+  // precisa (só vê as próprias) — a query só roda para admin.
+  const { data: memberEmails } = useQuery({
+    queryKey: ["org-member-emails", activeOrg?.id],
+    enabled: !!activeOrg && isAdmin,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("org_members_with_email", {
+        p_org: activeOrg!.id,
+      });
+      if (error) throw error;
+      const map: Record<string, string> = {};
+      for (const m of data ?? []) map[m.user_id] = m.email;
+      return map;
     },
   });
 
@@ -138,6 +156,7 @@ function ApiKeysPage() {
             <thead className="border-b text-left text-xs uppercase text-muted-foreground">
               <tr>
                 <th className="px-4 py-2">{t("colName")}</th>
+                {isAdmin && <th className="px-4 py-2">{t("colOwner")}</th>}
                 <th className="px-4 py-2">{t("colPrefix")}</th>
                 <th className="px-4 py-2">{t("colCreated")}</th>
                 <th className="px-4 py-2">{t("colLastUsed")}</th>
@@ -158,6 +177,11 @@ function ApiKeysPage() {
                       )}
                     </div>
                   </td>
+                  {isAdmin && (
+                    <td className="px-4 py-3 text-muted-foreground">
+                      {memberEmails?.[k.user_id] ?? t("unknownOwner")}
+                    </td>
+                  )}
                   <td className="px-4 py-3 font-mono text-xs">{k.key_prefix}…</td>
                   <td className="px-4 py-3 text-muted-foreground">
                     {format(new Date(k.created_at), "dd/MM/yyyy", { locale: ptBR })}
