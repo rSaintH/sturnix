@@ -36,6 +36,13 @@ export const security = {
     mfaVerifiedOk: "2FA verificado.",
     mfaRemovedOk: "2FA removido.",
     cancel: "Cancelar",
+    orgKeysHeading: "Chaves da organização",
+    orgKeysIntro:
+      "Chaves de assinatura de todos os membros da organização. Visível apenas para admins e owners.",
+    orgKeysEmpty: "Nenhuma chave de assinatura na organização.",
+    orgKeysOwner: "Dono",
+    orgKeysStatusActive: "ativa",
+    orgKeysStatusRevoked: "revogada",
   },
   en: {
     title: "Security",
@@ -74,5 +81,11 @@ export const security = {
     mfaVerifiedOk: "2FA verified.",
     mfaRemovedOk: "2FA removed.",
     cancel: "Cancel",
+    orgKeysHeading: "Organization keys",
+    orgKeysIntro: "Signing keys of all organization members. Visible to admins and owners only.",
+    orgKeysEmpty: "No signing keys in the organization.",
+    orgKeysOwner: "Owner",
+    orgKeysStatusActive: "active",
+    orgKeysStatusRevoked: "revoked",
   },
 } as const;

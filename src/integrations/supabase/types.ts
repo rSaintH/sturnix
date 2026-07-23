@@ -595,6 +595,17 @@ export type Database = {
         Args: { p_org: string };
         Returns: { created_at: string; email: string; role: string; user_id: string }[];
       };
+      org_signing_keys: {
+        Args: { p_org: string };
+        Returns: {
+          key_id: string;
+          user_id: string;
+          email: string;
+          label: string | null;
+          created_at: string;
+          revoked_at: string | null;
+        }[];
+      };
       org_role: { Args: { p_org: string }; Returns: string };
     };
     Enums: {

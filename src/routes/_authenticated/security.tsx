@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { KeyRound, ShieldCheck, Trash2 } from "lucide-react";
+import { Building2, KeyRound, ShieldCheck, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase-browser";
 import { getSigningKeyInfo } from "@/lib/signing";
@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useOrg } from "@/hooks/use-org";
 import { useT } from "@/lib/i18n";
 import { usePageTitle } from "@/lib/page-title";
 
@@ -153,8 +154,69 @@ function SecurityPage() {
         </div>
       </section>
 
+      <OrgKeysSection />
+
       <MfaSection />
     </div>
+  );
+}
+
+// Chaves de assinatura de toda a org — só admin/owner. Lê via RPC SECURITY
+// DEFINER org_signing_keys (valida is_org_admin no servidor).
+function OrgKeysSection() {
+  const t = useT("security");
+  const { activeOrg, activeRole } = useOrg();
+  const isAdmin = activeRole === "admin" || activeRole === "owner";
+
+  const orgKeys = useQuery({
+    queryKey: ["org-signing-keys", activeOrg?.id],
+    enabled: !!activeOrg && isAdmin,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("org_signing_keys", { p_org: activeOrg!.id });
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
+  if (!isAdmin) return null;
+
+  return (
+    <section className="space-y-4 rounded-lg border bg-card p-5">
+      <div className="flex items-center gap-2">
+        <Building2 className="h-4 w-4 text-muted-foreground" />
+        <h2 className="text-sm font-semibold">{t("orgKeysHeading")}</h2>
+      </div>
+      <p className="text-xs text-muted-foreground">{t("orgKeysIntro")}</p>
+
+      {orgKeys.isLoading ? (
+        <Skeleton className="h-16 rounded-lg" />
+      ) : (orgKeys.data ?? []).length === 0 ? (
+        <p className="text-sm text-muted-foreground">{t("orgKeysEmpty")}</p>
+      ) : (
+        <ul className="divide-y rounded-lg border">
+          {(orgKeys.data ?? []).map((k) => (
+            <li key={k.key_id} className="flex items-center justify-between gap-3 px-3 py-2.5">
+              <div className="min-w-0">
+                <p className="truncate text-sm">{k.email}</p>
+                <p className="truncate font-mono text-xs text-muted-foreground">
+                  {k.key_id}
+                  {k.label ? ` · ${k.label}` : ""}
+                </p>
+              </div>
+              {k.revoked_at ? (
+                <span className="shrink-0 rounded bg-destructive/15 px-1.5 py-0.5 text-xs text-destructive">
+                  {t("orgKeysStatusRevoked")}
+                </span>
+              ) : (
+                <span className="shrink-0 rounded bg-status-completed/15 px-1.5 py-0.5 text-xs text-status-completed">
+                  {t("orgKeysStatusActive")}
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
