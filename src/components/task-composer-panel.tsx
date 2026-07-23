@@ -130,7 +130,7 @@ export function TaskComposerPanel({
   });
 
   return (
-    <aside className="flex flex-col rounded-lg border bg-card">
+    <aside className="flex flex-col rounded-lg border bg-card duration-300 ease-out animate-in fade-in slide-in-from-right-16 xl:-mr-6 xl:rounded-r-none xl:border-r-0">
       <div className="flex items-center justify-between border-b px-4 py-3">
         <h2 className="text-sm font-semibold">{t("title")}</h2>
         <Button variant="ghost" size="icon" onClick={onClose} aria-label={t("cancel")}>

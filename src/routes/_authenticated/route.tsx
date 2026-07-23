@@ -47,7 +47,7 @@ function AuthenticatedContent() {
         <PageTitleProvider>
           <div className="flex min-w-0 flex-1 flex-col">
             <AppTopbar />
-            <main className="flex-1 px-6 py-6">
+            <main className="flex-1 overflow-x-clip px-6 py-6">
               {loading ? <Skeleton className="h-64 w-full rounded-lg" /> : <Outlet />}
             </main>
           </div>
