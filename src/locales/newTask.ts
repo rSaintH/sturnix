@@ -20,6 +20,12 @@ export const newTask = {
     cancel: "Cancelar",
     creating: "Criando…",
     submit: "Criar tarefa",
+    signRequiredTitle: "Este sistema exige tarefas assinadas",
+    signNoSupport:
+      "Este navegador não suporta assinatura Ed25519. Use um navegador moderno (Chrome, Edge, Firefox recentes) para criar tarefas neste sistema.",
+    signNotRegistered:
+      "Este dispositivo ainda não está registrado para assinar. Registre-o em /security antes de criar tarefas neste sistema.",
+    signGoToSecurity: "Registrar dispositivo",
   },
   en: {
     notAuthenticated: "Not authenticated",
@@ -42,5 +48,11 @@ export const newTask = {
     cancel: "Cancel",
     creating: "Creating…",
     submit: "Create task",
+    signRequiredTitle: "This system requires signed tasks",
+    signNoSupport:
+      "This browser does not support Ed25519 signing. Use a modern browser (recent Chrome, Edge, Firefox) to create tasks in this system.",
+    signNotRegistered:
+      "This device is not registered for signing yet. Register it at /security before creating tasks in this system.",
+    signGoToSecurity: "Register device",
   },
 } as const;

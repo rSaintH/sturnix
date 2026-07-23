@@ -117,6 +117,23 @@ export async function signTask(fields: {
   return { prompt_sig: bytesToB64(sig), signer_key_id: key.keyId, sig_nonce: nonce };
 }
 
+// Probe de suporte a Ed25519 no WebCrypto (cacheado). Alguns navegadores antigos
+// não implementam a curva — nesses, não dá para assinar neste dispositivo.
+let ed25519Cache: Promise<boolean> | null = null;
+export function ed25519Supported(): Promise<boolean> {
+  if (!ed25519Cache) {
+    ed25519Cache = (async () => {
+      try {
+        await crypto.subtle.generateKey({ name: "Ed25519" }, false, ["sign", "verify"]);
+        return true;
+      } catch {
+        return false;
+      }
+    })();
+  }
+  return ed25519Cache;
+}
+
 export type SigningKeyInfo = { keyId: string; spkiB64: string };
 
 export async function getSigningKeyInfo(): Promise<SigningKeyInfo> {
