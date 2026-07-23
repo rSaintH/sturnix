@@ -146,6 +146,7 @@ function NewTask() {
       // navegador. Se não der (2º dispositivo sem 2FA, ou browser sem Ed25519), a
       // task vai sem assinatura — systems que exigem assinado a recusam no claim.
       let sig: Partial<TaskSignature> = {};
+      let keyRegistered = false;
       try {
         const info = await getSigningKeyInfo();
         const { data: existing } = await supabase
@@ -161,11 +162,13 @@ function NewTask() {
             label: navigator.userAgent.slice(0, 80),
           });
           if (regErr) throw regErr;
+          keyRegistered = true;
         }
         sig = await signTask({ org_id: activeOrg!.id, system_id: systemId, title, prompt });
       } catch (e) {
         console.warn("Workaegis: task criada sem assinatura.", e);
       }
+      if (keyRegistered) toast.success(t("deviceKeyRegistered"));
 
       const { data: task, error } = await supabase
         .from("tasks")
