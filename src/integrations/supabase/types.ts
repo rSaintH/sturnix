@@ -237,6 +237,7 @@ export type Database = {
       };
       user_signing_keys: {
         Row: {
+          compromised_at: string | null;
           created_at: string;
           key_id: string;
           label: string | null;
@@ -245,6 +246,7 @@ export type Database = {
           user_id: string;
         };
         Insert: {
+          compromised_at?: string | null;
           created_at?: string;
           key_id: string;
           label?: string | null;
@@ -253,6 +255,7 @@ export type Database = {
           user_id: string;
         };
         Update: {
+          compromised_at?: string | null;
           created_at?: string;
           key_id?: string;
           label?: string | null;
@@ -604,7 +607,12 @@ export type Database = {
           label: string | null;
           created_at: string;
           revoked_at: string | null;
+          compromised_at: string | null;
         }[];
+      };
+      mark_signing_key_compromised: {
+        Args: { p_org: string; p_key_id: string };
+        Returns: undefined;
       };
       org_role: { Args: { p_org: string }; Returns: string };
     };

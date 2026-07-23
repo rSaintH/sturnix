@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Building2, KeyRound, ShieldCheck, Trash2 } from "lucide-react";
+import { Building2, KeyRound, ShieldCheck, ShieldOff, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase-browser";
 import { getSigningKeyInfo } from "@/lib/signing";
@@ -9,6 +9,17 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  AlertDialog,
+  AlertDialogTrigger,
+  AlertDialogContent,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogCancel,
+  AlertDialogAction,
+} from "@/components/ui/alert-dialog";
 import { useOrg } from "@/hooks/use-org";
 import { useT } from "@/lib/i18n";
 import { usePageTitle } from "@/lib/page-title";
@@ -165,6 +176,7 @@ function SecurityPage() {
 // DEFINER org_signing_keys (valida is_org_admin no servidor).
 function OrgKeysSection() {
   const t = useT("security");
+  const qc = useQueryClient();
   const { activeOrg, activeRole } = useOrg();
   const isAdmin = activeRole === "admin" || activeRole === "owner";
 
@@ -176,6 +188,23 @@ function OrgKeysSection() {
       if (error) throw error;
       return data ?? [];
     },
+  });
+
+  // Marcar comprometida: RPC valida is_org_admin + AAL2 no servidor. Sem AAL2 a
+  // RPC falha e orientamos o admin a verificar o 2FA na seção abaixo.
+  const markCompromised = useMutation({
+    mutationFn: async (keyId: string) => {
+      const { error } = await supabase.rpc("mark_signing_key_compromised", {
+        p_org: activeOrg!.id,
+        p_key_id: keyId,
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success(t("orgKeysMarkedOk"));
+      qc.invalidateQueries({ queryKey: ["org-signing-keys", activeOrg?.id] });
+    },
+    onError: () => toast.error(t("orgKeysMarkNeeds2fa")),
   });
 
   if (!isAdmin) return null;
@@ -203,15 +232,45 @@ function OrgKeysSection() {
                   {k.label ? ` · ${k.label}` : ""}
                 </p>
               </div>
-              {k.revoked_at ? (
-                <span className="shrink-0 rounded bg-destructive/15 px-1.5 py-0.5 text-xs text-destructive">
-                  {t("orgKeysStatusRevoked")}
-                </span>
-              ) : (
-                <span className="shrink-0 rounded bg-status-completed/15 px-1.5 py-0.5 text-xs text-status-completed">
-                  {t("orgKeysStatusActive")}
-                </span>
-              )}
+              <div className="flex shrink-0 items-center gap-2">
+                {k.compromised_at ? (
+                  <span className="rounded bg-destructive/15 px-1.5 py-0.5 text-xs font-medium text-destructive">
+                    {t("orgKeysStatusCompromised")}
+                  </span>
+                ) : k.revoked_at ? (
+                  <span className="rounded bg-destructive/15 px-1.5 py-0.5 text-xs text-destructive">
+                    {t("orgKeysStatusRevoked")}
+                  </span>
+                ) : (
+                  <>
+                    <span className="rounded bg-status-completed/15 px-1.5 py-0.5 text-xs text-status-completed">
+                      {t("orgKeysStatusActive")}
+                    </span>
+                    <AlertDialog>
+                      <AlertDialogTrigger asChild>
+                        <Button variant="ghost" size="sm" className="text-destructive">
+                          <ShieldOff className="mr-1 h-3.5 w-3.5" /> {t("orgKeysMark")}
+                        </Button>
+                      </AlertDialogTrigger>
+                      <AlertDialogContent>
+                        <AlertDialogHeader>
+                          <AlertDialogTitle>{t("orgKeysMarkTitle")}</AlertDialogTitle>
+                          <AlertDialogDescription>{t("orgKeysMarkDesc")}</AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                          <AlertDialogCancel>{t("cancel")}</AlertDialogCancel>
+                          <AlertDialogAction
+                            onClick={() => markCompromised.mutate(k.key_id)}
+                            disabled={markCompromised.isPending}
+                          >
+                            {t("orgKeysMarkConfirm")}
+                          </AlertDialogAction>
+                        </AlertDialogFooter>
+                      </AlertDialogContent>
+                    </AlertDialog>
+                  </>
+                )}
+              </div>
             </li>
           ))}
         </ul>

@@ -192,15 +192,22 @@ Deno.serve(async (req) => {
     if (req.method === "GET" && path === "/signing-keys") {
       const { data: members } = await sb.from("org_members").select("user_id").eq("org_id", orgId);
       const userIds = (members ?? []).map((m) => m.user_id as string);
-      if (userIds.length === 0) return json({ keys: [] });
+      if (userIds.length === 0) return json({ keys: [], untrusted: [] });
       const { data: keys, error } = await sb
         .from("user_signing_keys")
-        .select("key_id, public_key, label, user_id")
-        .in("user_id", userIds)
-        .is("revoked_at", null);
+        .select("key_id, public_key, label, user_id, revoked_at, compromised_at")
+        .in("user_id", userIds);
       if (error) return json({ error: error.message }, 500);
+      // trusted = ativas (não revogadas, não comprometidas).
+      // untrusted = comprometidas — o CLI recusa o claim delas (distrust vence).
       const out = [] as Array<Record<string, unknown>>;
+      const untrusted = [] as string[];
       for (const k of keys ?? []) {
+        if (k.compromised_at) {
+          untrusted.push(k.key_id as string);
+          continue;
+        }
+        if (k.revoked_at) continue;
         out.push({
           key_id: k.key_id,
           public_key: k.public_key,
@@ -208,7 +215,7 @@ Deno.serve(async (req) => {
           email: await emailForUser(sb, k.user_id as string),
         });
       }
-      return json({ keys: out });
+      return json({ keys: out, untrusted });
     }
 
     // GET /tasks

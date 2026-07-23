@@ -536,7 +536,10 @@ function readTrustedKeys() {
     const doc = JSON.parse(readFileSync(p, "utf8"));
     const map = new Map();
     for (const k of doc.keys ?? []) map.set(k.key_id, k);
-    return map;
+    // Lista de não-confiáveis (chaves comprometidas). Distrust vence: se a key
+    // estiver aqui, o claim é recusado mesmo que também esteja em keys.
+    const untrusted = new Set(doc.untrusted ?? []);
+    return { map, untrusted };
   } catch {
     return null;
   }
@@ -574,7 +577,14 @@ function verifyTaskSignature(task, flags) {
       reason: `no ${TRUSTED_KEYS_FILE} found in the repo — run 'workaegis keys sync' and commit it`,
     };
   }
-  const entry = trusted.get(task.signer_key_id);
+  // Distrust vence: chave comprometida é recusada mesmo se ainda estiver em keys.
+  if (trusted.untrusted.has(task.signer_key_id)) {
+    return {
+      ok: false,
+      reason: `signer key ${task.signer_key_id} is marked COMPROMISED (untrusted) in ${TRUSTED_KEYS_FILE}`,
+    };
+  }
+  const entry = trusted.map.get(task.signer_key_id);
   if (!entry) {
     return { ok: false, reason: `signer key ${task.signer_key_id} is not in ${TRUSTED_KEYS_FILE}` };
   }
@@ -652,10 +662,15 @@ async function cmdKeysSync(flags) {
     process.exitCode = status === 401 ? 1 : status;
     return;
   }
-  const doc = { version: 1, keys: body.keys ?? [] };
+  const doc = { version: 1, keys: body.keys ?? [], untrusted: body.untrusted ?? [] };
   const dest = join(process.cwd(), TRUSTED_KEYS_FILE);
   writeFileSync(dest, JSON.stringify(doc, null, 2) + "\n");
-  console.log(`${c.green("✓")} ${TRUSTED_KEYS_FILE}: ${doc.keys.length} key(s) written.`);
+  const nUntrusted = doc.untrusted.length;
+  console.log(
+    `${c.green("✓")} ${TRUSTED_KEYS_FILE}: ${doc.keys.length} key(s)` +
+      (nUntrusted ? `, ${nUntrusted} compromised (untrusted)` : "") +
+      " written.",
+  );
   info("Commit this file so the agent can verify signatures offline (review it in the PR).");
 }
 

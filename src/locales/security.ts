@@ -43,6 +43,14 @@ export const security = {
     orgKeysOwner: "Dono",
     orgKeysStatusActive: "ativa",
     orgKeysStatusRevoked: "revogada",
+    orgKeysStatusCompromised: "comprometida",
+    orgKeysMark: "Marcar como comprometida",
+    orgKeysMarkTitle: "Marcar chave como comprometida?",
+    orgKeysMarkDesc:
+      "A chave entra na lista de não-confiáveis. Após rodar 'workaegis keys sync' e commitar o arquivo nos repositórios, o CLI passa a recusar tarefas assinadas por ela. Ação exige 2FA e não pode ser desfeita.",
+    orgKeysMarkConfirm: "Marcar comprometida",
+    orgKeysMarkedOk: "Chave marcada como comprometida.",
+    orgKeysMarkNeeds2fa: "Marcar exige 2FA verificado. Habilite/verifique o 2FA abaixo.",
   },
   en: {
     title: "Security",
@@ -87,5 +95,13 @@ export const security = {
     orgKeysOwner: "Owner",
     orgKeysStatusActive: "active",
     orgKeysStatusRevoked: "revoked",
+    orgKeysStatusCompromised: "compromised",
+    orgKeysMark: "Mark as compromised",
+    orgKeysMarkTitle: "Mark key as compromised?",
+    orgKeysMarkDesc:
+      "The key goes into the untrusted list. After running 'workaegis keys sync' and committing the file to the repositories, the CLI refuses tasks signed by it. This action requires 2FA and cannot be undone.",
+    orgKeysMarkConfirm: "Mark compromised",
+    orgKeysMarkedOk: "Key marked as compromised.",
+    orgKeysMarkNeeds2fa: "Marking requires verified 2FA. Enable/verify 2FA below.",
   },
 } as const;
