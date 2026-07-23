@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Building2, KeyRound, ShieldCheck, ShieldOff, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase-browser";
-import { getSigningKeyInfo } from "@/lib/signing";
+import { getSigningKeyInfo, resetSigningKey } from "@/lib/signing";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -68,8 +68,20 @@ function SecurityPage() {
     onSuccess: () => {
       toast.success(t("registerOk"));
       qc.invalidateQueries({ queryKey: ["my-signing-keys"] });
+      qc.invalidateQueries({ queryKey: ["device-key-registered"] });
     },
     onError: () => toast.error(t("registered2fa")),
+  });
+
+  // Gera um par NOVO neste navegador (a chave atual foi revogada/comprometida).
+  const resetKey = useMutation({
+    mutationFn: () => resetSigningKey(),
+    onSuccess: () => {
+      toast.success(t("deviceKeyReset"));
+      qc.invalidateQueries({ queryKey: ["device-signing-key"] });
+      qc.invalidateQueries({ queryKey: ["device-key-registered"] });
+    },
+    onError: (e) => toast.error((e as Error).message),
   });
 
   const revoke = useMutation({
@@ -126,9 +138,20 @@ function SecurityPage() {
                     >
                       {t("register")}
                     </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => resetKey.mutate()}
+                      disabled={resetKey.isPending}
+                    >
+                      {t("newDeviceKey")}
+                    </Button>
                   </>
                 )}
               </div>
+              {!isRegistered && (
+                <p className="mt-2 text-xs text-muted-foreground">{t("newDeviceKeyHint")}</p>
+              )}
             </>
           )}
         </div>

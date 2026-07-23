@@ -20,6 +20,10 @@ export const security = {
     revokeNeeds2fa: "Revogar exige 2FA verificado. Habilite/verifique o 2FA abaixo.",
     revoked: "Chave revogada.",
     registerOk: "Dispositivo registrado.",
+    newDeviceKey: "Gerar nova chave",
+    newDeviceKeyHint:
+      "Se a chave deste dispositivo foi revogada ou comprometida, gere uma nova antes de registrar.",
+    deviceKeyReset: "Nova chave gerada neste dispositivo.",
     mfaHeading: "Verificação em duas etapas (2FA)",
     mfaIntro: "Necessária para adicionar/revogar chaves de assinatura.",
     mfaLevel: "Nível atual",
@@ -79,6 +83,10 @@ export const security = {
     revokeNeeds2fa: "Revoking requires verified 2FA. Enable/verify 2FA below.",
     revoked: "Key revoked.",
     registerOk: "Device registered.",
+    newDeviceKey: "Generate new key",
+    newDeviceKeyHint:
+      "If this device's key was revoked or compromised, generate a new one before registering.",
+    deviceKeyReset: "New key generated on this device.",
     mfaHeading: "Two-factor authentication (2FA)",
     mfaIntro: "Required to add/revoke signing keys.",
     mfaLevel: "Current level",

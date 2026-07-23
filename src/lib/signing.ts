@@ -79,6 +79,20 @@ export async function getOrCreateSigningKey(): Promise<StoredKey> {
   return record;
 }
 
+// Descarta a chave do dispositivo e gera um par NOVO. Usado quando a chave
+// atual foi revogada/comprometida — como a privada é fixa por navegador
+// (IndexedDB), sem isso o dispositivo ficaria preso numa chave inutilizável.
+export async function resetSigningKey(): Promise<StoredKey> {
+  const db = await openDb();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE, "readwrite");
+    tx.objectStore(STORE).delete(RECORD_KEY);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+  return getOrCreateSigningKey();
+}
+
 // Payload canônico — DEVE bater byte a byte com o do CLI (packages/cli).
 export function canonicalPayload(fields: {
   org_id: string;
