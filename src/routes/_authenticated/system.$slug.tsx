@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { RepoPicker } from "@/components/repo-picker";
-import { DeploymentFavicon, SystemDeploymentsPanel } from "@/components/system-deployments";
+import { DeploymentFavicon } from "@/components/system-deployments";
 import {
   Dialog,
   DialogContent,
@@ -278,8 +278,6 @@ function SystemPage() {
             )}
           </TabsContent>
         </Tabs>
-
-        <SystemDeploymentsPanel orgId={activeOrg?.id} systemId={system.id} repo={system.repo} />
       </div>
     </div>
   );
