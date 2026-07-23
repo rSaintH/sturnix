@@ -67,7 +67,7 @@ function NewTask() {
   const requireSigned = !!selectedSystem?.require_signed_task;
 
   // Estado da chave de assinatura deste dispositivo.
-  const { noSupport, wouldSignUntrusted, isTrusted, status } = useDeviceSigning();
+  const { noSupport, wouldSignUntrusted, isTrusted, status, needsStepUp } = useDeviceSigning();
 
   // Bloqueia se:
   // - assinaria com chave revogada/comprometida (badge ficaria vermelha) — SEMPRE; ou
@@ -332,16 +332,36 @@ function NewTask() {
                   ? t("signUntrusted")
                   : noSupport
                     ? t("signNoSupport")
-                    : t("signNotRegistered")}
+                    : needsStepUp
+                      ? t("signNeeds2fa")
+                      : t("signNotRegistered")}
               </p>
               {!noSupport && (
                 <Link
                   to="/security"
                   className="inline-block font-medium underline underline-offset-2"
                 >
-                  {t("signGoToSecurity")}
+                  {needsStepUp ? t("signEnable2fa") : t("signGoToSecurity")}
                 </Link>
               )}
+            </div>
+          </div>
+        )}
+
+        {/* Não-bloqueante: system não exige assinatura, mas a task sairá SEM
+            assinar porque registrar a chave deste dispositivo exige 2FA. */}
+        {!signBlocked && needsStepUp && (
+          <div className="flex items-start gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-4 text-amber-700 dark:text-amber-400">
+            <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0" />
+            <div className="space-y-1 text-sm">
+              <p className="font-medium">{t("signUnsignedTitle")}</p>
+              <p className="opacity-90">{t("signUnsigned")}</p>
+              <Link
+                to="/security"
+                className="inline-block font-medium underline underline-offset-2"
+              >
+                {t("signEnable2fa")}
+              </Link>
             </div>
           </div>
         )}

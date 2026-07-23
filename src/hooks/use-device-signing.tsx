@@ -29,18 +29,35 @@ export function useDeviceSigning() {
     },
   });
 
+  // Nível de garantia da sessão (aal1/aal2). Registrar QUALQUER chave de
+  // assinatura exige AAL2 (RLS) — sem 2FA, o auto-registro no create falha.
+  const aal = useQuery({
+    queryKey: ["session-aal"],
+    queryFn: async (): Promise<"aal1" | "aal2"> => {
+      const { data } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+      return data?.currentLevel === "aal2" ? "aal2" : "aal1";
+    },
+  });
+
   const supportedVal = supported.data; // undefined enquanto carrega
   const statusVal = status.data;
+  const aalVal = aal.data;
 
   // Assinaria com chave não confiável (revogada/comprometida) → badge vermelha.
   const wouldSignUntrusted =
     supportedVal !== false && (statusVal === "revoked" || statusVal === "compromised");
 
+  // Dispositivo consegue assinar (Ed25519 ok) mas ainda não tem chave registrada
+  // e a sessão não é AAL2 → o auto-registro no create falha. Precisa subir p/ 2FA.
+  const needsStepUp = supportedVal !== false && statusVal === "unregistered" && aalVal === "aal1";
+
   return {
     supported: supportedVal,
     status: statusVal,
+    aal: aalVal,
     noSupport: supportedVal === false,
     wouldSignUntrusted,
+    needsStepUp,
     // Dispositivo não consegue produzir assinatura CONFIÁVEL agora.
     // (unregistered ainda pode virar trusted no create via auto-registro.)
     isTrusted: statusVal === "trusted",

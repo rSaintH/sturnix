@@ -30,6 +30,12 @@ export const newTask = {
     signUntrustedTitle: "Chave de assinatura não confiável",
     signUntrusted:
       "A chave deste dispositivo foi revogada ou comprometida. Gere uma nova em /security antes de criar tarefas — a assinatura sairia inválida.",
+    signNeeds2fa:
+      "Registrar a chave deste dispositivo exige verificação em duas etapas (2FA). Ative a 2FA em Segurança para poder assinar tarefas neste sistema.",
+    signUnsignedTitle: "Tarefa será criada sem assinatura",
+    signUnsigned:
+      "Sem 2FA não é possível registrar a chave deste dispositivo, então esta tarefa será criada SEM assinatura. Ative a 2FA em Segurança para assiná-la.",
+    signEnable2fa: "Ativar 2FA",
   },
   en: {
     notAuthenticated: "Not authenticated",
@@ -62,5 +68,11 @@ export const newTask = {
     signUntrustedTitle: "Untrusted signing key",
     signUntrusted:
       "This device's key was revoked or compromised. Generate a new one at /security before creating tasks — the signature would be invalid.",
+    signNeeds2fa:
+      "Registering this device's signing key requires two-factor authentication (2FA). Enable 2FA in Security to sign tasks in this system.",
+    signUnsignedTitle: "Task will be created unsigned",
+    signUnsigned:
+      "Without 2FA this device's signing key can't be registered, so this task will be created UNSIGNED. Enable 2FA in Security to sign it.",
+    signEnable2fa: "Enable 2FA",
   },
 } as const;

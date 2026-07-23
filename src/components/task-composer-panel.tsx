@@ -41,7 +41,7 @@ export function TaskComposerPanel({
   const removeFile = (i: number) => setFiles((prev) => prev.filter((_, idx) => idx !== i));
 
   // Estado da chave de assinatura deste dispositivo.
-  const { noSupport, wouldSignUntrusted, isTrusted } = useDeviceSigning();
+  const { noSupport, wouldSignUntrusted, isTrusted, needsStepUp } = useDeviceSigning();
   const blockRequire = system.require_signed_task && (noSupport || !isTrusted);
   const signBlocked = wouldSignUntrusted || blockRequire;
 
@@ -248,16 +248,34 @@ export function TaskComposerPanel({
                   ? t("signUntrusted")
                   : noSupport
                     ? t("signNoSupport")
-                    : t("signNotRegistered")}
+                    : needsStepUp
+                      ? t("signNeeds2fa")
+                      : t("signNotRegistered")}
               </p>
               {!noSupport && (
                 <Link
                   to="/security"
                   className="inline-block font-medium underline underline-offset-2"
                 >
-                  {t("signGoToSecurity")}
+                  {needsStepUp ? t("signEnable2fa") : t("signGoToSecurity")}
                 </Link>
               )}
+            </div>
+          </div>
+        )}
+
+        {!signBlocked && needsStepUp && (
+          <div className="flex items-start gap-2.5 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-amber-700 dark:text-amber-400">
+            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
+            <div className="space-y-1 text-xs">
+              <p className="font-medium">{t("signUnsignedTitle")}</p>
+              <p className="opacity-90">{t("signUnsigned")}</p>
+              <Link
+                to="/security"
+                className="inline-block font-medium underline underline-offset-2"
+              >
+                {t("signEnable2fa")}
+              </Link>
             </div>
           </div>
         )}
