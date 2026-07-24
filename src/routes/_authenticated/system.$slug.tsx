@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { RepoPicker } from "@/components/repo-picker";
-import { DeploymentFavicon } from "@/components/system-deployments";
+import { SystemFavicon } from "@/components/system-deployments";
 import { TaskComposerPanel } from "@/components/task-composer-panel";
 import {
   Dialog,
@@ -25,8 +25,6 @@ import { ptBR, enUS } from "date-fns/locale";
 import { toast } from "sonner";
 import { useOrg } from "@/hooks/use-org";
 import { useT, useLocale } from "@/lib/i18n";
-import { useSystemDeployments } from "@/hooks/use-system-deployments";
-import { latestProductionDeployment } from "@/lib/deployments";
 
 const TAB_VALUES: TaskStatus[] = ["pending", "in_progress", "in_review", "completed", "failed"];
 
@@ -84,13 +82,6 @@ function SystemPage() {
       setActiveOrg(system.org_id);
     }
   }, [system, activeOrg, setActiveOrg]);
-
-  const deploymentsQuery = useSystemDeployments({
-    orgId: activeOrg?.id,
-    systemId: system?.id,
-    repo: system?.repo,
-  });
-  const productionDeployment = latestProductionDeployment(deploymentsQuery.data);
 
   const { data: tasks, isLoading } = useQuery({
     queryKey: ["tasks", activeOrg?.id, "system", system?.id],
@@ -176,11 +167,7 @@ function SystemPage() {
             / {system.slug}
           </div>
           <div className="mt-1 flex items-center gap-2.5">
-            <DeploymentFavicon
-              deployment={productionDeployment}
-              name={system.name}
-              className="h-8 w-8"
-            />
+            <SystemFavicon repo={system.repo} name={system.name} className="h-8 w-8" />
             <h1 className="text-2xl font-semibold tracking-tight">{system.name}</h1>
           </div>
           {system.description && (

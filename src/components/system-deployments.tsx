@@ -1,11 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
 import { ExternalLink, GitBranch, RefreshCw, Rocket, ScrollText } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { enUS, ptBR } from "date-fns/locale";
-import { supabase } from "@/lib/supabase-browser";
-import { useOrg } from "@/hooks/use-org";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -15,22 +12,20 @@ import {
 } from "@/hooks/use-system-deployments";
 import { useLocale, useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { deploymentFaviconUrl, latestProductionDeployment } from "@/lib/deployments";
+import { deploymentFaviconUrl, systemIconUrl } from "@/lib/deployments";
 
-export function DeploymentFavicon({
-  deployment,
+// Badge de ícone: mostra a imagem `src`; se faltar ou falhar, cai na inicial.
+function FaviconBadge({
+  src,
   name,
   className,
 }: {
-  deployment: SystemDeployment | undefined;
+  src: string | null;
   name: string;
   className?: string;
 }) {
-  const src = deploymentFaviconUrl(deployment);
   const [failed, setFailed] = useState(false);
-
   useEffect(() => setFailed(false), [src]);
-
   return (
     <span
       className={cn(
@@ -53,41 +48,31 @@ export function DeploymentFavicon({
   );
 }
 
-// Favicon de um sistema para listas (sidebar, command palette, breadcrumb).
-// LÊ a tabela system_deployments (SELECT barato, cacheado) em vez de disparar
-// o sync via edge function — importante porque a sidebar fica sempre montada.
-// A tabela é mantida fresca pelos syncs do dashboard/página do sistema.
-export function SystemFavicon({
-  systemId,
+export function DeploymentFavicon({
+  deployment,
   name,
   className,
 }: {
-  systemId: string;
+  deployment: SystemDeployment | undefined;
   name: string;
   className?: string;
 }) {
-  const { activeOrg } = useOrg();
-  const { data } = useQuery({
-    queryKey: ["system-deployments-cached", activeOrg?.id, systemId],
-    enabled: !!activeOrg?.id && !!systemId,
-    staleTime: 300_000,
-    queryFn: async () => {
-      const { data } = await supabase
-        .from("system_deployments")
-        .select("environment, state, environment_url, created_at")
-        .eq("org_id", activeOrg!.id)
-        .eq("system_id", systemId)
-        .order("created_at", { ascending: false });
-      return (data ?? []) as unknown as SystemDeployment[];
-    },
-  });
-  return (
-    <DeploymentFavicon
-      deployment={latestProductionDeployment(data)}
-      name={name}
-      className={className}
-    />
-  );
+  return <FaviconBadge src={deploymentFaviconUrl(deployment)} name={name} className={className} />;
+}
+
+// Ícone de um sistema para listas (sidebar, command palette, breadcrumb, cards).
+// Usa o avatar do dono do repo no GitHub — público e estável, sem depender de
+// deploy alcançável. Fallback na inicial do nome.
+export function SystemFavicon({
+  repo,
+  name,
+  className,
+}: {
+  repo: string | null | undefined;
+  name: string;
+  className?: string;
+}) {
+  return <FaviconBadge src={systemIconUrl(repo)} name={name} className={className} />;
 }
 
 function statePresentation(state: string, t: ReturnType<typeof useT<"deployments">>) {

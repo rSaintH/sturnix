@@ -15,9 +15,8 @@ import {
 import { useOrg } from "@/hooks/use-org";
 import { usePageTitle } from "@/lib/page-title";
 import { useT } from "@/lib/i18n";
-import { DeploymentFavicon, DeploymentState } from "@/components/system-deployments";
+import { DeploymentState, SystemFavicon } from "@/components/system-deployments";
 import { useSystemDeployments } from "@/hooks/use-system-deployments";
-import { latestProductionDeployment } from "@/lib/deployments";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   component: Dashboard,
@@ -196,7 +195,6 @@ function SystemCard({ system, counts }: { system: SystemRow; counts: Counts }) {
     repo: system.repo,
   });
   const latestDeployment = deploymentsQuery.data?.[0];
-  const productionDeployment = latestProductionDeployment(deploymentsQuery.data);
   return (
     <Link
       to="/system/$slug"
@@ -206,11 +204,7 @@ function SystemCard({ system, counts }: { system: SystemRow; counts: Counts }) {
     >
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
-          <DeploymentFavicon
-            deployment={productionDeployment}
-            name={system.name}
-            className="h-10 w-10"
-          />
+          <SystemFavicon repo={system.repo} name={system.name} className="h-10 w-10" />
           <div className="min-w-0">
             <h3 className="truncate font-semibold">{system.name}</h3>
             <p className="mt-0.5 truncate text-xs text-muted-foreground">{system.slug}</p>

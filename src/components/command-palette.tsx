@@ -28,7 +28,7 @@ import { useT } from "@/lib/i18n";
 import { PALETTE_EVENT } from "@/lib/command-palette-bus";
 import { SystemFavicon } from "@/components/system-deployments";
 
-type SystemOption = { id: string; name: string; slug: string };
+type SystemOption = { id: string; name: string; slug: string; repo: string | null };
 
 // Command palette global (Cmd/Ctrl+K): navegação, ações e troca de org/sistema.
 export function CommandPalette() {
@@ -60,7 +60,7 @@ export function CommandPalette() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("systems")
-        .select("id, name, slug")
+        .select("id, name, slug, repo")
         .eq("org_id", activeOrg!.id)
         .order("created_at", { ascending: false });
       if (error) throw error;
@@ -125,7 +125,7 @@ export function CommandPalette() {
                   )
                 }
               >
-                <SystemFavicon systemId={s.id} name={s.name} className="h-5 w-5 text-[10px]" />
+                <SystemFavicon repo={s.repo} name={s.name} className="h-5 w-5 text-[10px]" />
                 {s.name}
               </CommandItem>
             ))}

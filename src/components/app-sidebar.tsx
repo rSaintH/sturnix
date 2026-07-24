@@ -66,7 +66,7 @@ export function AppSidebar() {
     queryFn: async () => {
       const { data } = await supabase
         .from("systems")
-        .select("id, name")
+        .select("id, name, repo")
         .eq("org_id", activeOrg!.id)
         .eq("slug", activeSlug!)
         .maybeSingle();
@@ -154,7 +154,7 @@ export function AppSidebar() {
           >
             {activeSystem ? (
               <SystemFavicon
-                systemId={activeSystem.id}
+                repo={activeSystem.repo}
                 name={activeSystem.name}
                 className="h-4 w-4 shrink-0 text-[9px]"
               />

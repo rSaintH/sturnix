@@ -12,11 +12,18 @@ function asHttpUrl(value: string | null | undefined) {
 
 export function deploymentFaviconUrl(deployment: SystemDeployment | undefined) {
   const url = asHttpUrl(deployment?.environment_url);
-  if (!url) return null;
-  // Serviço do Google resolve o favicon real do host (segue <link rel="icon">,
-  // PNG, etc.) com fallback próprio — bem mais confiável que chutar /favicon.ico,
-  // que 404a na maioria dos sites.
-  return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(url.hostname)}&sz=64`;
+  return url ? new URL("/favicon.ico", url).toString() : null;
+}
+
+// Ícone do sistema a partir do dono do repo no GitHub (`owner/name`). É o avatar
+// da org/usuário dono — público, estável e sem auth. Preferido ao favicon do
+// deploy: URLs Vercel são hashadas por deploy (o Google não indexa) e podem
+// estar atrás de Deployment Protection (o favicon real fica inalcançável).
+export function systemIconUrl(repo: string | null | undefined) {
+  if (!repo) return null;
+  const owner = repo.split("/")[0]?.trim();
+  if (!owner) return null;
+  return `https://github.com/${encodeURIComponent(owner)}.png?size=64`;
 }
 
 export function latestProductionDeployment(deployments: SystemDeployment[] | undefined) {

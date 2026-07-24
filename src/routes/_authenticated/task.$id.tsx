@@ -377,7 +377,7 @@ function TaskDetail() {
                 search={{ tab: task.status as TaskStatus }}
                 className="inline-flex items-center gap-1 align-middle hover:underline"
               >
-                <SystemFavicon systemId={task.system_id} name={sys.name} className="h-4 w-4" />
+                <SystemFavicon repo={sysRepo} name={sys.name} className="h-4 w-4" />
                 {sys.name}
               </Link>
             </>
