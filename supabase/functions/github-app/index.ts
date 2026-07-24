@@ -710,6 +710,72 @@ async function refreshInstallations(req: Request) {
   return json({ installations: fresh ?? [], updated });
 }
 
+// Caminho fixo do favicon dentro de cada repo. Convenção do projeto: todo repo
+// serve o favicon em public/favicon.png. Se o arquivo não existir/estiver
+// inacessível, caímos no avatar do dono do repo.
+const FAVICON_PATH = "public/favicon.png";
+
+function ownerAvatarRedirect(repo: string | null | undefined) {
+  const owner = repo?.split("/")[0]?.trim();
+  const location = owner
+    ? `https://github.com/${encodeURIComponent(owner)}.png?size=64`
+    : null;
+  return location
+    ? new Response(null, {
+        status: 302,
+        headers: { Location: location, "Cache-Control": "public, max-age=3600" },
+      })
+    : new Response("not found", { status: 404 });
+}
+
+// GET /favicon?system_id=...&org_id=... — favicon REAL do app, lido do repo
+// privado via Contents API com o token da instalação (contents:read). Público
+// e sem auth de usuário (serve como <img src>); expõe só o arquivo do caminho
+// fixo, nunca um path arbitrário. Miss → 302 para o avatar do dono.
+async function serveFavicon(url: URL) {
+  const systemId = url.searchParams.get("system_id");
+  const orgId = url.searchParams.get("org_id");
+  if (!systemId || !orgId) return new Response("missing params", { status: 400 });
+
+  const db = sb();
+  const [{ data: system }, { data: installations }, appAuth] = await Promise.all([
+    db.from("systems").select("repo").eq("id", systemId).eq("org_id", orgId).maybeSingle(),
+    db
+      .from("github_installations")
+      .select("installation_id")
+      .eq("org_id", orgId)
+      .order("installed_at"),
+    createAppJwt(db),
+  ]);
+
+  const repo = system?.repo ?? null;
+  const [owner, repository, ...extra] = (repo ?? "").split("/");
+  if (!owner || !repository || extra.length || !installations?.length || !appAuth) {
+    return ownerAvatarRedirect(repo);
+  }
+
+  const contentsUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repository)}/contents/${FAVICON_PATH}`;
+  for (const installation of installations) {
+    const token = await createInstallationToken(appAuth.jwt, installation.installation_id);
+    if (!token) continue;
+    const res = await fetch(contentsUrl, {
+      headers: { ...githubHeaders(token), Accept: "application/vnd.github.raw" },
+    });
+    if (res.status === 404 || res.status === 403) continue;
+    if (!res.ok) continue;
+    const bytes = await res.arrayBuffer();
+    return new Response(bytes, {
+      status: 200,
+      headers: {
+        "Content-Type": "image/png",
+        "Cache-Control": "public, max-age=86400",
+        "Access-Control-Allow-Origin": "*",
+      },
+    });
+  }
+  return ownerAvatarRedirect(repo);
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   const url = new URL(req.url);
@@ -736,6 +802,11 @@ Deno.serve(async (req) => {
       return refreshInstallations(req);
     }
     return json({ error: "invalid_action" }, 400);
+  }
+
+  // GET /favicon?system_id=...&org_id=... — favicon real do app (público).
+  if (req.method === "GET" && path === "/favicon") {
+    return serveFavicon(url);
   }
 
   // GET /callback?code=...&state=<origin do site>::<org_id>

@@ -204,7 +204,7 @@ function SystemCard({ system, counts }: { system: SystemRow; counts: Counts }) {
     >
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
-          <SystemFavicon repo={system.repo} name={system.name} className="h-10 w-10" />
+          <SystemFavicon systemId={system.id} name={system.name} className="h-10 w-10" />
           <div className="min-w-0">
             <h3 className="truncate font-semibold">{system.name}</h3>
             <p className="mt-0.5 truncate text-xs text-muted-foreground">{system.slug}</p>

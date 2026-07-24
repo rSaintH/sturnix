@@ -3,6 +3,8 @@ import { Link } from "@tanstack/react-router";
 import { ExternalLink, GitBranch, RefreshCw, Rocket, ScrollText } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { enUS, ptBR } from "date-fns/locale";
+import { SUPABASE_URL } from "@/lib/supabase-browser";
+import { useOrg } from "@/hooks/use-org";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -12,7 +14,7 @@ import {
 } from "@/hooks/use-system-deployments";
 import { useLocale, useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { deploymentFaviconUrl, systemIconUrl } from "@/lib/deployments";
+import { deploymentFaviconUrl } from "@/lib/deployments";
 
 // Badge de ícone: mostra a imagem `src`; se faltar ou falhar, cai na inicial.
 function FaviconBadge({
@@ -61,18 +63,24 @@ export function DeploymentFavicon({
 }
 
 // Ícone de um sistema para listas (sidebar, command palette, breadcrumb, cards).
-// Usa o avatar do dono do repo no GitHub — público e estável, sem depender de
-// deploy alcançável. Fallback na inicial do nome.
+// Aponta para a edge function github-app/favicon, que lê o favicon REAL do repo
+// (public/favicon.png) com o token da instalação e, se não achar, redireciona
+// para o avatar do dono. Fallback final (rede falhou) na inicial do nome.
 export function SystemFavicon({
-  repo,
+  systemId,
   name,
   className,
 }: {
-  repo: string | null | undefined;
+  systemId: string | null | undefined;
   name: string;
   className?: string;
 }) {
-  return <FaviconBadge src={systemIconUrl(repo)} name={name} className={className} />;
+  const { activeOrg } = useOrg();
+  const src =
+    systemId && activeOrg?.id
+      ? `${SUPABASE_URL}/functions/v1/github-app/favicon?system_id=${encodeURIComponent(systemId)}&org_id=${encodeURIComponent(activeOrg.id)}`
+      : null;
+  return <FaviconBadge src={src} name={name} className={className} />;
 }
 
 function statePresentation(state: string, t: ReturnType<typeof useT<"deployments">>) {

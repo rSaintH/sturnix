@@ -167,7 +167,7 @@ function SystemPage() {
             / {system.slug}
           </div>
           <div className="mt-1 flex items-center gap-2.5">
-            <SystemFavicon repo={system.repo} name={system.name} className="h-8 w-8" />
+            <SystemFavicon systemId={system.id} name={system.name} className="h-8 w-8" />
             <h1 className="text-2xl font-semibold tracking-tight">{system.name}</h1>
           </div>
           {system.description && (

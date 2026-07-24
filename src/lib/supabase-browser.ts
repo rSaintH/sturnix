@@ -39,6 +39,9 @@ function getSupabaseConfig() {
 
 const { url, key } = getSupabaseConfig();
 
+// URL base do projeto Supabase (para montar endpoints de edge functions em <img> etc.).
+export const SUPABASE_URL = url;
+
 export const supabase = createClient<Database>(url, key, {
   global: {
     fetch: createSupabaseFetch(key),
