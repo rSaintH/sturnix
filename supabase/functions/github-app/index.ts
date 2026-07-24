@@ -723,7 +723,9 @@ function ownerAvatarRedirect(repo: string | null | undefined) {
   return location
     ? new Response(null, {
         status: 302,
-        headers: { Location: location, "Cache-Control": "public, max-age=3600" },
+        // Cache curto: se o repo ganhar public/favicon.png depois, o ícone real
+        // aparece em minutos em vez de ficar preso no avatar por muito tempo.
+        headers: { Location: location, "Cache-Control": "public, max-age=600" },
       })
     : new Response("not found", { status: 404 });
 }
