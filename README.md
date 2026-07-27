@@ -26,29 +26,32 @@ in_progress ──fail──▶ failed        in_progress ──release──▶
 - Em sistemas com `require_pr = true`, o `complete` exige `pr_url` (senão
   422). A tarefa fica `in_review` e a edge function `github-webhook` conclui
   quando o PR é mergeado; PR fechado sem merge devolve a tarefa à fila.
+- Ao concluir diretamente ou abrir o PR, o `agent-api` envia ao criador da
+  tarefa um email pelo Resend com um botão para abrir a task no Sturnix.
 - O contrato completo da API, exemplos de curl e os templates de
   CLAUDE.md/AGENTS.md (por projeto e orquestrador global) estão na página
   `/docs` do site.
 
 ## Edge functions
 
-| Função | Autenticação | Papel |
-|---|---|---|
-| `agent-api` | header `X-API-Key` (chave `aq_...` gerada em /api-keys) | API dos agentes: systems, tasks, claim, complete, fail, release, output-attachment |
-| `github-webhook` | HMAC `X-Hub-Signature-256` | Recebe eventos `pull_request`/`installation` e transiciona as tarefas |
-| `github-app` | redirects do GitHub (manifest flow) | Cria/registra o GitHub App e a instalação |
+| Função           | Autenticação                                            | Papel                                                                              |
+| ---------------- | ------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `agent-api`      | header `X-API-Key` (chave `aq_...` gerada em /api-keys) | API dos agentes: systems, tasks, claim, complete, fail, release, output-attachment |
+| `github-webhook` | HMAC `X-Hub-Signature-256`                              | Recebe eventos `pull_request`/`installation` e transiciona as tarefas              |
+| `github-app`     | redirects do GitHub (manifest flow)                     | Cria/registra o GitHub App e a instalação                                          |
 
 Deploy: `supabase functions deploy agent-api github-webhook github-app`.
 
 ## Secrets (Supabase → Edge Functions → Secrets)
 
-| Secret | Uso |
-|---|---|
+| Secret                  | Uso                                                                          |
+| ----------------------- | ---------------------------------------------------------------------------- |
 | `GITHUB_WEBHOOK_SECRET` | (opcional se usar o GitHub App) valida a assinatura HMAC de webhooks manuais |
-| `GMAIL_USER` | (fase de notificações — ainda não implementada) conta Gmail remetente |
-| `GMAIL_APP_PASSWORD` | (fase de notificações — ainda não implementada) App Password do Gmail; exige 2FA ativado na conta Google para gerar em https://myaccount.google.com/apppasswords |
+| `RESEND_API_KEY`        | Envio de emails transacionais pelo Resend                                    |
+| `RESEND_FROM`           | Remetente em domínio verificado, por exemplo `Sturnix <noreply@sturnix.run>` |
+| `SITE_ORIGIN`           | Origem pública usada nos links dos emails, por exemplo `https://sturnix.run` |
 
-Defina com: `supabase secrets set GITHUB_WEBHOOK_SECRET=<valor>`.
+Defina secrets com `supabase secrets set NOME=<valor>`.
 
 ## Integração GitHub
 

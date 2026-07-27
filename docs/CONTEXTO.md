@@ -86,8 +86,8 @@ pode pertencer a várias orgs).
   sessão em [use-org.tsx](../src/hooks/use-org.tsx)) insere o membro se o email
   estiver **confirmado** (`auth.users.email_confirmed_at`) e não houver bloqueio.
 - Remoção de membro passa pelo RPC `remove_org_member` (delete + bloqueio atômicos).
-- Secrets da função: `RESEND_API_KEY`, `RESEND_FROM` (remetente em domínio
-  verificado no Resend) e `SITE_ORIGIN` (link de volta na página de confirmação).
+- Secrets usados por `org-domain` e `agent-api`: `RESEND_API_KEY`, `RESEND_FROM`
+  (remetente em domínio verificado no Resend) e `SITE_ORIGIN` (origem dos links).
 
 ## 5. Tabelas de negócio (todas com `org_id`)
 
@@ -138,6 +138,9 @@ in_progress ──fail──▶ failed        in_progress ──release──▶
 - `require_pr = true` no system: `complete` exige `pr_url` (senão 422); task fica
   `in_review` e o `github-webhook` conclui no merge; PR fechado sem merge devolve à
   fila.
+- Na transição de `in_progress` para `in_review` ou `completed`, `agent-api` envia
+  ao email do criador (`tasks.user_id` → Auth) uma notificação via Resend. O link
+  para `/task/{id}` aparece como botão e usa chave de idempotência por execução.
 - **Várias tasks, um único PR**: várias tarefas podem compartilhar o mesmo
   `pr_url`/`branch`. Cada `complete` reusa a mesma URL/branch; no merge (ou no fechamento
   sem merge) o `github-webhook` transiciona **todas** as tasks daquele `pr_url` de uma vez
@@ -149,7 +152,7 @@ in_progress ──fail──▶ failed        in_progress ──release──▶
 
 | Função           | Auth                                          | Papel                                                                                               |
 | ---------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `agent-api`      | header `X-API-Key` (`aq_...`)                 | API dos agentes, **escopada por `org_id`** resolvido da chave                                       |
+| `agent-api`      | header `X-API-Key` (`aq_...`)                 | API dos agentes, escopada por `org_id`; notifica o criador por email ao terminar                    |
 | `github-webhook` | HMAC `X-Hub-Signature-256`                    | Eventos `pull_request`/`installation`/`deployment_status`; transiciona tasks e atualiza deployments |
 | `github-app`     | redirects do GitHub ou JWT Supabase na action | Criação (manifest), `/setup`, lista de repos e sync de deployments por sistema                      |
 | `org-domain`     | JWT Supabase (admin da org) ou token do link  | Verificação de posse de domínio por email (Resend): `send_challenge` e `GET /verify?token=`         |
