@@ -187,8 +187,6 @@ Um **único App** da plataforma; cada org **instala** nos próprios repos.
 ## 9. Autenticação
 
 - Login: `supabase.auth.signInWithOAuth({ provider: "google", ... })` **nativo**.
-  **Não** usar a wrapper `@/integrations/former-tool` (aponta para o former-tool Cloud do
-  projeto antigo → 404).
 - Google OAuth precisa estar habilitado no projeto Supabase + redirect
   `https://<ref>.supabase.co/auth/v1/callback` no OAuth client do Google +
   `site_url`/`uri_allow_list` cobrindo a origem do app.
@@ -227,7 +225,5 @@ Um **único App** da plataforma; cada org **instala** nos próprios repos.
   rebrand.
 - Nada de hardcode de org específica. Onde precisar de uma org de destino fora do
   contexto de usuário, resolver por config/env, não por slug fixo.
-- Ambiente former-tool pode **regenerar/sobrescrever** arquivos auto-gerados; se um edit
-  reverter sozinho, é isso.
 - O arquivo é para dev/agentes; não expõe segredos. Credenciais ficam em
   Supabase (secrets / tabelas service-role), nunca no repo.

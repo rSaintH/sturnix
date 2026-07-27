@@ -1,5 +1,5 @@
 -- FASE 5 — Observabilidade
--- Idempotente: pode ter sido aplicada por outra migration equivalente (former-tool).
+-- Idempotente: pode ter sido aplicada por outra migration equivalente.
 
 -- tasks: métricas de execução (pr_url e branch já criados na fase 4)
 ALTER TABLE public.tasks ADD COLUMN IF NOT EXISTS git_diff_stat text;

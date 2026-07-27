@@ -1,5 +1,5 @@
 -- FASE 4 — Integração GitHub e loop de PR + FASE 5 — Observabilidade
--- Snapshot do former-tool. Tornado idempotente: o conteúdo equivalente já é criado
+-- Snapshot legado. Tornado idempotente: o conteúdo equivalente já é criado
 -- pelas migrations 20260716130000_fase4_github_pr.sql e
 -- 20260716140000_fase5_observabilidade.sql (que rodam antes). Mantido como
 -- no-op seguro para preservar o histórico de migrations.

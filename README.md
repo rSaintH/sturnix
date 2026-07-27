@@ -38,8 +38,7 @@ in_progress ──fail──▶ failed        in_progress ──release──▶
 | `github-webhook` | HMAC `X-Hub-Signature-256` | Recebe eventos `pull_request`/`installation` e transiciona as tarefas |
 | `github-app` | redirects do GitHub (manifest flow) | Cria/registra o GitHub App e a instalação |
 
-Deploy: `supabase functions deploy agent-api github-webhook github-app`
-(ou push via former-tool).
+Deploy: `supabase functions deploy agent-api github-webhook github-app`.
 
 ## Secrets (Supabase → Edge Functions → Secrets)
 

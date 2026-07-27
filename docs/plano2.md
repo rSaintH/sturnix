@@ -2,7 +2,7 @@
 
 Você vai transformar o AgentQueue de single-user para multi-tenant por organizações (orgs). Hoje todo isolamento é `user_id = auth.uid()` via RLS. Ao final deste plano, todo dado de negócio pertence a uma org, usuários têm roles dentro de cada org, e a API dos agentes e o GitHub App ficam escopados por org.
 
-Stack atual (não mudar): Vite + React + TypeScript, TanStack Router/Query, Supabase (Auth via Google OAuth pelo `@former-tool.dev/auth-adapter`, Postgres, Storage, Realtime, Edge Functions em Deno). Edge functions existentes: `agent-api` (autenticada por `X-API-Key`), `github-app` (fluxo de manifest), `github-webhook` (loop de PR).
+Stack atual (não mudar): Vite + React + TypeScript, TanStack Router/Query, Supabase (Auth via Google OAuth nativo, Postgres, Storage, Realtime, Edge Functions em Deno). Edge functions existentes: `agent-api` (autenticada por `X-API-Key`), `github-app` (fluxo de manifest), `github-webhook` (loop de PR).
 
 ## Decisões já tomadas (NÃO reabrir, NÃO inventar alternativas)
 

@@ -1,5 +1,5 @@
 -- FASE 4 — Integração GitHub e loop de PR
--- Idempotente: pode ter sido aplicada por outra migration equivalente (former-tool).
+-- Idempotente: pode ter sido aplicada por outra migration equivalente.
 
 -- systems: repositório e exigência de PR
 ALTER TABLE public.systems ADD COLUMN IF NOT EXISTS repo text;
