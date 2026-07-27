@@ -1,5 +1,5 @@
-// Workaegis — conexão de Integration da Vercel (OAuth).
-// O admin clica em "Conectar" no Workaegis -> /authorize-url monta o link de
+// Sturnix — conexão de Integration da Vercel (OAuth).
+// O admin clica em "Conectar" no Sturnix -> /authorize-url monta o link de
 // autorização da Vercel -> Vercel redireciona para /callback com um code ->
 // trocamos o code pelo access_token e guardamos por org.
 
@@ -84,7 +84,7 @@ async function authorizeUrl(req: Request) {
   }
 
   const state = `${body.org_id}`;
-  const url = new URL("https://vercel.com/integrations/workaegis/new");
+  const url = new URL("https://vercel.com/integrations/sturnix/new");
   // Formato alternativo aceito pela Vercel para instalar por client_id direto:
   // https://vercel.com/integrations/<slug>/new — o slug vem da própria página
   // de configuração da Integration; ajuste se o link exibido lá for diferente.
@@ -318,7 +318,7 @@ Deno.serve(async (req) => {
     }
     return htmlPage(
       "Integração conectada",
-      "A Vercel foi conectada a esta organização. Pode fechar esta aba e voltar ao Workaegis.",
+      "A Vercel foi conectada a esta organização. Pode fechar esta aba e voltar ao Sturnix.",
     );
   }
 

@@ -1,4 +1,4 @@
-// Workaegis — verificação de posse de domínio por email (Resend).
+// Sturnix — verificação de posse de domínio por email (Resend).
 //
 // Fluxo:
 //   1. Admin cadastra o domínio na tela da org (INSERT direto em `org_domains`,
@@ -53,7 +53,7 @@ function escapeHtml(value: string) {
 
 function htmlPage(title: string, body: string, status = 200) {
   const back = SITE_ORIGIN
-    ? `<p><a href="${escapeHtml(SITE_ORIGIN)}">Abrir o Workaegis</a></p>`
+    ? `<p><a href="${escapeHtml(SITE_ORIGIN)}">Abrir o Sturnix</a></p>`
     : "";
   return new Response(
     `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
@@ -175,9 +175,9 @@ async function sendChallenge(req: Request) {
   try {
     await sendEmail(
       target,
-      `Verificação do domínio ${row.domain} no Workaegis`,
+      `Verificação do domínio ${row.domain} no Sturnix`,
       `<p><strong>${escapeHtml(orgName)}</strong> pediu para verificar a posse do domínio
-       <strong>${escapeHtml(row.domain)}</strong> no Workaegis.</p>
+       <strong>${escapeHtml(row.domain)}</strong> no Sturnix.</p>
        <p>Pedido feito por ${escapeHtml(user.email ?? "um administrador")}.</p>
        <p>Confirmar a posse permite que a organização restrinja convites a este domínio e,
        se ativar a opção, que contas com email verificado <em>@${escapeHtml(row.domain)}</em>

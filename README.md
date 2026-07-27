@@ -1,4 +1,4 @@
-# Workaegis
+# Sturnix
 
 Fila de tarefas para agentes de código (Claude Code / Codex). Humanos criam
 tarefas pela interface web; agentes consomem e concluem via API (edge
@@ -83,7 +83,7 @@ caminhos podem coexistir.
 
 ## Convenções do agente
 
-- Branch: `workaegis/{task_id_curto}` (8 primeiros caracteres do id).
+- Branch: `sturnix/{task_id_curto}` (8 primeiros caracteres do id).
 - No `complete`, enviar `result_notes` sempre; métricas opcionais:
   `pr_url`, `branch`, `commit_sha`, `git_diff_stat`, `tokens_used`,
   `duration_seconds`, `files_touched`.

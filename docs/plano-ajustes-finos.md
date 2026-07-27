@@ -162,7 +162,7 @@ repos atualizando os arquivos. **Só em sessão AAL2 (2FA).**
     `untrusted` (key_id), além das ativas.
 - CLI:
   - `keys sync` grava `trusted` (ativas) **e** `untrusted` (comprometidas) no
-    `workaegis.trusted-keys.json`.
+    `sturnix.trusted-keys.json`.
   - `claim`: recusa se `signer_key_id` estiver em `untrusted`, **mesmo** se por algum
     motivo aparecer em trusted (distrust vence).
 - Web:
@@ -172,7 +172,7 @@ repos atualizando os arquivos. **Só em sessão AAL2 (2FA).**
   - GitHub App precisa de `contents:write` + `pull_requests:write` (hoje é read-only;
     aprovação por instalação).
   - Edge function `github-app` ação nova: para cada system/repo da org que tem
-    `workaegis.trusted-keys.json`, cria branch, atualiza o arquivo (remove a key,
+    `sturnix.trusted-keys.json`, cria branch, atualiza o arquivo (remove a key,
     adiciona em `untrusted`), abre PR. Revisão humana aplica o distrust no pin.
   - Alternativa inicial sem escopo novo: gerar o **diff/instrução** pro admin abrir o
     PR à mão.

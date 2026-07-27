@@ -1,7 +1,7 @@
-// Workaegis — webhook do Google Chat.
+// Sturnix — webhook do Google Chat.
 // Recebe eventos do Google Chat app (modelo "HTTP endpoint URL", NÃO add-on),
 // valida o JWT Bearer assinado pelo Google (issuer chat@system.gserviceaccount.com,
-// audience = a URL deste endpoint) e cria tarefas no Workaegis.
+// audience = a URL deste endpoint) e cria tarefas no Sturnix.
 //
 // Fluxos:
 //  - Mensagem/menção com texto (+ print anexado) → cria task no sistema
@@ -384,7 +384,7 @@ Deno.serve(async (req) => {
 
   if (event.type === "ADDED_TO_SPACE") {
     return json({
-      text: "Opa! Me mencione com o que precisa (pode mandar print) que eu crio uma tarefa no Workaegis. Ou use */task* pra escolher o sistema.",
+      text: "Opa! Me mencione com o que precisa (pode mandar print) que eu crio uma tarefa no Sturnix. Ou use */task* pra escolher o sistema.",
     });
   }
 

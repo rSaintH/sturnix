@@ -53,14 +53,14 @@ export const security = {
     orgKeysMark: "Marcar como comprometida",
     orgKeysMarkTitle: "Marcar chave como comprometida?",
     orgKeysMarkDesc:
-      "A chave entra na lista de não-confiáveis. Após rodar 'workaegis keys sync' e commitar o arquivo nos repositórios, o CLI passa a recusar tarefas assinadas por ela. Ação exige 2FA e não pode ser desfeita.",
+      "A chave entra na lista de não-confiáveis. Após rodar 'sturnix keys sync' e commitar o arquivo nos repositórios, o CLI passa a recusar tarefas assinadas por ela. Ação exige 2FA e não pode ser desfeita.",
     orgKeysMarkConfirm: "Marcar comprometida",
     orgKeysMarkedOk: "Chave marcada como comprometida.",
     orgKeysMarkNeeds2fa: "Marcar exige 2FA verificado. Habilite/verifique o 2FA abaixo.",
     orgKeysDistrustPr: "Abrir PRs de distrust",
     orgKeysDistrustPrOk: "{{count}} PR(s) aberto(s) nos repositórios da org.",
     orgKeysDistrustPrNone:
-      "Nenhum PR aberto. Verifique se os repositórios têm workaegis.trusted-keys.json e se o GitHub App tem permissão de escrita.",
+      "Nenhum PR aberto. Verifique se os repositórios têm sturnix.trusted-keys.json e se o GitHub App tem permissão de escrita.",
     orgKeysDistrustPrErr: "Falha ao abrir PRs de distrust.",
     orgKeysDistrustPrNoRepos: "Nenhum repositório de sistema encontrado na org.",
     orgKeysDistrustPrDone: "PRs de distrust abertos",
@@ -118,14 +118,14 @@ export const security = {
     orgKeysMark: "Mark as compromised",
     orgKeysMarkTitle: "Mark key as compromised?",
     orgKeysMarkDesc:
-      "The key goes into the untrusted list. After running 'workaegis keys sync' and committing the file to the repositories, the CLI refuses tasks signed by it. This action requires 2FA and cannot be undone.",
+      "The key goes into the untrusted list. After running 'sturnix keys sync' and committing the file to the repositories, the CLI refuses tasks signed by it. This action requires 2FA and cannot be undone.",
     orgKeysMarkConfirm: "Mark compromised",
     orgKeysMarkedOk: "Key marked as compromised.",
     orgKeysMarkNeeds2fa: "Marking requires verified 2FA. Enable/verify 2FA below.",
     orgKeysDistrustPr: "Open distrust PRs",
     orgKeysDistrustPrOk: "{{count}} PR(s) opened in the org repositories.",
     orgKeysDistrustPrNone:
-      "No PRs opened. Check that repositories have workaegis.trusted-keys.json and that the GitHub App has write permission.",
+      "No PRs opened. Check that repositories have sturnix.trusted-keys.json and that the GitHub App has write permission.",
     orgKeysDistrustPrErr: "Failed to open distrust PRs.",
     orgKeysDistrustPrNoRepos: "No system repository found in the org.",
     orgKeysDistrustPrDone: "Distrust PRs opened",

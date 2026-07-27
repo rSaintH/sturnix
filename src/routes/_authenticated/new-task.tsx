@@ -150,7 +150,7 @@ function NewTask() {
         }
         sig = await signTask({ org_id: activeOrg!.id, system_id: systemId, title, prompt });
       } catch (e) {
-        console.warn("Workaegis: task criada sem assinatura.", e);
+        console.warn("Sturnix: task criada sem assinatura.", e);
       }
       if (keyRegistered) toast.success(t("deviceKeyRegistered"));
 

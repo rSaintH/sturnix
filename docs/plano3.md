@@ -43,7 +43,7 @@
 
 # Plano — Item 1: Execução de agente ao vivo (streaming de `task_events`)
 
-Objetivo: transformar a página `task.$id` no "deploy log" do Workaegis — ver o
+Objetivo: transformar a página `task.$id` no "deploy log" do Sturnix — ver o
 agente trabalhando em tempo real (claim, progresso, tokens acumulando, arquivos
 tocados, PR aberto, conclusão) sem refresh. Usa Realtime do Supabase, já no stack.
 
@@ -172,7 +172,7 @@ Documentar o contrato HTTP em `/docs` do site (padrão dos outros endpoints).
 ## Fase 4 — Lado do agente (CLI `packages/`)
 
 Sem isto o stream fica quase vazio (só claim/complete/fail). Atualizar o wrapper
-`workaegis` para postar progresso:
+`sturnix` para postar progresso:
 
 - Após `claim`, disparar `progress` em marcos: setup, execução, testes, diff, PR.
 - Heartbeat opcional (a cada N s) pra UI mostrar "vivo" em tarefas longas.

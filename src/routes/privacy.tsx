@@ -8,11 +8,11 @@ export const Route = createFileRoute("/privacy")({
 function PrivacyPage() {
   return (
     <div className="mx-auto max-w-2xl space-y-4 px-6 py-12 text-sm leading-relaxed text-foreground">
-      <h1 className="text-2xl font-semibold tracking-tight">Política de privacidade — Workaegis</h1>
+      <h1 className="text-2xl font-semibold tracking-tight">Política de privacidade — Sturnix</h1>
       <p className="text-muted-foreground">Última atualização: julho de 2026.</p>
 
       <p>
-        Esta página descreve como o Workaegis trata dados ao integrar com serviços de terceiros,
+        Esta página descreve como o Sturnix trata dados ao integrar com serviços de terceiros,
         como GitHub e Vercel.
       </p>
 
@@ -28,7 +28,7 @@ function PrivacyPage() {
         Ao conectar a integração da Vercel, armazenamos o token de acesso da instalação e o
         identificador do time/projeto autorizado, exclusivamente para consultar o histórico de
         deployments (leitura). Esse token não é exposto ao frontend nem a outras organizações — fica
-        restrito ao backend do Workaegis (service role).
+        restrito ao backend do Sturnix (service role).
       </p>
 
       <h2 className="text-lg font-semibold">3. Compartilhamento</h2>

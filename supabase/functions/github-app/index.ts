@@ -1,4 +1,4 @@
-// Workaegis — fluxo de criação do GitHub App via manifest.
+// Sturnix — fluxo de criação do GitHub App via manifest.
 // O site envia o manifest para o GitHub; o GitHub redireciona para
 // /callback com um código temporário, que é trocado pelas credenciais
 // do App (app_id, PEM, webhook_secret). Depois da instalação, o GitHub
@@ -41,11 +41,11 @@ function json(body: unknown, status = 200) {
 const githubHeaders = (token: string) => ({
   Accept: "application/vnd.github+json",
   Authorization: `Bearer ${token}`,
-  "User-Agent": "Workaegis",
+  "User-Agent": "Sturnix",
   "X-GitHub-Api-Version": "2022-11-28",
 });
 
-const TRUSTED_KEYS_FILE = "workaegis.trusted-keys.json";
+const TRUSTED_KEYS_FILE = "sturnix.trusted-keys.json";
 
 function b64encodeUtf8(text: string): string {
   const bytes = new TextEncoder().encode(text);
@@ -335,7 +335,7 @@ async function listInstallationRepositories(req: Request) {
         headers: {
           Accept: "application/vnd.github+json",
           Authorization: `Bearer ${appJwt}`,
-          "User-Agent": "Workaegis",
+          "User-Agent": "Sturnix",
           "X-GitHub-Api-Version": "2022-11-28",
         },
       },
@@ -353,7 +353,7 @@ async function listInstallationRepositories(req: Request) {
           headers: {
             Accept: "application/vnd.github+json",
             Authorization: `Bearer ${token}`,
-            "User-Agent": "Workaegis",
+            "User-Agent": "Sturnix",
             "X-GitHub-Api-Version": "2022-11-28",
           },
         },
@@ -403,7 +403,7 @@ async function listInstallationRepositories(req: Request) {
   });
 }
 
-// Ação distrust_pr: para cada repo da org que tem workaegis.trusted-keys.json,
+// Ação distrust_pr: para cada repo da org que tem sturnix.trusted-keys.json,
 // cria branch, remove a key comprometida de `keys`, adiciona em `untrusted` e
 // abre PR. Revisão humana aplica o distrust no pin. Exige contents:write +
 // pull_requests:write no GitHub App (senão devolve permission_required).
@@ -562,7 +562,7 @@ async function distrustPr(req: Request) {
       skipped.push({ repo, reason: "no_base_sha" });
       continue;
     }
-    const branch = `workaegis/distrust-${keyId.slice(0, 12)}-${Date.now()}`;
+    const branch = `sturnix/distrust-${keyId.slice(0, 12)}-${Date.now()}`;
     const createRef = await fetch(`${base}/git/refs`, {
       method: "POST",
       headers: githubHeaders(token),
@@ -607,9 +607,9 @@ async function distrustPr(req: Request) {
         head: branch,
         base: defaultBranch,
         body:
-          `A chave de assinatura \`${keyId}\` foi marcada como **comprometida** no Workaegis.\n\n` +
+          `A chave de assinatura \`${keyId}\` foi marcada como **comprometida** no Sturnix.\n\n` +
           `Este PR remove a chave de \`keys\` e a adiciona em \`untrusted\` no \`${TRUSTED_KEYS_FILE}\`. ` +
-          `Após o merge, o CLI (\`workaegis claim\`) passa a recusar tarefas assinadas por ela.\n\n` +
+          `Após o merge, o CLI (\`sturnix claim\`) passa a recusar tarefas assinadas por ela.\n\n` +
           `Revise e faça o merge para aplicar o distrust.`,
       }),
     });
@@ -832,7 +832,7 @@ Deno.serve(async (req) => {
       method: "POST",
       headers: {
         Accept: "application/vnd.github+json",
-        "User-Agent": "Workaegis",
+        "User-Agent": "Sturnix",
         "X-GitHub-Api-Version": "2022-11-28",
       },
     });
@@ -841,7 +841,7 @@ Deno.serve(async (req) => {
       console.error("manifest conversion failed", ghRes.status, "code_len", code.length, detail);
       const hint =
         ghRes.status === 404
-          ? 'O código de criação expirou ou já foi usado (ele vale por poucos minutos e uma única vez). Volte ao Workaegis e clique em "Criar GitHub App" novamente. Se você já criou um App na organização, apague-o em Settings → Developer settings → GitHub Apps antes de refazer.'
+          ? 'O código de criação expirou ou já foi usado (ele vale por poucos minutos e uma única vez). Volte ao Sturnix e clique em "Criar GitHub App" novamente. Se você já criou um App na organização, apague-o em Settings → Developer settings → GitHub Apps antes de refazer.'
           : detail;
       return htmlPage("Erro na conversão", `GitHub respondeu ${ghRes.status}. ${hint}`, 502);
     }
@@ -896,7 +896,7 @@ Deno.serve(async (req) => {
     if (!orgId) {
       return htmlPage(
         "Instalação sem organização",
-        "Refaça a instalação a partir da página de GitHub do Workaegis para vinculá-la à organização correta.",
+        "Refaça a instalação a partir da página de GitHub do Sturnix para vinculá-la à organização correta.",
         400,
       );
     }
@@ -942,7 +942,7 @@ Deno.serve(async (req) => {
     }
     return htmlPage(
       "Instalação concluída",
-      "O GitHub App foi instalado. Pode fechar esta aba e voltar ao Workaegis.",
+      "O GitHub App foi instalado. Pode fechar esta aba e voltar ao Sturnix.",
     );
   }
 

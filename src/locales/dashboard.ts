@@ -31,7 +31,7 @@ export const dashboard = {
     gsStep3Desc: "Descreva o que o agente deve fazer; ele consome pela fila.",
     gsStep3Cta: "Criar tarefa",
     gsStep4Title: "Conecte seu repositório",
-    gsStep4Desc: "No repo, rode o comando abaixo — o agente segue o docs/WORKAEGIS.md.",
+    gsStep4Desc: "No repo, rode o comando abaixo — o agente segue o docs/STURNIX.md.",
     gsDone: "Tudo pronto! Seus agentes já podem trabalhar.",
   },
   en: {
@@ -66,7 +66,7 @@ export const dashboard = {
     gsStep3Desc: "Describe what the agent should do; it picks it up from the queue.",
     gsStep3Cta: "Create task",
     gsStep4Title: "Connect your repository",
-    gsStep4Desc: "In the repo, run the command below — the agent follows docs/WORKAEGIS.md.",
+    gsStep4Desc: "In the repo, run the command below — the agent follows docs/STURNIX.md.",
     gsDone: "All set! Your agents can start working.",
   },
 } as const;

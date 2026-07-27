@@ -1,4 +1,4 @@
-// Workaegis — webhook do GitHub para o loop de PR e deployments da Vercel.
+// Sturnix — webhook do GitHub para o loop de PR e deployments da Vercel.
 // Valida X-Hub-Signature-256 (HMAC SHA-256). O secret vem do GitHub App
 // registrado (github_app_secrets) ou, como fallback, do secret
 // GITHUB_WEBHOOK_SECRET (webhooks manuais por repositório).

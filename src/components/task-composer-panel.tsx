@@ -76,7 +76,7 @@ export function TaskComposerPanel({
         }
         sig = await signTask({ org_id: activeOrg!.id, system_id: system.id, title, prompt });
       } catch (e) {
-        console.warn("Workaegis: task criada sem assinatura.", e);
+        console.warn("Sturnix: task criada sem assinatura.", e);
       }
       if (keyRegistered) toast.success(t("deviceKeyRegistered"));
 

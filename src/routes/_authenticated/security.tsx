@@ -249,7 +249,7 @@ function OrgKeysSection() {
   });
 
   // Auto-PR de distrust: a edge function github-app cria branch + PR em cada
-  // repo da org que tem workaegis.trusted-keys.json (precisa contents:write +
+  // repo da org que tem sturnix.trusted-keys.json (precisa contents:write +
   // pull_requests:write no GitHub App).
   const distrustPr = useMutation({
     mutationFn: async (keyId: string) => {

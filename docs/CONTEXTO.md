@@ -1,4 +1,4 @@
-# Workaegis — contexto do sistema (leia antes de qualquer integração)
+# Sturnix — contexto do sistema (leia antes de qualquer integração)
 
 Este documento explica **como o sistema funciona** para agentes que forem trabalhar
 nele. Leia por inteiro antes de mexer em schema, RLS, edge functions ou frontend.
@@ -9,7 +9,7 @@ deste documento — aqui é só o núcleo do produto.
 
 ## 1. O que é
 
-Workaegis é uma **fila de tarefas para agentes de código** (Claude Code / Codex),
+Sturnix é uma **fila de tarefas para agentes de código** (Claude Code / Codex),
 multi-tenant por organização. Humanos criam tarefas pela interface web; agentes
 consomem e concluem via API (edge functions do Supabase), com loop de PR no GitHub e
 observabilidade de execução.
@@ -29,7 +29,7 @@ observabilidade de execução.
 
 ## 3. Projeto Supabase
 
-- Projeto atual: **workaegis**, ref `udljbavgkwtikshrejei`
+- Projeto atual: **sturnix**, ref `udljbavgkwtikshrejei`
   (`https://udljbavgkwtikshrejei.supabase.co`).
 - Este repo foi derivado de `agent-whisperer-queue` (single-user). A rewrite
   multi-org está especificada em [docs/plano2.md](plano2.md) — leitura obrigatória
@@ -170,7 +170,7 @@ Um **único App** da plataforma; cada org **instala** nos próprios repos.
 - Credenciais globais em `github_app` (app_id, slug, site_origin) e
   `github_app_secrets` (pem, webhook_secret, client_id, client_secret) — **só service
   role** lê.
-- App atual: slug `workaegis`, app_id `4347842`. Instalação por org grava
+- App atual: slug `sturnix`, app_id `4347842`. Instalação por org grava
   `github_installations{org_id, installation_id}`.
 - Fluxo: `/github` → "Instalar" →
   `github.com/apps/{slug}/installations/new?state={org_id}` → GitHub chama a Setup URL
@@ -203,7 +203,7 @@ Um **único App** da plataforma; cada org **instala** nos próprios repos.
 - Toda listagem filtra `.eq("org_id", activeOrg.id)`; todo insert inclui `org_id`.
   Trocar de org invalida as queries.
 - Header ([app-header.tsx](../src/components/app-header.tsx)): 2 linhas — linha 1
-  contexto (logo Workaegis + seletor de org + tema/sair), linha 2 navegação (dentro
+  contexto (logo Sturnix + seletor de org + tema/sair), linha 2 navegação (dentro
   da org). Nav é hierarquicamente subordinada à org.
 - Tema: classe `.dark` em `<html>` (Tailwind class-based). Chave `aq-theme`. Logo é
   theme-aware (`public/logo-light.png` claro, `public/logo-dark.png` escuro; favicon

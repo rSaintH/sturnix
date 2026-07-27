@@ -61,7 +61,7 @@ function AuthPage() {
         <div className="mb-8 text-center">
           <img src="/logo-light.png" alt="" className="mx-auto mb-3 h-12 w-auto dark:hidden" />
           <img src="/logo-dark.png" alt="" className="mx-auto mb-3 hidden h-12 w-auto dark:block" />
-          <h1 className="text-2xl font-semibold tracking-tight">Workaegis</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Sturnix</h1>
           <p className="mt-1 text-sm text-muted-foreground">{t("tagline")}</p>
         </div>
         <div className="rounded-lg border bg-card p-6">

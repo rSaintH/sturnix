@@ -8,7 +8,7 @@ Não substitui a revisão humana do PR — complementa (vale mais em fluxo autô
 
 - Privada **nunca sai do navegador** do autor (WebCrypto, não-extraível, IndexedDB).
 - Servidor é armazém burro (guarda prompt + assinatura; nunca vê a privada).
-- Confiança final = **pin da pública no repo** (`.workaegis/trusted-keys.json`, commitado,
+- Confiança final = **pin da pública no repo** (`.sturnix/trusted-keys.json`, commitado,
   revisado por PR). O CLI verifica contra o pin, **não** contra o servidor ao vivo.
 - Verificação no **CLI, no claim** (código). Falhou → não imprime o prompt; agente não vê.
 - Trocar/adicionar pública ligada à conta → exige **2FA** (AAL2), via RLS.
@@ -18,14 +18,14 @@ Não substitui a revisão humana do PR — complementa (vale mais em fluxo autô
 | Chave | Onde | Algoritmo |
 | --- | --- | --- |
 | Privada | IndexedDB (CryptoKey não-extraível) | Ed25519 |
-| Pública | (1) `user_signing_keys` no servidor; (2) `.workaegis/trusted-keys.json` no repo | Ed25519 (SPKI base64) |
+| Pública | (1) `user_signing_keys` no servidor; (2) `.sturnix/trusted-keys.json` no repo | Ed25519 (SPKI base64) |
 
 Uma chave **por dispositivo/navegador**. A conta tem um conjunto de públicas autorizadas.
 
 ## Payload canônico (o que é assinado)
 
 ```
-JSON.stringify(["workaegis-task-v1", org_id, system_id, title, nonce, prompt])
+JSON.stringify(["sturnix-task-v1", org_id, system_id, title, nonce, prompt])
 ```
 
 Assina os bytes UTF-8. `nonce` = uuid do cliente (vira `sig_nonce` na task). Amarra a
@@ -37,7 +37,7 @@ assinatura pra outro prompt/sistema.
 1. **Enrollment (1ª vez no site):** navegador gera par → privada no IndexedDB → insere a
    pública em `user_signing_keys` (RLS: 1ª chave livre; trocar/adicionar exige AAL2).
 2. **Criar task (site):** assina o payload → insere `prompt_sig`, `signer_key_id`, `sig_nonce`.
-3. **Sync (dev):** `workaegis keys sync` → escreve `.workaegis/trusted-keys.json` → commit (PR).
+3. **Sync (dev):** `sturnix keys sync` → escreve `.sturnix/trusted-keys.json` → commit (PR).
 4. **Claim (CLI):** pega prompt+assinatura+key_id → acha a pública fixada → verifica →
    falha OU system exige assinado e task sem assinatura → recusa, não imprime prompt.
 5. **Rotação/revogação:** exige AAL2 (MFA do Supabase) → re-sync + commit.

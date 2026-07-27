@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// Workaegis CLI — plug a repository into the Workaegis task queue.
+// Sturnix CLI — plug a repository into the Sturnix task queue.
 //
-//   workaegis login            store your aq_... key globally (~/.config)
-//   workaegis logout           remove the stored key
-//   workaegis whoami           validate the key and list the org's systems
-//   workaegis init             write docs/WORKAEGIS.md + block in CLAUDE.md/AGENTS.md + .env.local
+//   sturnix login            store your aq_... key globally (~/.config)
+//   sturnix logout           remove the stored key
+//   sturnix whoami           validate the key and list the org's systems
+//   sturnix init             write docs/STURNIX.md + block in CLAUDE.md/AGENTS.md + .env.local
 //
 // Zero dependencies. Requires Node >= 18 (native fetch).
 
@@ -39,7 +39,7 @@ function die(msg) {
 // ---------- global config ----------
 function configDir() {
   const base = process.env.XDG_CONFIG_HOME || join(homedir(), ".config");
-  return join(base, "workaegis");
+  return join(base, "sturnix");
 }
 function configPath() {
   return join(configDir(), "config.json");
@@ -64,11 +64,11 @@ function writeConfig(cfg) {
 
 // Key precedence: flag > env > global config.
 function resolveKey(flags) {
-  return flags.key || process.env.WORKAEGIS_QUEUE_KEY || readConfig().queue_key || null;
+  return flags.key || process.env.STURNIX_QUEUE_KEY || readConfig().queue_key || null;
 }
 function resolveApiBase(flags) {
   return (
-    flags["api-base"] || process.env.WORKAEGIS_API_BASE || readConfig().api_base || DEFAULT_API_BASE
+    flags["api-base"] || process.env.STURNIX_API_BASE || readConfig().api_base || DEFAULT_API_BASE
   );
 }
 
@@ -128,7 +128,7 @@ async function apiGet(apiBase, path, key) {
   if (!ok) {
     const err = body?.error || `HTTP ${status}`;
     if (status === 401) {
-      die(`Invalid or revoked key (${err}). Run 'workaegis login' with a valid aq_... key.`);
+      die(`Invalid or revoked key (${err}). Run 'sturnix login' with a valid aq_... key.`);
     }
     die(`API error (${status}): ${err}`);
   }
@@ -138,7 +138,7 @@ async function apiGet(apiBase, path, key) {
 // Resolve the key or die with a helpful message (used by API subcommands).
 function requireKey(flags) {
   const key = resolveKey(flags);
-  if (!key) die("No key. Run 'workaegis login' first (or pass --key / set WORKAEGIS_QUEUE_KEY).");
+  if (!key) die("No key. Run 'sturnix login' first (or pass --key / set STURNIX_QUEUE_KEY).");
   return key;
 }
 
@@ -228,8 +228,8 @@ function upsertEnvVar(path, name, value) {
 
 // Managed-region markers. An HTML comment is invisible in rendered markdown.
 // What is BETWEEN them is replaced on every `init`; what is OUTSIDE is preserved.
-const MARK_START = "<!-- workaegis:start -->";
-const MARK_END = "<!-- workaegis:end -->";
+const MARK_START = "<!-- sturnix:start -->";
+const MARK_END = "<!-- sturnix:end -->";
 
 function escapeRe(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -255,9 +255,9 @@ function upsertManagedBlock(path, inner, { header } = {}) {
     return "updated";
   }
 
-  // 2) Legacy install: bare "## Workaegis" block without markers → upgrade it by
+  // 2) Legacy install: bare "## Sturnix" block without markers → upgrade it by
   //    replacing from the heading up to the next heading of level <= 2 (or EOF).
-  const legacyRe = /(^|\n)## Workaegis\b[\s\S]*?(?=\n#{1,2} |\s*$)/;
+  const legacyRe = /(^|\n)## Sturnix\b[\s\S]*?(?=\n#{1,2} |\s*$)/;
   if (legacyRe.test(content)) {
     const next = content.replace(legacyRe, (m, lead) => `${lead}${wrapped}`);
     writeFileSync(path, next.endsWith("\n") ? next : next + "\n");
@@ -309,7 +309,7 @@ function cmdLogout() {
 
 async function cmdWhoami(flags) {
   const key = resolveKey(flags);
-  if (!key) die("No key. Run 'workaegis login' first.");
+  if (!key) die("No key. Run 'sturnix login' first.");
   const apiBase = resolveApiBase(flags);
   const data = await apiGet(apiBase, "/systems", key);
   ok(`Valid key. API: ${c.dim(apiBase)}`);
@@ -337,7 +337,7 @@ async function pickSystem(apiBase, key, preferSlug) {
   if (systems.length === 0) {
     warn("No systems registered in the org. Using the placeholder <this-system-slug>.");
     warn(
-      "Register the system on the site and run 'workaegis init' again, or edit the slug by hand.",
+      "Register the system on the site and run 'sturnix init' again, or edit the slug by hand.",
     );
     return null;
   }
@@ -363,7 +363,7 @@ async function cmdInit(flags) {
   if (!key) {
     console.log(c.dim("No key found (not global, env, nor flag)."));
     key = await ask("Paste your QUEUE_KEY (aq_...): ", { secret: true });
-    if (!key) die("No key, cannot continue. Run 'workaegis login'.");
+    if (!key) die("No key, cannot continue. Run 'sturnix login'.");
     keyFromPrompt = true;
   }
 
@@ -374,9 +374,9 @@ async function cmdInit(flags) {
   const q = slug ? `?system=${encodeURIComponent(slug)}` : "";
   const tpl = await apiGet(apiBase, `/setup-template${q}`, key);
   const files = tpl.files ?? {};
-  const workaegisContent = files["docs/WORKAEGIS.md"];
+  const sturnixContent = files["docs/STURNIX.md"];
   const claudeRefBlock = files["claude_ref"];
-  if (!workaegisContent || !claudeRefBlock) die("Endpoint response missing the expected files.");
+  if (!sturnixContent || !claudeRefBlock) die("Endpoint response missing the expected files.");
 
   const cwd = process.cwd();
   console.log(c.bold(`\nConfiguring ${c.dim(cwd)}\n`));
@@ -389,12 +389,12 @@ async function cmdInit(flags) {
     upgraded: "migrated to markers + updated",
   };
 
-  // 1) docs/WORKAEGIS.md — managed file (region between markers).
-  const docPath = join(cwd, "docs", "WORKAEGIS.md");
+  // 1) docs/STURNIX.md — managed file (region between markers).
+  const docPath = join(cwd, "docs", "STURNIX.md");
   mkdirSync(dirname(docPath), { recursive: true });
-  const rDoc = upsertManagedBlock(docPath, workaegisContent);
+  const rDoc = upsertManagedBlock(docPath, sturnixContent);
   const noopDoc = rDoc === "updated-noop";
-  (noopDoc ? info : ok)(`docs/WORKAEGIS.md: ${label[rDoc]}.`);
+  (noopDoc ? info : ok)(`docs/STURNIX.md: ${label[rDoc]}.`);
 
   // 2) CLAUDE.md and AGENTS.md — short reference block (managed).
   for (const name of ["CLAUDE.md", "AGENTS.md"]) {
@@ -408,17 +408,17 @@ async function cmdInit(flags) {
   // 3) .env.local — key variable (filled in if we have the key)
   const envPath = join(cwd, ".env.local");
   const envVal = key || "";
-  const envRes = upsertEnvVar(envPath, "WORKAEGIS_QUEUE_KEY", envVal);
-  if (envRes === "kept") info(".env.local: WORKAEGIS_QUEUE_KEY already set — kept.");
-  else if (envRes === "filled") ok(".env.local: WORKAEGIS_QUEUE_KEY filled in.");
-  else ok(".env.local: WORKAEGIS_QUEUE_KEY added.");
-  if (apiBase !== DEFAULT_API_BASE) upsertEnvVar(envPath, "WORKAEGIS_API_BASE", apiBase);
+  const envRes = upsertEnvVar(envPath, "STURNIX_QUEUE_KEY", envVal);
+  if (envRes === "kept") info(".env.local: STURNIX_QUEUE_KEY already set — kept.");
+  else if (envRes === "filled") ok(".env.local: STURNIX_QUEUE_KEY filled in.");
+  else ok(".env.local: STURNIX_QUEUE_KEY added.");
+  if (apiBase !== DEFAULT_API_BASE) upsertEnvVar(envPath, "STURNIX_API_BASE", apiBase);
 
   // 4) .gitignore — protect .env.local and the temporary attachments folder
   const giPath = join(cwd, ".gitignore");
-  const added = ensureLineInFile(giPath, [".workaegis/", ".env.local"]);
+  const added = ensureLineInFile(giPath, [".sturnix/", ".env.local"]);
   if (added.length) ok(`.gitignore: added ${added.join(", ")}.`);
-  else info(".gitignore: already covers .workaegis/ and .env.local.");
+  else info(".gitignore: already covers .sturnix/ and .env.local.");
 
   // Offer to store the key globally for the next repos
   if (keyFromPrompt && !readConfig().queue_key) {
@@ -432,27 +432,27 @@ async function cmdInit(flags) {
     }
   }
 
-  console.log(c.green(c.bold("\n✓ Done.")) + " This repo is plugged into the Workaegis queue.");
+  console.log(c.green(c.bold("\n✓ Done.")) + " This repo is plugged into the Sturnix queue.");
   if (!slug) {
-    warn("Edit docs/WORKAEGIS.md and replace <this-system-slug> with the real slug.");
+    warn("Edit docs/STURNIX.md and replace <this-system-slug> with the real slug.");
   }
   console.log(
     c.dim(
-      `Ask the agent: "check the site and do the pending tasks". It will follow docs/WORKAEGIS.md.`,
+      `Ask the agent: "check the site and do the pending tasks". It will follow docs/STURNIX.md.`,
     ),
   );
 }
 
-// Refresh ONLY the docs (docs/WORKAEGIS.md + the CLAUDE.md/AGENTS.md managed block)
+// Refresh ONLY the docs (docs/STURNIX.md + the CLAUDE.md/AGENTS.md managed block)
 // from the server template. Non-interactive, does not touch .env/.gitignore. Meant to
 // run at the start of every queue session so the agent always follows the latest flow.
 async function cmdSync(flags) {
   const apiBase = resolveApiBase(flags);
   const key = requireKey(flags);
   const cwd = process.cwd();
-  const docPath = join(cwd, "docs", "WORKAEGIS.md");
+  const docPath = join(cwd, "docs", "STURNIX.md");
 
-  // Slug precedence: --system > the one already written in docs/WORKAEGIS.md > none.
+  // Slug precedence: --system > the one already written in docs/STURNIX.md > none.
   // Keeping the current slug is important: without it the template falls back to the
   // placeholder and would wipe the real slug.
   let slug = flags.system ? String(flags.system) : null;
@@ -464,9 +464,9 @@ async function cmdSync(flags) {
   const q = slug ? `?system=${encodeURIComponent(slug)}` : "";
   const tpl = await apiGet(apiBase, `/setup-template${q}`, key);
   const files = tpl.files ?? {};
-  const workaegisContent = files["docs/WORKAEGIS.md"];
+  const sturnixContent = files["docs/STURNIX.md"];
   const claudeRefBlock = files["claude_ref"];
-  if (!workaegisContent || !claudeRefBlock) die("Endpoint response missing the expected files.");
+  if (!sturnixContent || !claudeRefBlock) die("Endpoint response missing the expected files.");
 
   const label = {
     created: "created",
@@ -477,8 +477,8 @@ async function cmdSync(flags) {
   };
 
   mkdirSync(dirname(docPath), { recursive: true });
-  const rDoc = upsertManagedBlock(docPath, workaegisContent);
-  (rDoc === "updated-noop" ? info : ok)(`docs/WORKAEGIS.md: ${label[rDoc]}.`);
+  const rDoc = upsertManagedBlock(docPath, sturnixContent);
+  (rDoc === "updated-noop" ? info : ok)(`docs/STURNIX.md: ${label[rDoc]}.`);
 
   // Only refresh CLAUDE.md/AGENTS.md if they already exist — sync never creates them
   // (that's init's job). Keeps sync purely a docs refresh.
@@ -491,7 +491,7 @@ async function cmdSync(flags) {
 
   if (!slug) {
     warn(
-      "No system slug found — synced with the placeholder. Run 'workaegis init --system <slug>' once.",
+      "No system slug found — synced with the placeholder. Run 'sturnix init --system <slug>' once.",
     );
   }
 }
@@ -515,7 +515,7 @@ async function cmdTask(flags, id) {
 
 // ---------- assinatura de prompt ----------
 // Arquivo com as públicas autorizadas, FIXADO no repo (commitado, revisado em PR).
-const TRUSTED_KEYS_FILE = "workaegis.trusted-keys.json";
+const TRUSTED_KEYS_FILE = "sturnix.trusted-keys.json";
 
 // Procura o arquivo de chaves confiáveis subindo de cwd até a raiz do FS.
 function findTrustedKeysPath() {
@@ -548,7 +548,7 @@ function readTrustedKeys() {
 // Payload canônico assinado — DEVE bater byte a byte com o do navegador.
 function canonicalPayload(task) {
   return JSON.stringify([
-    "workaegis-task-v1",
+    "sturnix-task-v1",
     task.org_id,
     task.system_id,
     task.title,
@@ -574,7 +574,7 @@ function verifyTaskSignature(task, flags) {
   if (!trusted) {
     return {
       ok: false,
-      reason: `no ${TRUSTED_KEYS_FILE} found in the repo — run 'workaegis keys sync' and commit it`,
+      reason: `no ${TRUSTED_KEYS_FILE} found in the repo — run 'sturnix keys sync' and commit it`,
     };
   }
   // Distrust vence: chave comprometida é recusada mesmo se ainda estiver em keys.
@@ -652,7 +652,7 @@ async function cmdClaim(flags, id) {
   process.stdout.write(JSON.stringify(res, null, 2) + "\n");
 }
 
-// workaegis keys sync — baixa as públicas autorizadas da org e FIXA no repo.
+// sturnix keys sync — baixa as públicas autorizadas da org e FIXA no repo.
 async function cmdKeysSync(flags) {
   const key = requireKey(flags);
   const apiBase = resolveApiBase(flags);
@@ -713,7 +713,7 @@ async function cmdRewind(flags, id) {
     );
   }
   const short = id.slice(0, 8);
-  const branch = flags.branch ? String(flags.branch) : `workaegis/retry-${short}`;
+  const branch = flags.branch ? String(flags.branch) : `sturnix/retry-${short}`;
 
   const safe = ["git", ["fetch", "origin"]];
   const safeBranch = ["git", ["checkout", "-b", branch, base]];
@@ -798,7 +798,7 @@ async function cmdPull(flags, id) {
     return;
   }
   const atts = body?.task?.attachments ?? [];
-  const dir = flags.dir ? String(flags.dir) : join(".workaegis", id);
+  const dir = flags.dir ? String(flags.dir) : join(".sturnix", id);
   mkdirSync(dir, { recursive: true });
   const saved = [];
   for (const a of atts) {
@@ -841,37 +841,37 @@ function parseArgs(argv) {
 }
 
 function help() {
-  console.log(`${c.bold("workaegis")} — Workaegis task queue: setup + API from the terminal
+  console.log(`${c.bold("sturnix")} — Sturnix task queue: setup + API from the terminal
 
 ${c.bold("Setup:")}
-  workaegis login [--key aq_...]      Store your key globally (validated)
-  workaegis logout                    Remove the stored key
-  workaegis whoami                    Validate the key and list the org's systems
-  workaegis init [options]            Wire the current repository into the queue
-  workaegis sync [--system S]         Refresh docs/WORKAEGIS.md (+ CLAUDE.md/AGENTS.md
+  sturnix login [--key aq_...]      Store your key globally (validated)
+  sturnix logout                    Remove the stored key
+  sturnix whoami                    Validate the key and list the org's systems
+  sturnix init [options]            Wire the current repository into the queue
+  sturnix sync [--system S]         Refresh docs/STURNIX.md (+ CLAUDE.md/AGENTS.md
                                       block) from the server. Docs-only, non-interactive.
 
 ${c.bold("Queue (agent-facing, prints JSON; uses the stored key):")}
-  workaegis systems                   List systems + pending counts
-  workaegis tasks [--system S] [--status pending]   List tasks
-  workaegis list-pending [--system S]               Shortcut for --status pending
-  workaegis task <id>                 Task details (attachments with signed URLs)
-  workaegis claim <id> [--agent claude-code] [--base SHA] [--no-verify]   Claim a task
+  sturnix systems                   List systems + pending counts
+  sturnix tasks [--system S] [--status pending]   List tasks
+  sturnix list-pending [--system S]               Shortcut for --status pending
+  sturnix task <id>                 Task details (attachments with signed URLs)
+  sturnix claim <id> [--agent claude-code] [--base SHA] [--no-verify]   Claim a task
                                       (--base defaults to git HEAD; saved for rewind.
                                       Verifies the prompt signature against
-                                      workaegis.trusted-keys.json; refuses + releases if
+                                      sturnix.trusted-keys.json; refuses + releases if
                                       invalid, or if the system requires signing and the
                                       task is unsigned. --no-verify bypasses.)
-  workaegis keys sync                 Pull the org's authorized signing keys into
-                                      workaegis.trusted-keys.json (commit it — review in PR)
-  workaegis progress <id> --message "..." [--phase P] [--step N --of M] [--tokens T] [--files "a,b"]
+  sturnix keys sync                 Pull the org's authorized signing keys into
+                                      sturnix.trusted-keys.json (commit it — review in PR)
+  sturnix progress <id> --message "..." [--phase P] [--step N --of M] [--tokens T] [--files "a,b"]
                                       Post a live-progress event (best-effort, non-fatal)
-  workaegis pull <id> [--dir DIR]     Download attachments (default ./.workaegis/<id>/)
-  workaegis output <id> --file PATH [--mime T] [--name N]   Upload output attachment
-  workaegis complete <id> --notes "..." [metrics]   Complete (see below)
-  workaegis fail <id> --error "..."   Mark as failed
-  workaegis release <id>              Return the task to the queue
-  workaegis rewind <id> [--run] [--branch B]   Print (or --run) git cmds to reset the
+  sturnix pull <id> [--dir DIR]     Download attachments (default ./.sturnix/<id>/)
+  sturnix output <id> --file PATH [--mime T] [--name N]   Upload output attachment
+  sturnix complete <id> --notes "..." [metrics]   Complete (see below)
+  sturnix fail <id> --error "..."   Mark as failed
+  sturnix release <id>              Return the task to the queue
+  sturnix rewind <id> [--run] [--branch B]   Print (or --run) git cmds to reset the
                                       repo to the task's base_commit_sha and redo it
 
 ${c.bold("complete metrics (all optional):")}
@@ -879,14 +879,14 @@ ${c.bold("complete metrics (all optional):")}
   --effort high  --duration 300  --tokens 15000  --files "a.ts,b.ts"
 
 ${c.bold("Global options:")}
-  --key <aq_...>     Use this key (otherwise: env WORKAEGIS_QUEUE_KEY > global config)
+  --key <aq_...>     Use this key (otherwise: env STURNIX_QUEUE_KEY > global config)
   --api-base <url>   Override the API base
 
 Exit codes for queue commands: 0 ok · 1 error · 3 conflict (409) · 4 not found (404).
 
 ${c.bold("init writes (idempotent — run again to update):")}
-  docs/WORKAEGIS.md  ·  CLAUDE.md / AGENTS.md  ·  .env.local  ·  .gitignore
-Managed content lives between <!-- workaegis:start --> and <!-- workaegis:end -->.
+  docs/STURNIX.md  ·  CLAUDE.md / AGENTS.md  ·  .env.local  ·  .gitignore
+Managed content lives between <!-- sturnix:start --> and <!-- sturnix:end -->.
 `);
 }
 
@@ -916,7 +916,7 @@ if (flags.help || flags.h) {
       break;
     case "keys":
       if (positional[1] === "sync") await cmdKeysSync(flags);
-      else die("Usage: workaegis keys sync");
+      else die("Usage: sturnix keys sync");
       break;
     // API wrappers (agent-facing)
     case "systems":

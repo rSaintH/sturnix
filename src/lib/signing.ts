@@ -2,7 +2,7 @@
 // NÃO-EXTRAÍVEL e guardada no IndexedDB — nunca sai do dispositivo. A pública
 // (SPKI base64) é registrada no servidor e fixada no repo. Ver docs/plano-assinatura.md.
 
-const DB_NAME = "workaegis";
+const DB_NAME = "sturnix";
 const STORE = "signing";
 const RECORD_KEY = "device-key";
 
@@ -102,7 +102,7 @@ export function canonicalPayload(fields: {
   prompt: string;
 }): string {
   return JSON.stringify([
-    "workaegis-task-v1",
+    "sturnix-task-v1",
     fields.org_id,
     fields.system_id,
     fields.title,

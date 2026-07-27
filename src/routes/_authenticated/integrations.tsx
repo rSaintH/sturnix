@@ -141,7 +141,7 @@ function IntegrationsPage() {
   const webhookUrl = `${functionBase}/github-webhook`;
   const state = `${window.location.origin}::${activeOrg.id}`;
   const manifest = JSON.stringify({
-    name: `workaegis ${SUPABASE_PROJECT_REF.slice(0, 8)}`,
+    name: `sturnix ${SUPABASE_PROJECT_REF.slice(0, 8)}`,
     url: window.location.origin,
     redirect_url: callbackUrl,
     hook_attributes: { url: webhookUrl, active: true },

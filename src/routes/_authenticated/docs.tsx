@@ -8,8 +8,8 @@ import { usePageTitle } from "@/lib/page-title";
 import {
   claudeRef,
   orchestratorMd,
-  workaegisMd,
-} from "../../../supabase/functions/_shared/workaegis-templates";
+  sturnixMd,
+} from "../../../supabase/functions/_shared/sturnix-templates";
 
 export const Route = createFileRoute("/_authenticated/docs")({
   component: DocsPage,
@@ -42,8 +42,8 @@ function CodeBlock({ children }: { children: string }) {
 }
 
 // Templates come from the shared module (single source, also used by the
-// agent-api edge function / workaegis CLI). See supabase/functions/_shared.
-const WORKAEGIS_MD = workaegisMd({ apiBase: API_BASE });
+// agent-api edge function / sturnix CLI). See supabase/functions/_shared.
+const STURNIX_MD = sturnixMd({ apiBase: API_BASE });
 const CLAUDE_REF = claudeRef();
 const ORCHESTRATOR_MD = orchestratorMd({ apiBase: API_BASE });
 
@@ -62,16 +62,16 @@ function DocsPage() {
         <h2 className="text-lg font-semibold">{t("quickSetupHeading")}</h2>
         <p className="text-sm text-muted-foreground">
           {t("cliDesc1")}
-          <code>docs/WORKAEGIS.md</code>
+          <code>docs/STURNIX.md</code>
           {t("cliDesc2")}
           <code>CLAUDE.md</code>/<code>AGENTS.md</code>
           {t("cliDesc3")}
           <code>.env.local</code>
           {t("cliDesc4")}
         </p>
-        <CodeBlock>{`npx workaegis login   # paste your aq_... key (stored globally)
+        <CodeBlock>{`npx sturnix login   # paste your aq_... key (stored globally)
 cd your-repo
-npx workaegis init    # wires the repo into the queue`}</CodeBlock>
+npx sturnix init    # wires the repo into the queue`}</CodeBlock>
       </section>
 
       <section className="space-y-2">
@@ -114,31 +114,31 @@ in_progress ──fail──▶ failed        in_progress ──release──▶
 
         <div>
           <p className="mb-1 text-sm font-medium">{t("exListSystems")}</p>
-          <CodeBlock>{`workaegis systems`}</CodeBlock>
+          <CodeBlock>{`sturnix systems`}</CodeBlock>
         </div>
 
         <div>
           <p className="mb-1 text-sm font-medium">{t("exListQueue")}</p>
-          <CodeBlock>{`workaegis list-pending
-workaegis tasks --status pending --system my-erp`}</CodeBlock>
+          <CodeBlock>{`sturnix list-pending
+sturnix tasks --status pending --system my-erp`}</CodeBlock>
         </div>
 
         <div>
           <p className="mb-1 text-sm font-medium">{t("exTaskDetails")}</p>
-          <CodeBlock>{`workaegis task <TASK_ID>`}</CodeBlock>
+          <CodeBlock>{`sturnix task <TASK_ID>`}</CodeBlock>
         </div>
 
         <div>
           <p className="mb-1 text-sm font-medium">{t("exClaim")}</p>
-          <CodeBlock>{`workaegis claim <TASK_ID> --agent claude-code`}</CodeBlock>
+          <CodeBlock>{`sturnix claim <TASK_ID> --agent claude-code`}</CodeBlock>
         </div>
 
         <div>
           <p className="mb-1 text-sm font-medium">{t("exComplete")}</p>
-          <CodeBlock>{`workaegis complete <TASK_ID> \\
+          <CodeBlock>{`sturnix complete <TASK_ID> \\
   --notes "Fixed form X and validated with npm test" \\
   --pr-url https://github.com/org/repo/pull/42 \\
-  --branch workaegis/ab12cd34 \\
+  --branch sturnix/ab12cd34 \\
   --commit abc1234 \\
   --diff-stat "3 files changed, 40 insertions(+), 7 deletions(-)" \\
   --tokens 15000 --duration 300 \\
@@ -149,22 +149,22 @@ workaegis tasks --status pending --system my-erp`}</CodeBlock>
         <div>
           <p className="mb-1 text-sm font-medium">{t("exUpload")}</p>
           <CodeBlock>{`git diff main > /tmp/task.patch
-workaegis output <TASK_ID> --file /tmp/task.patch --mime text/x-patch`}</CodeBlock>
+sturnix output <TASK_ID> --file /tmp/task.patch --mime text/x-patch`}</CodeBlock>
         </div>
 
         <div>
           <p className="mb-1 text-sm font-medium">{t("exPull")}</p>
-          <CodeBlock>{`workaegis pull <TASK_ID>`}</CodeBlock>
+          <CodeBlock>{`sturnix pull <TASK_ID>`}</CodeBlock>
         </div>
 
         <div>
           <p className="mb-1 text-sm font-medium">{t("exFail")}</p>
-          <CodeBlock>{`workaegis fail <TASK_ID> --error "Could not access the repo"`}</CodeBlock>
+          <CodeBlock>{`sturnix fail <TASK_ID> --error "Could not access the repo"`}</CodeBlock>
         </div>
 
         <div>
           <p className="mb-1 text-sm font-medium">{t("exRelease")}</p>
-          <CodeBlock>{`workaegis release <TASK_ID>`}</CodeBlock>
+          <CodeBlock>{`sturnix release <TASK_ID>`}</CodeBlock>
         </div>
 
         <details className="group rounded-lg border bg-card">
@@ -209,7 +209,7 @@ workaegis output <TASK_ID> --file /tmp/task.patch --mime text/x-patch`}</CodeBlo
   -d '{
     "result_notes": "Fixed form X and validated with npm test",
     "pr_url": "https://github.com/org/repo/pull/42",
-    "branch": "workaegis/ab12cd34",
+    "branch": "sturnix/ab12cd34",
     "commit_sha": "abc1234",
     "git_diff_stat": "3 files changed, 40 insertions(+), 7 deletions(-)",
     "tokens_used": 15000,
@@ -253,8 +253,8 @@ curl -X POST -H "X-API-Key: $AQ_KEY" \\
 
         <div>
           <p className="mb-1 text-sm font-medium">{t("signingSyncTitle")}</p>
-          <CodeBlock>{`workaegis keys sync
-git add ${"workaegis.trusted-keys.json"}
+          <CodeBlock>{`sturnix keys sync
+git add ${"sturnix.trusted-keys.json"}
 git commit -m "chore(security): sync trusted signing keys"`}</CodeBlock>
           <p className="mt-1 text-sm text-muted-foreground">{t("signingSyncNote")}</p>
         </div>
@@ -278,29 +278,29 @@ git commit -m "chore(security): sync trusted signing keys"`}</CodeBlock>
           {t("r2")}
           <code>AGENTS.md</code>
           {t("r3")}
-          <code>docs/WORKAEGIS.md</code>
+          <code>docs/STURNIX.md</code>
           {t("r4")}
         </p>
         <CodeBlock>{CLAUDE_REF}</CodeBlock>
       </section>
 
       <section className="space-y-2">
-        <h2 className="text-lg font-semibold">{t("workaegisHeading")}</h2>
+        <h2 className="text-lg font-semibold">{t("sturnixHeading")}</h2>
         <p className="text-sm text-muted-foreground">
           {t("w1")}
-          <code>docs/WORKAEGIS.md</code>
+          <code>docs/STURNIX.md</code>
           {t("w2")}
           <code>&lt;this-system-slug&gt;</code>
           {t("w3")}
         </p>
-        <CodeBlock>{WORKAEGIS_MD}</CodeBlock>
+        <CodeBlock>{STURNIX_MD}</CodeBlock>
       </section>
 
       <section className="space-y-2">
         <h2 className="text-lg font-semibold">{t("orchHeading")}</h2>
         <p className="text-sm text-muted-foreground">
           {t("o1")}
-          <code>docs/WORKAEGIS.md</code>
+          <code>docs/STURNIX.md</code>
           {t("o2")}
         </p>
         <CodeBlock>{ORCHESTRATOR_MD}</CodeBlock>

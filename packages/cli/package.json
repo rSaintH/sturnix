@@ -1,10 +1,10 @@
 {
-  "name": "workaegis",
+  "name": "sturnix",
   "version": "0.11.0",
-  "description": "CLI to plug a repository into the Workaegis task queue (docs/WORKAEGIS.md, CLAUDE.md/AGENTS.md, .env).",
+  "description": "CLI to plug a repository into the Sturnix task queue (docs/STURNIX.md, CLAUDE.md/AGENTS.md, .env).",
   "type": "module",
   "bin": {
-    "workaegis": "index.mjs"
+    "sturnix": "index.mjs"
   },
   "files": [
     "index.mjs",
@@ -14,7 +14,7 @@
     "node": ">=18"
   },
   "keywords": [
-    "workaegis",
+    "sturnix",
     "claude-code",
     "codex",
     "agent",

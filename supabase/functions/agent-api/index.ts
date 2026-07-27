@@ -1,9 +1,9 @@
-// Workaegis — API pública para agentes de IA.
+// Sturnix — API pública para agentes de IA.
 // Autenticação via header X-API-Key. Todas as queries usam service role
 // mas SEMPRE são filtradas por org_id resolvido a partir da chave.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
-import { claudeRef, workaegisMd } from "../_shared/workaegis-templates.ts";
+import { claudeRef, sturnixMd } from "../_shared/sturnix-templates.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -53,7 +53,7 @@ function canonicalPayload(fields: {
   prompt: string;
 }): string {
   return JSON.stringify([
-    "workaegis-task-v1",
+    "sturnix-task-v1",
     fields.org_id,
     fields.system_id,
     fields.title,
@@ -250,7 +250,7 @@ Deno.serve(async (req) => {
     }
 
     // GET /setup-template?system=<slug>
-    // Used by the `workaegis init` CLI. Returns the files to write into the repo,
+    // Used by the `sturnix init` CLI. Returns the files to write into the repo,
     // with API_BASE already filled in. If `system` matches an org slug, it also
     // fills in SYSTEM_SLUG and returns the system data.
     if (req.method === "GET" && path === "/setup-template") {
@@ -275,7 +275,7 @@ Deno.serve(async (req) => {
         system,
         system_matched: !!system,
         files: {
-          "docs/WORKAEGIS.md": workaegisMd({
+          "docs/STURNIX.md": sturnixMd({
             apiBase: API_BASE,
             systemSlug: system?.slug,
           }),
@@ -285,7 +285,7 @@ Deno.serve(async (req) => {
     }
 
     // GET /signing-keys — chaves públicas autorizadas da org, para o CLI FIXAR no
-    // repo (.workaegis/trusted-keys.json) e verificar assinaturas offline no claim.
+    // repo (.sturnix/trusted-keys.json) e verificar assinaturas offline no claim.
     if (req.method === "GET" && path === "/signing-keys") {
       const { data: members } = await sb.from("org_members").select("user_id").eq("org_id", orgId);
       const userIds = (members ?? []).map((m) => m.user_id as string);
@@ -508,7 +508,7 @@ Deno.serve(async (req) => {
             {
               error: "pr_required",
               message:
-                "This system requires a PR: create the workaegis/{short_task_id} branch, open the PR and send pr_url on complete.",
+                "This system requires a PR: create the sturnix/{short_task_id} branch, open the PR and send pr_url on complete.",
             },
             422,
           );

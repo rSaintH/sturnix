@@ -320,7 +320,7 @@ function GettingStarted({
             <p className="font-medium">{t("gsStep4Title")}</p>
             <p className="mt-0.5 text-sm text-muted-foreground">{t("gsStep4Desc")}</p>
             <pre className="mt-2 overflow-x-auto rounded-md bg-muted px-3 py-2 font-mono text-xs">
-              npx workaegis@latest init
+              npx sturnix@latest init
             </pre>
           </div>
         </li>

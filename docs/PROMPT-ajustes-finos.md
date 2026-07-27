@@ -1,6 +1,6 @@
-# Prompt — implementar os ajustes finos do Workaegis
+# Prompt — implementar os ajustes finos do Sturnix
 
-Você vai implementar 8 ajustes no Workaegis (fila de tarefas para agentes de IA,
+Você vai implementar 8 ajustes no Sturnix (fila de tarefas para agentes de IA,
 Vite+React+TS + Supabase). O plano completo, item a item, está em
 **`docs/plano-ajustes-finos.md`** — é a fonte de verdade do QUE fazer. Este arquivo
 te dá o COMO (runbook, gotchas, convenções) que outro agente já levantou na prática.
@@ -26,12 +26,12 @@ Assinatura de prompt já existe e os itens 1/2/5/7 constroem em cima:
 - Web: `src/lib/signing.ts` (Ed25519 não-extraível no IndexedDB; assina no create em
   `new-task.tsx`), página `src/routes/_authenticated/security.tsx` (chave do
   dispositivo + registrar + revogar + MFA/TOTP).
-- CLI (`packages/cli/index.mjs`, publicado como `workaegis` no npm): `workaegis claim`
-  verifica assinatura contra `workaegis.trusted-keys.json` (pin no repo) e recusa+release
-  (exit 5); `workaegis keys sync` baixa as públicas da org.
+- CLI (`packages/cli/index.mjs`, publicado como `sturnix` no npm): `sturnix claim`
+  verifica assinatura contra `sturnix.trusted-keys.json` (pin no repo) e recusa+release
+  (exit 5); `sturnix keys sync` baixa as públicas da org.
 - agent-api: `GET /signing-keys`; `/claim` e `GET /tasks/:id` retornam os campos de
   assinatura + `created_by_email`. Payload canônico assinado:
-  `JSON.stringify(["workaegis-task-v1", org_id, system_id, title, nonce, prompt])`
+  `JSON.stringify(["sturnix-task-v1", org_id, system_id, title, nonce, prompt])`
   (DEVE bater byte a byte entre `src/lib/signing.ts` e o CLI).
 
 ## Runbook de deploy (creds em `.env.local` — NÃO commitar, NÃO colar em código)
@@ -54,7 +54,7 @@ Projeto Supabase ref: `udljbavgkwtikshrejei`. Edge functions: `agent-api`,
 - **CLI (npm):** editar `packages/cli/package.json` (bump versão), depois em
   `packages/cli/`: criar `.npmrc` temporário com o token npm (`.env.local`), `npm publish`,
   `rm .npmrc`. Os docs que a CLI instala vêm de
-  `supabase/functions/_shared/workaegis-templates.ts` → **se editar o template,
+  `supabase/functions/_shared/sturnix-templates.ts` → **se editar o template,
   redeploy `agent-api`** (ele serve `/setup-template`).
 
 ## Convenções (do CONTEXTO + prática)
