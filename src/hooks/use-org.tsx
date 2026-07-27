@@ -1,6 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "@tanstack/react-router";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { supabase } from "@/lib/supabase-browser";
 
 export type OrgRole = "owner" | "admin" | "member";
@@ -9,7 +17,6 @@ export type Org = {
   id: string;
   name: string;
   slug: string;
-  allowed_domains: string[] | null;
 };
 
 type OrgMembership = { role: OrgRole; org: Org };
@@ -33,6 +40,10 @@ export function OrgProvider({ children }: { children: React.ReactNode }) {
     return window.localStorage.getItem(STORAGE_KEY);
   });
 
+  // Auto-join por domínio verificado: roda uma vez por sessão, antes da primeira
+  // listagem de memberships. É idempotente do lado do banco.
+  const domainSyncDone = useRef(false);
+
   const { data: memberships = [], isLoading } = useQuery({
     queryKey: ["org-memberships"],
     queryFn: async () => {
@@ -42,9 +53,15 @@ export function OrgProvider({ children }: { children: React.ReactNode }) {
       const { data: auth } = await supabase.auth.getUser();
       const uid = auth.user?.id;
       if (!uid) return [] as OrgMembership[];
+      if (!domainSyncDone.current) {
+        domainSyncDone.current = true;
+        // Falha aqui não pode derrubar a listagem: auto-join é complementar.
+        const { error: syncError } = await supabase.rpc("sync_domain_memberships");
+        if (syncError) console.warn("sync_domain_memberships", syncError.message);
+      }
       const { data, error } = await supabase
         .from("org_members")
-        .select("role, orgs(id, name, slug, allowed_domains)")
+        .select("role, orgs(id, name, slug)")
         .eq("user_id", uid)
         .order("created_at");
       if (error) throw error;

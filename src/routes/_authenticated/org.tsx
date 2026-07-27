@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Copy, Link2, Mail, Trash2, UserMinus } from "lucide-react";
+import { BadgeCheck, Copy, Clock, Link2, Mail, Trash2, UserMinus } from "lucide-react";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -25,6 +25,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
 import { useOrg, type OrgRole } from "@/hooks/use-org";
 import { supabase } from "@/lib/supabase-browser";
 import { useT } from "@/lib/i18n";
@@ -32,6 +33,9 @@ import { useT } from "@/lib/i18n";
 export const Route = createFileRoute("/_authenticated/org")({ component: OrgSettingsPage });
 
 type InviteRole = "admin" | "member";
+
+// Mesmo conjunto aceito pela edge function org-domain (RFC 2142).
+const ROLE_MAILBOXES = ["admin", "administrator", "hostmaster", "postmaster", "webmaster"] as const;
 
 function OrgSettingsPage() {
   const t = useT("org");
@@ -54,14 +58,15 @@ function OrgAdminSettings({
   org,
   activeRole,
 }: {
-  org: { id: string; name: string; slug: string; allowed_domains: string[] | null };
+  org: { id: string; name: string; slug: string };
   activeRole: OrgRole;
 }) {
   const t = useT("org");
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [name, setName] = useState(org.name);
-  const [domains, setDomains] = useState((org.allowed_domains ?? []).join(", "));
+  const [newDomain, setNewDomain] = useState("");
+  const [mailboxes, setMailboxes] = useState<Record<string, string>>({});
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<InviteRole>("member");
   const [linkRole, setLinkRole] = useState<InviteRole>("member");
@@ -70,9 +75,24 @@ function OrgAdminSettings({
 
   useEffect(() => {
     setName(org.name);
-    setDomains((org.allowed_domains ?? []).join(", "));
+    setNewDomain("");
     setGeneratedLink(null);
   }, [org]);
+
+  const { data: domains = [] } = useQuery({
+    queryKey: ["org-domains", org.id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("org_domains")
+        .select(
+          "id, domain, verified_at, verified_email, auto_join, auto_join_role, challenge_email, challenge_sent_at, challenge_expires_at",
+        )
+        .eq("org_id", org.id)
+        .order("domain");
+      if (error) throw error;
+      return data;
+    },
+  });
 
   const { data: members = [], isLoading: loadingMembers } = useQuery({
     queryKey: ["org-members", org.id],
@@ -99,23 +119,94 @@ function OrgAdminSettings({
 
   const saveOrg = useMutation({
     mutationFn: async () => {
-      const allowedDomains = domains
-        .split(",")
-        .map((domain) => domain.trim().toLowerCase())
-        .filter(Boolean);
-      const { error } = await supabase
-        .from("orgs")
-        .update({
-          name: name.trim(),
-          allowed_domains: allowedDomains.length ? allowedDomains : null,
-        })
-        .eq("id", org.id);
+      const { error } = await supabase.from("orgs").update({ name: name.trim() }).eq("id", org.id);
       if (error) throw error;
     },
     onSuccess: async () => {
       toast.success(t("orgUpdated"));
       setGeneratedLink(null);
       await queryClient.invalidateQueries({ queryKey: ["org-memberships"] });
+    },
+    onError: (error) => toast.error(error.message),
+  });
+
+  const invalidateDomains = () =>
+    queryClient.invalidateQueries({ queryKey: ["org-domains", org.id] });
+
+  const addDomain = useMutation({
+    mutationFn: async () => {
+      const domain = newDomain.trim().toLowerCase().replace(/^@/, "");
+      const { error } = await supabase.from("org_domains").insert({ org_id: org.id, domain });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success(t("domainAdded"));
+      setNewDomain("");
+      void invalidateDomains();
+    },
+    onError: (error) => toast.error(error.message),
+  });
+
+  const sendChallenge = useMutation({
+    mutationFn: async (domainId: string) => {
+      const { data, error } = await supabase.functions.invoke("org-domain", {
+        body: {
+          action: "send_challenge",
+          org_id: org.id,
+          domain_id: domainId,
+          mailbox: mailboxes[domainId] ?? "postmaster",
+        },
+      });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+      return data as { sent_to: string };
+    },
+    onSuccess: (data) => {
+      toast.success(t("challengeSent", { email: data.sent_to }));
+      void invalidateDomains();
+    },
+    onError: (error) => toast.error(error.message),
+  });
+
+  const setAutoJoin = useMutation({
+    mutationFn: async ({
+      domainId,
+      autoJoin,
+      role,
+    }: {
+      domainId: string;
+      autoJoin?: boolean;
+      role?: InviteRole;
+    }) => {
+      const patch: { auto_join?: boolean; auto_join_role?: string } = {};
+      if (autoJoin !== undefined) patch.auto_join = autoJoin;
+      if (role !== undefined) patch.auto_join_role = role;
+      const { error } = await supabase
+        .from("org_domains")
+        .update(patch)
+        .eq("id", domainId)
+        .eq("org_id", org.id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success(t("domainUpdated"));
+      void invalidateDomains();
+    },
+    onError: (error) => toast.error(error.message),
+  });
+
+  const removeDomain = useMutation({
+    mutationFn: async (domainId: string) => {
+      const { error } = await supabase
+        .from("org_domains")
+        .delete()
+        .eq("id", domainId)
+        .eq("org_id", org.id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success(t("domainRemoved"));
+      void invalidateDomains();
     },
     onError: (error) => toast.error(error.message),
   });
@@ -139,11 +230,12 @@ function OrgAdminSettings({
 
   const removeMember = useMutation({
     mutationFn: async (userId: string) => {
-      const { error } = await supabase
-        .from("org_members")
-        .delete()
-        .eq("org_id", org.id)
-        .eq("user_id", userId);
+      // RPC (não DELETE direto): remove e registra bloqueio na mesma transação,
+      // senão o auto-join por domínio recolocaria a pessoa no próximo login.
+      const { error } = await supabase.rpc("remove_org_member", {
+        p_org: org.id,
+        p_user: userId,
+      });
       if (error) throw error;
     },
     onSuccess: () => {
@@ -252,22 +344,127 @@ function OrgAdminSettings({
               required
             />
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="settings-domains">{t("allowedDomains")}</Label>
-            <Input
-              id="settings-domains"
-              value={domains}
-              onChange={(event) => setDomains(event.target.value)}
-              placeholder={t("domainsPlaceholder")}
-            />
-            <p className="text-xs text-muted-foreground">{t("domainsHelp")}</p>
-          </div>
           <div className="sm:col-span-2 sm:text-right">
             <Button type="submit" disabled={saveOrg.isPending || !name.trim()}>
               {t("saveChanges")}
             </Button>
           </div>
         </form>
+      </section>
+
+      <section className="rounded-lg border bg-card p-5">
+        <h2 className="text-sm font-semibold">{t("domains")}</h2>
+        <p className="mt-1 text-xs text-muted-foreground">{t("domainsHelp")}</p>
+
+        <form
+          className="mt-4 flex flex-col gap-2 sm:flex-row"
+          onSubmit={(event) => {
+            event.preventDefault();
+            addDomain.mutate();
+          }}
+        >
+          <Input
+            value={newDomain}
+            onChange={(event) => setNewDomain(event.target.value)}
+            placeholder={t("domainsPlaceholder")}
+            required
+            className="flex-1"
+          />
+          <Button type="submit" disabled={addDomain.isPending || !newDomain.trim()}>
+            {t("addDomain")}
+          </Button>
+        </form>
+
+        {domains.length > 0 && (
+          <div className="mt-5 divide-y rounded-md border">
+            {domains.map((domain) => (
+              <div key={domain.id} className="space-y-3 p-3">
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="flex items-center gap-1.5 truncate text-sm font-medium">
+                      {domain.verified_at ? (
+                        <BadgeCheck className="h-4 w-4 shrink-0 text-emerald-500" />
+                      ) : (
+                        <Clock className="h-4 w-4 shrink-0 text-muted-foreground" />
+                      )}
+                      {domain.domain}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {domain.verified_at
+                        ? t("verifiedVia", { email: domain.verified_email ?? "" })
+                        : domain.challenge_email
+                          ? t("challengePending", { email: domain.challenge_email })
+                          : t("notVerified")}
+                    </p>
+                  </div>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={t("removeDomainAria", { domain: domain.domain })}
+                    onClick={() => removeDomain.mutate(domain.id)}
+                  >
+                    <Trash2 className="h-4 w-4 text-destructive" />
+                  </Button>
+                </div>
+
+                {domain.verified_at ? (
+                  <div className="flex flex-wrap items-center gap-3">
+                    <Switch
+                      id={`auto-join-${domain.id}`}
+                      checked={domain.auto_join}
+                      onCheckedChange={(checked) =>
+                        setAutoJoin.mutate({ domainId: domain.id, autoJoin: checked })
+                      }
+                    />
+                    <Label htmlFor={`auto-join-${domain.id}`} className="text-sm font-normal">
+                      {t("autoJoinLabel")}
+                    </Label>
+                    {domain.auto_join && (
+                      <RoleSelect
+                        value={domain.auto_join_role as InviteRole}
+                        onChange={(role) => setAutoJoin.mutate({ domainId: domain.id, role })}
+                      />
+                    )}
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                    <Select
+                      value={mailboxes[domain.id] ?? "postmaster"}
+                      onValueChange={(mailbox) =>
+                        setMailboxes((current) => ({ ...current, [domain.id]: mailbox }))
+                      }
+                    >
+                      <SelectTrigger className="w-full sm:w-64">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {ROLE_MAILBOXES.map((mailbox) => (
+                          <SelectItem key={mailbox} value={mailbox}>
+                            {mailbox}@{domain.domain}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={sendChallenge.isPending}
+                      onClick={() => sendChallenge.mutate(domain.id)}
+                    >
+                      <Mail className="mr-1 h-4 w-4" /> {t("sendChallenge")}
+                    </Button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+
+        {domains.some((domain) => domain.auto_join) && (
+          <p className="mt-4 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs">
+            {t("autoJoinWarning")}
+          </p>
+        )}
       </section>
 
       <section className="rounded-lg border bg-card">
@@ -341,7 +538,7 @@ function OrgAdminSettings({
           </Button>
         </form>
 
-        {!org.allowed_domains && (
+        {domains.length === 0 && (
           <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
             <RoleSelect value={linkRole} onChange={setLinkRole} />
             <Button

@@ -42,8 +42,13 @@ observabilidade de execução.
 
 Tabelas de identidade:
 
-- `orgs` — `id, name, slug (único), allowed_domains text[] (NULL = sem restrição),
-created_by, created_at`.
+- `orgs` — `id, name, slug (único), created_by, created_at`.
+- `org_domains` — domínios da org. `domain` (normalizado, com CHECK de formato),
+  `verified_at/verified_email`, `auto_join/auto_join_role`, campos de desafio
+  (`challenge_email`, `challenge_token_hash`, `challenge_expires_at`). Sem linha
+  = org sem restrição de domínio.
+- `org_member_blocks` — `(org_id, user_id)`. Quem foi removido (ou saiu) não
+  volta pelo auto-join; aceitar convite limpa o bloqueio.
 - `org_members` — `(org_id, user_id) PK, role`. Roles: **owner / admin / member**.
   - `member`: vê tudo da org; cria tarefas; edita/deleta só as próprias; gerencia as
     próprias API keys.
@@ -51,8 +56,8 @@ created_by, created_at`.
     qualquer tarefa/attachment/key da org.
   - `owner`: tudo do admin + deletar a org. Toda org mantém **≥1 owner** (trigger
     `protect_last_owner`).
-- `org_invites` — convite por `email` **ou** `link` (token hash). `allowed_domains`
-  na org bloqueia link e restringe email por domínio.
+- `org_invites` — convite por `email` **ou** `link` (token hash). Domínio
+  cadastrado em `org_domains` bloqueia link e restringe email por domínio.
 - `github_installations` — instalação do GitHub App vinculada a uma org.
 
 Criação de org é **self-serve** (qualquer usuário autenticado cria e vira owner;
@@ -63,8 +68,26 @@ pode pertencer a várias orgs).
 - **Site não é restrito por domínio.** Qualquer conta Google loga
   ([auth.tsx](../src/routes/auth.tsx) — sem `hd`, sem gate). Não reintroduza trava de
   domínio global.
-- **Org pode se restringir** por `allowed_domains` (feature opcional, por org). É o
+- **Org pode se restringir** por `org_domains` (feature opcional, por org). É o
   único mecanismo de domínio; mantê-lo.
+
+### Domínio verificado e auto-join
+
+- Admin cadastra o domínio (nasce **não verificado**) e pede verificação. A edge
+  function `org-domain` envia, via **Resend**, um link para uma caixa de função do
+  próprio domínio (`postmaster@`, `admin@`, `administrator@`, `hostmaster@`,
+  `webmaster@` — só essas). O clique marca `verified_at`.
+- Um domínio **verificado** pertence a no máximo uma org (índice único parcial
+  `org_domains_verified_domain_key`).
+- Cliente **nunca** escreve `verified_at`, `auto_join` sem verificação, nem os campos
+  de desafio: grants por coluna + trigger `org_domains_guard` (só `service_role`
+  escreve o resto). `challenge_token_hash` não é legível pelo `authenticated`.
+- Com `auto_join` ligado, o RPC `sync_domain_memberships()` (chamado uma vez por
+  sessão em [use-org.tsx](../src/hooks/use-org.tsx)) insere o membro se o email
+  estiver **confirmado** (`auth.users.email_confirmed_at`) e não houver bloqueio.
+- Remoção de membro passa pelo RPC `remove_org_member` (delete + bloqueio atômicos).
+- Secrets da função: `RESEND_API_KEY`, `RESEND_FROM` (remetente em domínio
+  verificado no Resend) e `SITE_ORIGIN` (link de volta na página de confirmação).
 
 ## 5. Tabelas de negócio (todas com `org_id`)
 
@@ -96,7 +119,8 @@ Helpers `SECURITY DEFINER` evitam recursão: `is_org_member(uuid)`,
 - Tasks/attachments/keys: dono (`user_id = auth.uid()`) ou admin.
 
 RPCs: `create_org`, `create_org_invite`, `accept_org_invite`,
-`org_members_with_email` (todas SECURITY DEFINER, validam permissão internamente).
+`org_members_with_email`, `org_domain_policy`, `sync_domain_memberships`,
+`remove_org_member` (todas SECURITY DEFINER, validam permissão internamente).
 
 ## 6. Ciclo de vida da task
 
@@ -128,6 +152,7 @@ in_progress ──fail──▶ failed        in_progress ──release──▶
 | `agent-api`      | header `X-API-Key` (`aq_...`)                 | API dos agentes, **escopada por `org_id`** resolvido da chave                                       |
 | `github-webhook` | HMAC `X-Hub-Signature-256`                    | Eventos `pull_request`/`installation`/`deployment_status`; transiciona tasks e atualiza deployments |
 | `github-app`     | redirects do GitHub ou JWT Supabase na action | Criação (manifest), `/setup`, lista de repos e sync de deployments por sistema                      |
+| `org-domain`     | JWT Supabase (admin da org) ou token do link  | Verificação de posse de domínio por email (Resend): `send_challenge` e `GET /verify?token=`         |
 
 `agent-api` — endpoints (contrato HTTP estável):
 

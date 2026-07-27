@@ -208,9 +208,59 @@ export type Database = {
           },
         ];
       };
+      org_domains: {
+        Row: {
+          auto_join: boolean;
+          auto_join_role: string;
+          challenge_email: string | null;
+          challenge_expires_at: string | null;
+          challenge_sent_at: string | null;
+          created_at: string;
+          created_by: string | null;
+          domain: string;
+          id: string;
+          org_id: string;
+          verified_at: string | null;
+          verified_email: string | null;
+        };
+        Insert: { domain: string; org_id: string };
+        Update: { auto_join?: boolean; auto_join_role?: string };
+        Relationships: [
+          {
+            foreignKeyName: "org_domains_org_id_fkey";
+            columns: ["org_id"];
+            isOneToOne: false;
+            referencedRelation: "orgs";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      org_member_blocks: {
+        Row: { blocked_by: string | null; created_at: string; org_id: string; user_id: string };
+        Insert: {
+          blocked_by?: string | null;
+          created_at?: string;
+          org_id: string;
+          user_id: string;
+        };
+        Update: {
+          blocked_by?: string | null;
+          created_at?: string;
+          org_id?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "org_member_blocks_org_id_fkey";
+            columns: ["org_id"];
+            isOneToOne: false;
+            referencedRelation: "orgs";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       orgs: {
         Row: {
-          allowed_domains: string[] | null;
           created_at: string;
           created_by: string | null;
           id: string;
@@ -218,7 +268,6 @@ export type Database = {
           slug: string;
         };
         Insert: {
-          allowed_domains?: string[] | null;
           created_at?: string;
           created_by?: string | null;
           id?: string;
@@ -226,7 +275,6 @@ export type Database = {
           slug: string;
         };
         Update: {
-          allowed_domains?: string[] | null;
           created_at?: string;
           created_by?: string | null;
           id?: string;
@@ -622,6 +670,9 @@ export type Database = {
         Returns: string;
       };
       org_role: { Args: { p_org: string }; Returns: string };
+      org_domain_policy: { Args: { p_org: string }; Returns: string[] | null };
+      remove_org_member: { Args: { p_org: string; p_user: string }; Returns: undefined };
+      sync_domain_memberships: { Args: Record<string, never>; Returns: string[] };
     };
     Enums: {
       [_ in never]: never;
