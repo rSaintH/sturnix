@@ -1,6 +1,6 @@
 -- Assinatura de prompt: chaves públicas por usuário + campos de assinatura na task.
 -- A privada nunca sai do navegador; o servidor só guarda a pública e a assinatura.
--- Ver docs/plano-assinatura.md.
+-- See docs/PROMPT-SIGNING.md.
 
 -- Públicas de assinatura, uma (ou mais) por usuário/dispositivo.
 CREATE TABLE IF NOT EXISTS public.user_signing_keys (

@@ -1,105 +1,105 @@
 # Sturnix
 
-Fila de tarefas para agentes de código (Claude Code / Codex). Humanos criam
-tarefas pela interface web; agentes consomem e concluem via API (edge
-functions do Supabase), com loop de PR no GitHub e observabilidade de
-execução.
+Task queue for coding agents (Claude Code / Codex). People create tasks in the
+web interface; agents claim and complete them through the API (Supabase Edge
+Functions), with a GitHub PR loop and execution observability.
 
-Stack: Vite + React + TypeScript, TanStack Query/Router, Supabase (Auth,
+Stack: Vite + React + TypeScript, TanStack Query/Router, and Supabase (Auth,
 Postgres, Storage, Realtime, Edge Functions).
 
-## Ciclo de vida das tarefas
+## Task lifecycle
 
 ```
 pending ──claim──▶ in_progress ──complete──▶ completed
-                     │                (sistema sem require_pr)
+                     │                (system without require_pr)
                      │
-                     └─complete c/ pr_url─▶ in_review ──PR mergeado──▶ completed
+                     └─complete w/ pr_url─▶ in_review ──PR merged──▶ completed
                                               │
-                                              └──PR fechado sem merge──▶ pending
+                                              └──PR closed unmerged──▶ pending
 
 in_progress ──fail──▶ failed        in_progress ──release──▶ pending
 ```
 
-- A fila visível para os agentes é `status=pending`; o `claim` é atômico
-  (409 se outra instância levou a tarefa).
-- Em sistemas com `require_pr = true`, o `complete` exige `pr_url` (senão
-  422). A tarefa fica `in_review` e a edge function `github-webhook` conclui
-  quando o PR é mergeado; PR fechado sem merge devolve a tarefa à fila.
-- Ao concluir diretamente ou abrir o PR, o `agent-api` envia ao criador da
-  tarefa um email pelo Resend com um botão para abrir a task no Sturnix.
-- O contrato completo da API, exemplos de curl e os templates de
-  CLAUDE.md/AGENTS.md (por projeto e orquestrador global) estão na página
-  `/docs` do site.
+- Agents only see tasks with `status=pending`; `claim` is atomic (409 if
+  another instance claimed the task first).
+- On systems with `require_pr = true`, `complete` requires `pr_url` (otherwise
+  it returns 422). The task moves to `in_review`, and the `github-webhook` Edge
+  Function completes it when the PR is merged. Closing the PR without merging
+  returns the task to the queue.
+- When an agent completes a task directly or opens its PR, `agent-api` sends
+  the task creator an email through Resend with a button that opens the task in
+  Sturnix.
+- The full API contract, curl examples, and CLAUDE.md/AGENTS.md templates
+  (per-project and global orchestrator) are available on the site's `/docs`
+  page.
 
-## Edge functions
+## Edge Functions
 
-| Função           | Autenticação                                            | Papel                                                                              |
-| ---------------- | ------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `agent-api`      | header `X-API-Key` (chave `aq_...` gerada em /api-keys) | API dos agentes: systems, tasks, claim, complete, fail, release, output-attachment |
-| `github-webhook` | HMAC `X-Hub-Signature-256`                              | Recebe eventos `pull_request`/`installation` e transiciona as tarefas              |
-| `github-app`     | redirects do GitHub (manifest flow)                     | Cria/registra o GitHub App e a instalação                                          |
+| Function         | Authentication                                     | Purpose                                                                      |
+| ---------------- | -------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `agent-api`      | `X-API-Key` header (`aq_...` key from `/api-keys`) | Agent API: systems, tasks, claim, complete, fail, release, output attachment |
+| `github-webhook` | HMAC `X-Hub-Signature-256`                         | Receives `pull_request`/`installation` events and transitions tasks          |
+| `github-app`     | GitHub redirects (manifest flow)                   | Creates and registers the GitHub App and installations                       |
 
 Deploy: `supabase functions deploy agent-api github-webhook github-app`.
 
 ## Secrets (Supabase → Edge Functions → Secrets)
 
-| Secret                  | Uso                                                                          |
-| ----------------------- | ---------------------------------------------------------------------------- |
-| `GITHUB_WEBHOOK_SECRET` | (opcional se usar o GitHub App) valida a assinatura HMAC de webhooks manuais |
-| `RESEND_API_KEY`        | Envio de emails transacionais pelo Resend                                    |
-| `RESEND_FROM`           | Remetente em domínio verificado, por exemplo `Sturnix <noreply@sturnix.run>` |
-| `SITE_ORIGIN`           | Origem pública usada nos links dos emails, por exemplo `https://sturnix.run` |
+| Secret                  | Purpose                                                                     |
+| ----------------------- | --------------------------------------------------------------------------- |
+| `GITHUB_WEBHOOK_SECRET` | Optional with the GitHub App; validates HMAC signatures for manual webhooks |
+| `RESEND_API_KEY`        | Sends transactional email through Resend                                    |
+| `RESEND_FROM`           | Sender on a verified domain, e.g. `Sturnix <noreply@sturnix.run>`           |
+| `SITE_ORIGIN`           | Public origin used in email links, e.g. `https://sturnix.run`               |
 
-Defina secrets com `supabase secrets set NOME=<valor>`.
+Set secrets with `supabase secrets set NAME=<value>`.
 
-## Integração GitHub
+## GitHub integration
 
-### Opção A — GitHub App (recomendada)
+### Option A — GitHub App (recommended)
 
-Na página **/github** do site:
+On the site's **/github** page:
 
-1. **Criar GitHub App** — redireciona ao GitHub (fluxo de manifest, 1
-   clique). Webhook e secret são configurados automaticamente; as
-   credenciais ficam em `github_app_secrets` (acessível só pelo service
-   role).
-2. **Instalar App** — escolha os repositórios. Todos os repos instalados
-   passam a enviar eventos de PR, sem webhook manual.
-3. Configurar o `repo` de cada sistema na UI.
+1. **Create GitHub App** — redirects to GitHub's one-click manifest flow.
+   The webhook and secret are configured automatically; credentials are stored
+   in `github_app_secrets` and are only accessible to the service role.
+2. **Install App** — select the repositories. Every installed repository
+   starts sending PR events without a manual webhook.
+3. Configure each system's `repo` in the UI.
 
-Edge function `github-app` (rotas `/callback` e `/setup`) cuida da troca do
-código do manifest pelas credenciais e do registro da instalação.
+The `github-app` Edge Function (`/callback` and `/setup`) exchanges the manifest
+code for credentials and registers the installation.
 
-### Opção B — webhook manual (por repositório)
+### Option B — manual webhook (per repository)
 
 1. No GitHub: **Settings → Webhooks → Add webhook**.
 2. **Payload URL**: `https://<project-ref>.supabase.co/functions/v1/github-webhook`
 3. **Content type**: `application/json`
-4. **Secret**: o mesmo valor de `GITHUB_WEBHOOK_SECRET`
-5. **Events**: selecione somente **Pull requests**.
+4. **Secret**: the same value as `GITHUB_WEBHOOK_SECRET`
+5. **Events**: select **Pull requests** only.
 
-Nos dois casos o processamento é idempotente (eventos repetidos não
-duplicam transições, via `X-GitHub-Delivery`). A validação de assinatura
-aceita o secret do App (banco) e o `GITHUB_WEBHOOK_SECRET` (env) — os dois
-caminhos podem coexistir.
+Processing is idempotent in both cases: repeated events do not duplicate
+transitions, based on `X-GitHub-Delivery`. Signature validation accepts both
+the App secret stored in the database and `GITHUB_WEBHOOK_SECRET` from the
+environment, so the two paths can coexist.
 
-## Convenções do agente
+## Agent conventions
 
-- Branch: `sturnix/{task_id_curto}` (8 primeiros caracteres do id).
-- No `complete`, enviar `result_notes` sempre; métricas opcionais:
+- Branch: `sturnix/{short_task_id}` (the first eight characters of the ID).
+- Always send `result_notes` on `complete`; optional metrics:
   `pr_url`, `branch`, `commit_sha`, `git_diff_stat`, `tokens_used`,
   `duration_seconds`, `files_touched`.
-- Antes do `complete`, subir o patch do diff como anexo de saída:
-  `POST /tasks/{id}/output-attachment` com
-  `{ file_name, content_base64, mime_type }` (limite 20 MB).
+- Before `complete`, upload the diff patch as an output attachment:
+  `POST /tasks/{id}/output-attachment` with
+  `{ file_name, content_base64, mime_type }` (20 MB limit).
 
-## Desenvolvimento
+## Development
 
 ```bash
 npm install
-npm run dev      # vite dev
-npm run build    # build de produção
+npm run dev      # Vite development server
+npm run build    # production build
 npm run lint
 ```
 
-Migrations em `supabase/migrations/` — nunca altere o schema manualmente.
+Keep migrations in `supabase/migrations/`; never change the schema manually.

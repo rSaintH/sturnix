@@ -1,1 +1,1 @@
-leia /home/rafa/workspace/agent-queue/docs/CONTEXTO.md para se contextualizar do sistema
+Read /home/rafa/workspace/agent-queue/docs/CONTEXT.md to understand the system before making changes.

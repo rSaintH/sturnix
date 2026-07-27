@@ -15,12 +15,12 @@ npx sturnix init
 
 `init` writes:
 
-| File | What |
-|---|---|
-| `docs/STURNIX.md` | full flow the agent follows (claim → execute → patch → complete) |
+| File                      | What                                                                             |
+| ------------------------- | -------------------------------------------------------------------------------- |
+| `docs/STURNIX.md`         | full flow the agent follows (claim → execute → patch → complete)                 |
 | `CLAUDE.md` / `AGENTS.md` | short block referencing `docs/STURNIX.md` (updates in place; creates if missing) |
-| `.env.local` | `STURNIX_QUEUE_KEY` (filled in with your key when logged in) |
-| `.gitignore` | ensures `.sturnix/` and `.env.local` |
+| `.env.local`              | `STURNIX_QUEUE_KEY` (filled in with your key when logged in)                     |
+| `.gitignore`              | ensures `.sturnix/` and `.env.local`                                             |
 
 ## Idempotent updates
 

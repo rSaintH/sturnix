@@ -1,6 +1,6 @@
 // Assinatura de prompt no navegador (Ed25519, WebCrypto). A privada é gerada
 // NÃO-EXTRAÍVEL e guardada no IndexedDB — nunca sai do dispositivo. A pública
-// (SPKI base64) é registrada no servidor e fixada no repo. Ver docs/plano-assinatura.md.
+// (SPKI base64) is registered on the server and pinned in the repository. See docs/PROMPT-SIGNING.md.
 
 const DB_NAME = "sturnix";
 const STORE = "signing";
