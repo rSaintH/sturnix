@@ -236,7 +236,18 @@ function OrgKeysSection() {
       const { data, error } = await supabase.functions.invoke("github-app", {
         body: { action: "sync_trusted_keys_pr", org_id: activeOrg!.id },
       });
-      if (error) throw error;
+      if (error) {
+        const response = (error as { context?: Response }).context;
+        const payload = response
+          ? await response
+              .clone()
+              .json()
+              .catch(() => null)
+          : null;
+        throw new Error(
+          typeof payload?.error === "string" ? payload.error : error.message || "unknown_error",
+        );
+      }
       return data as {
         pull_requests?: { repo: string; url: string }[];
         skipped?: { repo: string; reason: string }[];
@@ -256,7 +267,18 @@ function OrgKeysSection() {
         : t("orgKeysDistrustPrNoRepos");
       toast.message(t("orgKeysSyncPrNone"), { description: detail });
     },
-    onError: () => toast.error(t("orgKeysSyncPrErr")),
+    onError: (error) => {
+      const code = (error as Error).message;
+      if (code === "aal2_required") {
+        toast.error(t("orgKeysSyncPrNeeds2fa"));
+        return;
+      }
+      if (code === "forbidden") {
+        toast.error(t("orgKeysSyncPrForbidden"));
+        return;
+      }
+      toast.error(t("orgKeysSyncPrErr"), { description: code });
+    },
   });
 
   // Marcar comprometida: RPC valida is_org_admin + AAL2 no servidor. Sem AAL2 a

@@ -60,6 +60,18 @@ function b64decodeUtf8(b64: string): string {
   return new TextDecoder().decode(bytes);
 }
 
+function verifiedJwtAal(accessToken: string): string | null {
+  try {
+    const payload = accessToken.split(".")[1];
+    if (!payload) return null;
+    const normalized = payload.replace(/-/g, "+").replace(/_/g, "/");
+    const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "=");
+    return (JSON.parse(b64decodeUtf8(padded)) as { aal?: string }).aal ?? null;
+  } catch {
+    return null;
+  }
+}
+
 async function createAppJwt(db: ReturnType<typeof sb>) {
   const [{ data: app }, { data: secrets }] = await Promise.all([
     db.from("github_app").select("app_id, slug").eq("id", 1).maybeSingle(),
@@ -659,12 +671,15 @@ async function syncTrustedKeysPr(req: Request) {
   const orgId = body.org_id;
 
   const db = sb();
-  const [{ data: authData, error: authError }, { data: aal, error: aalError }] = await Promise.all([
-    db.auth.getUser(accessToken),
-    db.auth.mfa.getAuthenticatorAssuranceLevel(accessToken),
-  ]);
+  // getUser validates the exact JWT first. Reading the standard `aal` claim
+  // from that already-verified token avoids a second Auth request whose session
+  // context can lag immediately after MFA step-up.
+  const { data: authData, error: authError } = await db.auth.getUser(accessToken);
   if (authError || !authData.user) return json({ error: "unauthorized" }, 401);
-  if (aalError || aal?.currentLevel !== "aal2") return json({ error: "aal2_required" }, 403);
+  if (verifiedJwtAal(accessToken) !== "aal2") {
+    console.warn("sync_trusted_keys_pr rejected: aal2_required");
+    return json({ error: "aal2_required" }, 403);
+  }
 
   const { data: membership } = await db
     .from("org_members")
@@ -673,6 +688,7 @@ async function syncTrustedKeysPr(req: Request) {
     .eq("user_id", authData.user.id)
     .maybeSingle();
   if (!membership || (membership.role !== "admin" && membership.role !== "owner")) {
+    console.warn("sync_trusted_keys_pr rejected: admin_or_owner_required");
     return json({ error: "forbidden" }, 403);
   }
 

@@ -50,6 +50,9 @@ export const security = {
     orgKeysSyncPrOk: "{{count}} PR(s) de chaves confiáveis aberto(s). Revise e faça o merge.",
     orgKeysSyncPrNone: "Nenhum PR necessário ou possível.",
     orgKeysSyncPrErr: "Falha ao abrir os PRs. Verifique o 2FA e as permissões do GitHub App.",
+    orgKeysSyncPrNeeds2fa:
+      "A sessão enviada ainda está em AAL1. Verifique o 2FA novamente e tente de novo.",
+    orgKeysSyncPrForbidden: "Somente admins e owners da organização podem abrir esses PRs.",
     orgKeysOwner: "Dono",
     orgKeysStatusActive: "ativa",
     orgKeysStatusRevoked: "revogada",
@@ -120,6 +123,8 @@ export const security = {
     orgKeysSyncPrOk: "{{count}} trusted-keys PR(s) opened. Review and merge them.",
     orgKeysSyncPrNone: "No PR was needed or could be opened.",
     orgKeysSyncPrErr: "Failed to open the PRs. Check 2FA and the GitHub App permissions.",
+    orgKeysSyncPrNeeds2fa: "The submitted session is still AAL1. Verify 2FA again and retry.",
+    orgKeysSyncPrForbidden: "Only organization admins and owners can open these PRs.",
     orgKeysOwner: "Owner",
     orgKeysStatusActive: "active",
     orgKeysStatusRevoked: "revoked",
