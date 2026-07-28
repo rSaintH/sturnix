@@ -1,6 +1,6 @@
 {
   "name": "sturnix",
-  "version": "0.13.3",
+  "version": "0.13.4",
   "description": "CLI to plug a repository into the Sturnix task queue (docs/STURNIX.md, CLAUDE.md/AGENTS.md, .env).",
   "type": "module",
   "bin": {

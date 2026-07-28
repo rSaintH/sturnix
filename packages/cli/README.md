@@ -102,9 +102,10 @@ created or committed by an agent on its own branch is never trusted. The CLI the
 checks that the local copy is committed and unchanged before verifying it.
 
 Only a developer controls this file. An organization admin with verified 2FA uses
-**Security → Organization keys → Sync keys**, which commits the file directly to
-the repository default branch. Agents must never create, modify, stage, or commit
-the file themselves. There is no CLI sync command or signature-verification bypass.
+**Security → Organization keys → Sync keys**. The organization setting decides
+whether this opens a pull request or commits directly to the repository default
+branch. Agents must never create, modify, stage, or commit the file themselves.
+There is no CLI sync command or signature-verification bypass.
 
 If verification cannot be performed, the CLI releases the task and prints only a
 generic error plus the task id. It never prints the unverified title or prompt.

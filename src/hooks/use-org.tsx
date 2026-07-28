@@ -12,11 +12,13 @@ import {
 import { supabase } from "@/lib/supabase-browser";
 
 export type OrgRole = "owner" | "admin" | "member";
+export type TrustedKeysSyncMode = "direct" | "pull_request";
 
 export type Org = {
   id: string;
   name: string;
   slug: string;
+  trusted_keys_sync_mode: TrustedKeysSyncMode;
 };
 
 type OrgMembership = { role: OrgRole; org: Org };
@@ -61,7 +63,7 @@ export function OrgProvider({ children }: { children: React.ReactNode }) {
       }
       const { data, error } = await supabase
         .from("org_members")
-        .select("role, orgs(id, name, slug)")
+        .select("role, orgs(id, name, slug, trusted_keys_sync_mode)")
         .eq("user_id", uid)
         .order("created_at");
       if (error) throw error;

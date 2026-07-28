@@ -1033,8 +1033,9 @@ function verifyTaskSignature(task) {
       reason:
         `${TRUSTED_KEYS_FILE} is missing, uncommitted, or locally modified. ` +
         "Developer action required: an organization admin must use 'Sync keys' in Sturnix " +
-        "Security, then update this checkout from the default branch. Agents must never create, " +
-        "modify, stage, or commit this file themselves.",
+        "Security, complete the organization's configured sync flow, then update this checkout " +
+        "from the default branch. Agents must never create, modify, stage, or commit this file " +
+        "themselves.",
     };
   }
   // Distrust vence: chave comprometida é recusada mesmo se ainda estiver em keys.

@@ -51,7 +51,7 @@ From then on, when I say "check the site" or "do the pending tasks", follow docs
     "Anti-tampering layer on top of require_pr. The public key that signs tasks is pinned in sturnix.trusted-keys.json on the repository default branch. The API checks that developer-approved copy before releasing the prompt, and the CLI checks the committed local copy. Claim refuses unsigned, invalid, or unapproved content without exposing it.",
   signingSyncTitle: "Sync organization keys from the developer dashboard",
   signingSyncNote:
-    "In Security → Organization keys, an admin/owner with verified 2FA uses “Sync keys”. The GitHub App commits sturnix.trusted-keys.json directly to each repository's default branch. Agents cannot fetch the key list or perform this operation.",
+    "In Security → Organization keys, an admin/owner with verified 2FA chooses the synchronization destination for that organization: a reviewable pull request or a direct commit to the default branch. “Sync keys” follows the saved organization setting. Agents cannot fetch the key list or perform this operation.",
   signingEnrollTitle: "Register the signing device",
   signingEnrollNote:
     "The private key is generated non-extractable in the browser (IndexedDB) and never leaves it. Register the public key at /security. The 1st key is free; adding/revoking/marking compromised requires 2FA (AAL2).",

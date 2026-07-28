@@ -266,6 +266,7 @@ export type Database = {
           id: string;
           name: string;
           slug: string;
+          trusted_keys_sync_mode: string;
         };
         Insert: {
           created_at?: string;
@@ -273,6 +274,7 @@ export type Database = {
           id?: string;
           name: string;
           slug: string;
+          trusted_keys_sync_mode?: string;
         };
         Update: {
           created_at?: string;
@@ -280,6 +282,7 @@ export type Database = {
           id?: string;
           name?: string;
           slug?: string;
+          trusted_keys_sync_mode?: string;
         };
         Relationships: [];
       };

@@ -22,7 +22,14 @@ import {
 } from "@/components/ui/alert-dialog";
 import { ApiKeysPanel } from "@/components/api-keys-panel";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { useOrg } from "@/hooks/use-org";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { useOrg, type TrustedKeysSyncMode } from "@/hooks/use-org";
 import { useT } from "@/lib/i18n";
 import { usePageTitle } from "@/lib/page-title";
 
@@ -220,6 +227,7 @@ function OrgKeysSection() {
   const qc = useQueryClient();
   const { activeOrg, activeRole } = useOrg();
   const isAdmin = activeRole === "admin" || activeRole === "owner";
+  const syncMode = activeOrg?.trusted_keys_sync_mode ?? "pull_request";
 
   const orgKeys = useQuery({
     queryKey: ["org-signing-keys", activeOrg?.id],
@@ -249,23 +257,32 @@ function OrgKeysSection() {
         );
       }
       return data as {
+        mode?: TrustedKeysSyncMode;
         updated?: { repo: string; branch: string; commit_sha: string; url: string | null }[];
+        pull_requests?: { repo: string; branch: string; url: string }[];
         skipped?: { repo: string; reason: string }[];
       };
     },
     onSuccess: (data) => {
       const updated = data.updated ?? [];
+      const pullRequests = data.pull_requests ?? [];
       const skipped = data.skipped ?? [];
       const failures = skipped.filter((entry) => entry.reason !== "up_to_date");
       const detail = [
         ...updated.map(
           (entry) => `${entry.repo} → ${entry.branch} (${entry.commit_sha.slice(0, 7)})`,
         ),
+        ...pullRequests.map((entry) => `${entry.repo} → ${entry.url}`),
         ...failures.map((entry) => `${entry.repo}: ${entry.reason}`),
       ].join("\n");
       if (updated.length > 0) {
         const notify = failures.length ? toast.warning : toast.success;
-        notify(t("orgKeysSyncOk", { count: updated.length }), { description: detail });
+        notify(t("orgKeysSyncDirectOk", { count: updated.length }), { description: detail });
+        return;
+      }
+      if (pullRequests.length > 0) {
+        const notify = failures.length ? toast.warning : toast.success;
+        notify(t("orgKeysSyncPrOk", { count: pullRequests.length }), { description: detail });
         return;
       }
       if (skipped.length > 0 && failures.length === 0) {
@@ -287,6 +304,33 @@ function OrgKeysSection() {
         return;
       }
       toast.error(t("orgKeysSyncErr"), { description: code });
+    },
+  });
+
+  const setSyncMode = useMutation({
+    mutationFn: async (mode: TrustedKeysSyncMode) => {
+      const { error } = await supabase.rpc("set_org_trusted_keys_sync_mode", {
+        p_org: activeOrg!.id,
+        p_mode: mode,
+      });
+      if (error) throw new Error(error.message);
+      return mode;
+    },
+    onSuccess: async (mode) => {
+      await qc.invalidateQueries({ queryKey: ["org-memberships"] });
+      toast.success(mode === "direct" ? t("orgKeysModeDirectSaved") : t("orgKeysModePrSaved"));
+    },
+    onError: (error) => {
+      const code = (error as Error).message;
+      if (code.includes("aal2_required")) {
+        toast.error(t("orgKeysModeNeeds2fa"));
+        return;
+      }
+      if (code.includes("forbidden")) {
+        toast.error(t("orgKeysSyncForbidden"));
+        return;
+      }
+      toast.error(t("orgKeysModeSaveErr"), { description: code });
     },
   });
 
@@ -352,7 +396,7 @@ function OrgKeysSection() {
           variant="outline"
           size="sm"
           onClick={() => syncTrustedKeys.mutate()}
-          disabled={syncTrustedKeys.isPending || orgKeys.isLoading}
+          disabled={syncTrustedKeys.isPending || setSyncMode.isPending || orgKeys.isLoading}
         >
           <RefreshCw
             className={`mr-1 h-3.5 w-3.5 ${syncTrustedKeys.isPending ? "animate-spin" : ""}`}
@@ -361,6 +405,31 @@ function OrgKeysSection() {
         </Button>
       </div>
       <p className="text-xs text-muted-foreground">{t("orgKeysIntro")}</p>
+
+      <div className="flex flex-col gap-3 rounded-md border bg-muted/20 p-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <p className="text-sm font-medium">{t("orgKeysModeLabel")}</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            {syncMode === "direct" ? t("orgKeysModeDirectHint") : t("orgKeysModePrHint")}
+          </p>
+        </div>
+        <Select
+          value={syncMode}
+          onValueChange={(value) => setSyncMode.mutate(value as TrustedKeysSyncMode)}
+          disabled={setSyncMode.isPending || syncTrustedKeys.isPending}
+        >
+          <SelectTrigger
+            className="w-full shrink-0 bg-background sm:w-56"
+            aria-label={t("orgKeysModeLabel")}
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="pull_request">{t("orgKeysModePr")}</SelectItem>
+            <SelectItem value="direct">{t("orgKeysModeDirect")}</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
 
       {orgKeys.isLoading ? (
         <Skeleton className="h-16 rounded-lg" />

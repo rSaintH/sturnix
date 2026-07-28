@@ -708,7 +708,7 @@ Deno.serve(async (req) => {
                 : "signature_verification_failed",
               reason: verdict.reason,
               message: developerActionReasons.has(verdict.reason ?? "")
-                ? "An organization admin must use 'Sync keys' in Sturnix Security before this task can be claimed. Agents must not create or modify the trusted-keys file themselves."
+                ? "An organization admin must use 'Sync keys' in Sturnix Security and complete the organization's configured sync flow before this task can be claimed. Agents must not create or modify the trusted-keys file themselves."
                 : undefined,
             },
             422,

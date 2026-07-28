@@ -653,8 +653,9 @@ async function distrustPr(req: Request) {
   return json({ pull_requests: pullRequests, skipped });
 }
 
-// Developer-only trust sync. An authenticated admin with verified 2FA writes
-// the trust anchor directly to each repository's default branch. Agents and
+// Developer-only trust sync. The organization chooses whether an authenticated
+// admin with verified 2FA writes directly to the default branch or opens a PR.
+// The mode is always loaded server-side; callers cannot override it. Agents and
 // queue keys never receive the organization key list and cannot call this flow.
 async function syncTrustedKeys(req: Request) {
   const authorization = req.headers.get("Authorization") ?? "";
@@ -691,6 +692,15 @@ async function syncTrustedKeys(req: Request) {
     console.warn("sync_trusted_keys rejected: admin_or_owner_required");
     return json({ error: "forbidden" }, 403);
   }
+
+  const { data: org, error: orgError } = await db
+    .from("orgs")
+    .select("trusted_keys_sync_mode")
+    .eq("id", orgId)
+    .maybeSingle();
+  if (orgError) return json({ error: orgError.message }, 500);
+  if (!org) return json({ error: "organization_not_found" }, 404);
+  const syncMode = org.trusted_keys_sync_mode === "direct" ? "direct" : "pull_request";
 
   const { data: members } = await db.from("org_members").select("user_id").eq("org_id", orgId);
   const userIds = (members ?? []).map((member) => member.user_id as string);
@@ -740,7 +750,15 @@ async function syncTrustedKeys(req: Request) {
   const repos = Array.from(
     new Set((systems ?? []).map((system) => system.repo as string).filter(Boolean)),
   );
-  if (!repos.length) return json({ updated: [], skipped: [], message: "no_repos" });
+  if (!repos.length) {
+    return json({
+      mode: syncMode,
+      updated: [],
+      pull_requests: [],
+      skipped: [],
+      message: "no_repos",
+    });
+  }
 
   const tokenCache = new Map<number, string | null>();
   async function tokenFor(installationId: number) {
@@ -752,6 +770,7 @@ async function syncTrustedKeys(req: Request) {
 
   const updated: Array<{ repo: string; branch: string; commit_sha: string; url: string | null }> =
     [];
+  const pullRequests: Array<{ repo: string; branch: string; url: string }> = [];
   const skipped: Array<{ repo: string; reason: string }> = [];
 
   for (const repo of repos) {
@@ -808,10 +827,78 @@ async function syncTrustedKeys(req: Request) {
       continue;
     }
 
+    if (syncMode === "direct") {
+      const putBody: Record<string, unknown> = {
+        message: "chore(security): sync trusted Sturnix signing keys",
+        content: b64encodeUtf8(newContent),
+        branch: defaultBranch,
+      };
+      if (fileSha) putBody.sha = fileSha;
+      const putResponse = await fetch(`${base}/contents/${encodeURIComponent(TRUSTED_KEYS_FILE)}`, {
+        method: "PUT",
+        headers: githubHeaders(token),
+        body: JSON.stringify(putBody),
+      });
+      if (!putResponse.ok) {
+        const detail = (await putResponse.text()).slice(0, 500);
+        console.error("direct trusted-keys update failed", repo, putResponse.status, detail);
+        skipped.push({
+          repo,
+          reason: [403, 409, 422].includes(putResponse.status)
+            ? "default_branch_write_rejected"
+            : `commit_${putResponse.status}`,
+        });
+        continue;
+      }
+      const result = (await putResponse.json()) as {
+        commit?: { sha?: string; html_url?: string };
+      };
+      updated.push({
+        repo,
+        branch: defaultBranch,
+        commit_sha: result.commit?.sha ?? "",
+        url: result.commit?.html_url ?? null,
+      });
+      continue;
+    }
+
+    const refResponse = await fetch(`${base}/git/ref/heads/${encodeURIComponent(defaultBranch)}`, {
+      headers: githubHeaders(token),
+    });
+    if (!refResponse.ok) {
+      skipped.push({ repo, reason: `ref_read_${refResponse.status}` });
+      continue;
+    }
+    const ref = (await refResponse.json()) as { object?: { sha?: string } };
+    const baseSha = ref.object?.sha;
+    if (!baseSha) {
+      skipped.push({ repo, reason: "no_base_sha" });
+      continue;
+    }
+
+    const branch = `sturnix/trusted-keys-${Date.now()}`;
+    const createRefResponse = await fetch(`${base}/git/refs`, {
+      method: "POST",
+      headers: githubHeaders(token),
+      body: JSON.stringify({ ref: `refs/heads/${branch}`, sha: baseSha }),
+    });
+    if (!createRefResponse.ok) {
+      const detail = (await createRefResponse.text()).slice(0, 500);
+      console.error("trusted-keys branch creation failed", repo, createRefResponse.status, detail);
+      skipped.push({
+        repo,
+        reason:
+          createRefResponse.status === 403
+            ? "permission_required"
+            : `branch_${createRefResponse.status}`,
+      });
+      continue;
+    }
+
     const putBody: Record<string, unknown> = {
       message: "chore(security): sync trusted Sturnix signing keys",
       content: b64encodeUtf8(newContent),
-      branch: defaultBranch,
+      branch,
     };
     if (fileSha) putBody.sha = fileSha;
     const putResponse = await fetch(`${base}/contents/${encodeURIComponent(TRUSTED_KEYS_FILE)}`, {
@@ -821,27 +908,44 @@ async function syncTrustedKeys(req: Request) {
     });
     if (!putResponse.ok) {
       const detail = (await putResponse.text()).slice(0, 500);
-      console.error("direct trusted-keys update failed", repo, putResponse.status, detail);
+      console.error("trusted-keys PR commit failed", repo, putResponse.status, detail);
       skipped.push({
         repo,
-        reason: [403, 409, 422].includes(putResponse.status)
-          ? "default_branch_write_rejected"
-          : `commit_${putResponse.status}`,
+        reason: putResponse.status === 403 ? "permission_required" : `commit_${putResponse.status}`,
       });
       continue;
     }
-    const result = (await putResponse.json()) as {
-      commit?: { sha?: string; html_url?: string };
-    };
-    updated.push({
-      repo,
-      branch: defaultBranch,
-      commit_sha: result.commit?.sha ?? "",
-      url: result.commit?.html_url ?? null,
+
+    const prResponse = await fetch(`${base}/pulls`, {
+      method: "POST",
+      headers: githubHeaders(token),
+      body: JSON.stringify({
+        title: "Sync trusted Sturnix signing keys",
+        head: branch,
+        base: defaultBranch,
+        body:
+          `Synchronizes \`${TRUSTED_KEYS_FILE}\` with the active signing keys in this ` +
+          "Sturnix organization.\n\nReview and merge this PR to update the repository trust anchor.",
+      }),
     });
+    if (!prResponse.ok) {
+      const detail = (await prResponse.text()).slice(0, 500);
+      console.error("trusted-keys PR creation failed", repo, prResponse.status, detail);
+      skipped.push({
+        repo,
+        reason: prResponse.status === 403 ? "permission_required" : `pr_${prResponse.status}`,
+      });
+      continue;
+    }
+    const pullRequest = (await prResponse.json()) as { html_url?: string };
+    if (pullRequest.html_url) {
+      pullRequests.push({ repo, branch, url: pullRequest.html_url });
+    } else {
+      skipped.push({ repo, reason: "pr_url_missing" });
+    }
   }
 
-  return json({ updated, skipped });
+  return json({ mode: syncMode, updated, pull_requests: pullRequests, skipped });
 }
 
 // Ação refresh_installations: re-lê no GitHub a conta de cada installation da

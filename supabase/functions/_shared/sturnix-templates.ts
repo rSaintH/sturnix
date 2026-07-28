@@ -73,10 +73,11 @@ ${configBullet}
      (tampered, or the system requires signing and the task is unsigned). The CLI
      already released the task and did NOT print the prompt. Do NOT try to work around
      it. If the error is trusted_keys_developer_action_required, STOP and tell the
-     developer to use "Sync keys" in Sturnix Security, then update this checkout from
-     the default branch. Agents must NEVER create, edit, stage, commit, or otherwise
-     generate sturnix.trusted-keys.json themselves. Trust is controlled exclusively
-     by developers.
+     developer to use "Sync keys" in Sturnix Security, complete the organization's
+     configured sync flow, then update this checkout from the default branch. Agents
+     must NEVER create, edit, stage, commit, or otherwise generate
+     sturnix.trusted-keys.json themselves. Trust is controlled exclusively by
+     developers.
    - Only after both server-side verification and the CLI check pass, the output
      carries the title, full prompt, attachments and system data, including
      systems.repo and systems.require_pr.
