@@ -2,14 +2,8 @@
   "version": 1,
   "keys": [
     {
-      "key_id": "1e3c738689f04eccf791f8f293a0dddf",
-      "public_key": "MCowBQYDK2VwAyEAdf0rXI/t49TgcPSFOijPrRl8MmORyHcpECSiNSnXoSY=",
-      "label": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)",
-      "email": "rafael.cardona@giacomoni.com.br"
-    },
-    {
-      "key_id": "80afba3c1da4c1828a6eb5cc30dd41ce",
-      "public_key": "MCowBQYDK2VwAyEAk9ZuXKB34e3sR18YtdMzJ+4BM0Fpv2DDN9yea7SLpy0=",
+      "key_id": "7601961982c0d2ca3f927ee3f81f0caa",
+      "public_key": "MCowBQYDK2VwAyEA/W7C9in6EE6xgOJYi+ENyjpckJpcEnngcQXoVQIJWtI=",
       "label": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)",
       "email": "rafael.cardona@giacomoni.com.br"
     }
