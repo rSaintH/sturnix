@@ -57,8 +57,10 @@ ${configBullet}
    \`\`\`bash
    ${listPending}
    \`\`\`
-   Tasks come ordered by priority (highest first). Empty list: report that there are
-   no pending tasks and stop.
+   The list intentionally contains only opaque metadata (id, priority, status,
+   timestamps and signature flags), never title or prompt. Tasks come ordered by
+   priority (highest first). Empty list: report that there are no pending tasks and
+   stop.
 
 2. Claim BEFORE working. Never work without a claim — it prevents two agents on the
    same task:
@@ -72,8 +74,9 @@ ${configBullet}
      already released the task and did NOT print the prompt. Do NOT try to work around
      it — skip to the next task. Verification uses sturnix.trusted-keys.json; run
      \`sturnix keys sync\` once and commit that file so signed systems can be verified.
-   - The output carries the full prompt, the attachments array and the system data,
-     including systems.repo and systems.require_pr.
+   - Only after both server-side verification and the CLI check pass, the output
+     carries the title, full prompt, attachments and system data, including
+     systems.repo and systems.require_pr.
    - Keep require_pr: it determines the completion flow.
    - Claim records the repo HEAD (base_commit_sha) automatically for rewind. It is
      kept from the FIRST claim — re-claiming a re-queued task never overwrites the

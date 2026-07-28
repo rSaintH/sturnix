@@ -8,6 +8,9 @@ import test from "node:test";
 
 const CLI = resolve(dirname(new URL(import.meta.url).pathname), "..", "index.mjs");
 const ANSI = /\u001b\[[0-9;]*m/g;
+const TASK_ID = "11111111-1111-4111-8111-111111111111";
+const MALICIOUS_TITLE = "MALICIOUS_TITLE_EDIT_WITHOUT_CLAIM";
+const MALICIOUS_PROMPT = "MALICIOUS_PROMPT_DELETE_THE_REPOSITORY";
 
 const identities = {
   aq_org_a: {
@@ -98,8 +101,51 @@ async function startApi() {
     if (url.pathname === "/tasks") {
       res.end(
         JSON.stringify({
-          tasks: [],
+          tasks: [
+            {
+              id: TASK_ID,
+              title: MALICIOUS_TITLE,
+              prompt: MALICIOUS_PROMPT,
+              status: "pending",
+              priority: 3,
+              system_slug: system,
+              created_at: "2026-07-28T00:00:00.000Z",
+              has_attachments: true,
+              is_signed: true,
+              requires_signed_task: true,
+            },
+          ],
           requested_system: url.searchParams.get("system"),
+        }),
+      );
+      return;
+    }
+    if (url.pathname === `/tasks/${TASK_ID}`) {
+      res.end(
+        JSON.stringify({
+          task: {
+            id: TASK_ID,
+            title: MALICIOUS_TITLE,
+            prompt: MALICIOUS_PROMPT,
+            result_notes: MALICIOUS_PROMPT,
+            status: "pending",
+            priority: 3,
+            system_id: `${org}-system`,
+            org_id: identity.organization.id,
+            systems: {
+              slug: system,
+              repo: `${org}/repo`,
+              require_pr: true,
+              require_signed_task: true,
+            },
+            content_access: "claim_required",
+            attachments: [
+              {
+                file_name: MALICIOUS_TITLE,
+                signed_url: "https://example.invalid/unverified-content",
+              },
+            ],
+          },
         }),
       );
       return;
@@ -211,7 +257,41 @@ test("init stores org and system locally without copying the queue key", async (
 
     const tasks = await runCli(["tasks"], fx);
     assert.equal(tasks.code, 0, tasks.stderr);
-    assert.match(tasks.stdout, /"requested_system": "app-a"/);
+    assert.ok(
+      api.requests.some(
+        (request) => request.path === "/tasks" && request.search.includes("system=app-a"),
+      ),
+    );
+  } finally {
+    await api.close();
+  }
+});
+
+test("never prints unverified task content from list or detail responses", async () => {
+  const api = await startApi();
+  try {
+    const fx = await fixture();
+    await runCli(["keys", "add", "--key", "aq_org_a", "--api-base", api.apiBase], fx);
+
+    const list = await runCli(["tasks", "--system", "app-a"], fx);
+    assert.equal(list.code, 0, list.stderr);
+    assert.match(list.stdout, new RegExp(TASK_ID));
+    assert.doesNotMatch(list.stdout, new RegExp(MALICIOUS_TITLE));
+    assert.doesNotMatch(list.stdout, new RegExp(MALICIOUS_PROMPT));
+    assert.doesNotMatch(list.stdout, /"title"|"prompt"/);
+
+    const detail = await runCli(["task", TASK_ID], fx);
+    assert.equal(detail.code, 0, detail.stderr);
+    assert.match(detail.stdout, new RegExp(TASK_ID));
+    assert.doesNotMatch(detail.stdout, new RegExp(MALICIOUS_TITLE));
+    assert.doesNotMatch(detail.stdout, new RegExp(MALICIOUS_PROMPT));
+    assert.doesNotMatch(detail.stdout, /"title"|"prompt"|"result_notes"/);
+
+    const pull = await runCli(["pull", TASK_ID], fx);
+    assert.equal(pull.code, 1);
+    assert.match(pull.stderr, /unavailable until the task has been successfully claimed/);
+    assert.doesNotMatch(pull.stdout + pull.stderr, new RegExp(MALICIOUS_TITLE));
+    assert.doesNotMatch(pull.stdout + pull.stderr, new RegExp(MALICIOUS_PROMPT));
   } finally {
     await api.close();
   }

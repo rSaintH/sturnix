@@ -458,7 +458,9 @@ Deno.serve(async (req) => {
       const systemSlug = url.searchParams.get("system");
       let query = sb
         .from("tasks")
-        .select("id, title, prompt, status, priority, created_at, system_id, systems!inner(slug)")
+        .select(
+          "id, status, priority, created_at, system_id, prompt_sig, systems!inner(slug, require_signed_task)",
+        )
         .eq("org_id", orgId)
         .eq("status", status)
         .order("priority", { ascending: false })
@@ -473,16 +475,20 @@ Deno.serve(async (req) => {
           .select("id", { count: "exact", head: true })
           .eq("task_id", t.id)
           .eq("org_id", orgId);
-        const sys = (t as { systems?: { slug?: string } }).systems;
+        const sys = (
+          t as {
+            systems?: { slug?: string; require_signed_task?: boolean };
+          }
+        ).systems;
         tasks.push({
           id: t.id,
-          title: t.title,
-          prompt: t.prompt,
           status: t.status,
           priority: t.priority,
           system_slug: sys?.slug ?? null,
           created_at: t.created_at,
           has_attachments: (count ?? 0) > 0,
+          is_signed: !!t.prompt_sig,
+          requires_signed_task: sys?.require_signed_task === true,
         });
       }
       return json({ tasks });
@@ -499,19 +505,71 @@ Deno.serve(async (req) => {
         const { data: task, error } = await sb
           .from("tasks")
           .select(
-            "id, title, prompt, status, priority, agent_name, result_notes, error_message, pr_url, branch, base_commit_sha, created_at, started_at, completed_at, org_id, system_id, user_id, prompt_sig, signer_key_id, sig_nonce, systems(slug, name, repo, require_pr, require_signed_task)",
+            "id, title, prompt, status, priority, pr_url, branch, base_commit_sha, created_at, started_at, completed_at, org_id, system_id, prompt_sig, signer_key_id, sig_nonce, systems(slug, repo, require_pr, require_signed_task)",
           )
           .eq("id", taskId)
           .eq("org_id", orgId)
           .maybeSingle();
         if (error) return json({ error: error.message }, 500);
         if (!task) return json({ error: "not_found" }, 404);
-        const attachments = await attachmentsFor(sb, taskId, orgId);
-        const createdByEmail = await emailForUser(
-          sb,
-          (task as { user_id?: string } | null)?.user_id,
-        );
-        return json({ task: { ...task, created_by_email: createdByEmail, attachments } });
+        const sys = (
+          task as {
+            systems?: {
+              slug?: string;
+              repo?: string | null;
+              require_pr?: boolean;
+              require_signed_task?: boolean;
+            };
+          }
+        ).systems;
+
+        // Detail is metadata-only. Attachments are made available only after a
+        // successful claim and a fresh server-side signature check. Title and
+        // prompt are exclusively delivered by POST /claim.
+        let attachments: Awaited<ReturnType<typeof attachmentsFor>> = [];
+        let contentAccess = "claim_required";
+        if (["in_progress", "in_review"].includes(task.status as string)) {
+          const verdict = await verifyTaskSignatureServer(sb, orgId, {
+            org_id: task.org_id as string,
+            system_id: task.system_id as string,
+            title: task.title as string,
+            prompt: task.prompt as string,
+            prompt_sig: (task.prompt_sig as string | null) ?? null,
+            signer_key_id: (task.signer_key_id as string | null) ?? null,
+            sig_nonce: (task.sig_nonce as string | null) ?? null,
+            require_signed: sys?.require_signed_task === true,
+          });
+          if (verdict.ok) {
+            attachments = await attachmentsFor(sb, taskId, orgId);
+            contentAccess = "claimed_and_server_verified";
+          } else {
+            contentAccess = "signature_verification_failed";
+          }
+        }
+        return json({
+          task: {
+            id: task.id,
+            status: task.status,
+            priority: task.priority,
+            pr_url: task.pr_url,
+            branch: task.branch,
+            base_commit_sha: task.base_commit_sha,
+            created_at: task.created_at,
+            started_at: task.started_at,
+            completed_at: task.completed_at,
+            org_id: task.org_id,
+            system_id: task.system_id,
+            is_signed: !!task.prompt_sig,
+            content_access: contentAccess,
+            systems: {
+              slug: sys?.slug ?? null,
+              repo: sys?.repo ?? null,
+              require_pr: sys?.require_pr === true,
+              require_signed_task: sys?.require_signed_task === true,
+            },
+            attachments,
+          },
+        });
       }
 
       const body = req.method === "POST" ? await req.json().catch(() => ({})) : {};

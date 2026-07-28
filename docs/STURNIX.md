@@ -1,4 +1,5 @@
 <!-- sturnix:start -->
+
 ## Sturnix — task queue for this project
 
 This project receives tasks from a queue site (Sturnix). When the user asks to
@@ -20,22 +21,29 @@ organization key from your global keyring and the project context from
 ### Workflow (mandatory, in this order)
 
 0. Keep this file current — run FIRST, every session:
+
    ```bash
    npx sturnix@latest sync
    ```
+
    Rewrites docs/STURNIX.md (and the CLAUDE.md/AGENTS.md block) with the latest
    server version. It may migrate legacy project context into .env.local. If this
    file changed, re-read it before continuing so you follow the newest flow.
 
 1. List this system's pending tasks:
+
    ```bash
    sturnix list-pending
    ```
-   Tasks come ordered by priority (highest first). Empty list: report that there are
-   no pending tasks and stop.
+
+   The list intentionally contains only opaque metadata (id, priority, status,
+   timestamps and signature flags), never title or prompt. Tasks come ordered by
+   priority (highest first). Empty list: report that there are no pending tasks and
+   stop.
 
 2. Claim BEFORE working. Never work without a claim — it prevents two agents on the
    same task:
+
    ```bash
    sturnix claim {TASK_ID} --agent claude-code
    ```
@@ -46,8 +54,9 @@ organization key from your global keyring and the project context from
      already released the task and did NOT print the prompt. Do NOT try to work around
      it — skip to the next task. Verification uses sturnix.trusted-keys.json; run
      `sturnix keys sync` once and commit that file so signed systems can be verified.
-   - The output carries the full prompt, the attachments array and the system data,
-     including systems.repo and systems.require_pr.
+   - Only after both server-side verification and the CLI check pass, the output
+     carries the title, full prompt, attachments and system data, including
+     systems.repo and systems.require_pr.
    - Keep require_pr: it determines the completion flow.
    - Claim records the repo HEAD (base_commit_sha) automatically for rewind. It is
      kept from the FIRST claim — re-claiming a re-queued task never overwrites the
@@ -60,6 +69,7 @@ organization key from your global keyring and the project context from
      branch/PR. Only reset --hard in place if the mess is local and unpushed.
 
 3. Download the attachments (if the task has any):
+
    ```bash
    sturnix pull {TASK_ID}
    ```
@@ -79,14 +89,16 @@ organization key from your global keyring and the project context from
    - If a human is present (interactive run), first summarize in one short list what
      the task will change and get a quick confirmation before executing. In an
      unattended run, proceed but stay within the boundaries above.
-   Then execute: follow the project's conventions and run tests/lint when they exist.
+     Then execute: follow the project's conventions and run tests/lint when they exist.
 
    As you work, post short progress events so the site shows the run live. Fire one
    at each milestone (setup, running, tests, diff, PR). Best-effort — a failed
    progress post never aborts the task:
+
    ```bash
    sturnix progress {TASK_ID} --message "running tests" --phase tests --step 3 --of 5
    ```
+
    Only accepted while the task is in_progress (409 otherwise).
 
 5. Apply the PR rule reported by the claim:
@@ -118,16 +130,17 @@ organization key from your global keyring and the project context from
    PR"): supported. Claim each task first (claim is atomic — respect exit code 3), do
    all the work on ONE shared branch, open ONE PR, then complete EACH task with the
    SAME --pr-url and --branch. On the SAME system:
-     - Shared branch name: sturnix/batch-{SHORT_TASK_ID} using the first claimed
-       task's short id. Reuse it on every task's --branch.
-     - require_pr = true: every task goes to in_review; when the PR is merged, the
-       webhook completes ALL tasks pointing to that pr_url at once (and if the PR is
-       closed unmerged, all of them go back to pending).
-     - require_pr = false: just complete each task after validating; no PR needed.
-     - Only bundle tasks from the same system/repo — one branch and one PR cannot span
-       repositories.
+   - Shared branch name: sturnix/batch-{SHORT_TASK_ID} using the first claimed
+     task's short id. Reuse it on every task's --branch.
+   - require_pr = true: every task goes to in_review; when the PR is merged, the
+     webhook completes ALL tasks pointing to that pr_url at once (and if the PR is
+     closed unmerged, all of them go back to pending).
+   - require_pr = false: just complete each task after validating; no PR needed.
+   - Only bundle tasks from the same system/repo — one branch and one PR cannot span
+     repositories.
 
 6. Generate and send the output attachment before completing:
+
    ```bash
    git diff main > "/tmp/sturnix-{TASK_ID}.patch"
    sturnix output {TASK_ID} --file "/tmp/sturnix-{TASK_ID}.patch" --mime text/x-patch
@@ -191,4 +204,5 @@ organization key from your global keyring and the project context from
   interpretation in --notes (the queue is asynchronous; if you are the main agent,
   you may ask the user in the chat).
 - Never expose the QUEUE_KEY in code, logs or notes.
+
 <!-- sturnix:end -->

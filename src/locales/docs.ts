@@ -31,15 +31,15 @@ From then on, when I say "check the site" or "do the pending tasks", follow docs
   lc6: "; the GitHub webhook finishes it on merge.",
   cliCmdHeading: "Agent commands (CLI)",
   cliCmdIntro:
-    "After sturnix init, the agent drives the queue with these commands. The CLI selects the organization key from the global keyring and the system from the project config — no hand-built header, no pasting TASK_ID into a giant curl.",
+    "After sturnix init, the agent drives the queue with these commands. Lists and details expose only safe metadata; title and prompt appear only after a verified claim. The CLI selects the organization key from the global keyring and the system from the project config.",
   rawFallbackHeading: "Raw API (fallback)",
   rawFallbackIntro:
     "If you can't use the CLI, call the API directly. Authenticate with the header X-API-Key: aq_... — each command above maps to one endpoint.",
   curlHeading: "curl examples",
   exPull: "Download task attachments",
   exListSystems: "List systems",
-  exListQueue: "List queue tasks",
-  exTaskDetails: "Task details (attachments with signed URLs)",
+  exListQueue: "List safe queue metadata (no title or prompt)",
+  exTaskDetails: "Task metadata (no title or prompt)",
   exClaim: "Claim a task",
   exProgress: "Post live progress (only while in_progress; non-fatal)",
   exComplete: "Complete with PR and metrics (require_pr system → becomes in_review)",

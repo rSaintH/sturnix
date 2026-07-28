@@ -70,10 +70,10 @@ Short wrappers around the API so an agent runs one small command instead of buil
 
 ```
 sturnix systems                                 # systems + pending counts
-sturnix tasks [--system S] [--status pending]   # project system is automatic
+sturnix tasks [--system S] [--status pending]   # safe metadata; no title/prompt
 sturnix tasks --all-systems                     # explicitly query the whole org
 sturnix list-pending [--system S]               # project system is automatic
-sturnix task <id>                               # details (attachments w/ signed URLs)
+sturnix task <id>                               # safe metadata; never title/prompt
 sturnix claim <id> [--agent claude-code] [--base SHA]   # claim (saves HEAD for rewind)
 sturnix pull <id> [--dir DIR]                   # download attachments (./.sturnix/<id>/)
 sturnix output <id> --file PATH [--mime T]      # upload output attachment
@@ -83,6 +83,11 @@ sturnix release <id>                            # back to the queue
 sturnix rewind <id> [--run] [--branch B]        # reset repo to the task's base commit
 
 ```
+
+Task listing and detail intentionally expose only opaque metadata. The task title,
+prompt and attachment content are withheld until `claim` passes server-side
+verification and the CLI independently verifies the signed payload against the
+repository-pinned `sturnix.trusted-keys.json`.
 
 `complete` metrics (all optional): `--pr-url` `--branch` `--commit` `--diff-stat` `--model` `--effort` `--duration` `--tokens` `--files "a.ts,b.ts"`.
 
@@ -97,6 +102,9 @@ the system requires signing and the task is unsigned — the CLI **releases the 
 refuses to print the prompt** (exit code 5). This is a hard control: a tampered prompt
 never reaches the agent. Run `sturnix keys sync` once and commit the file; review
 changes to it in PRs (that's the trust anchor). `--no-verify` bypasses (not recommended).
+
+If verification cannot be performed, the CLI releases the task and prints only a
+generic error plus the task id. It never prints the unverified title or prompt.
 
 `claim` saves the repo HEAD (`--base`, defaults to `git rev-parse HEAD`) as the task's
 `base_commit_sha` — kept from the **first** claim, so re-claiming a re-queued task never

@@ -877,17 +877,74 @@ async function cmdSystems(flags) {
   await emit("GET", "/systems", flags);
 }
 
+function pickFields(value, fields) {
+  if (!value || typeof value !== "object") return {};
+  const out = {};
+  for (const field of fields) {
+    if (Object.hasOwn(value, field)) out[field] = value[field];
+  }
+  return out;
+}
+
+function sanitizeTaskSummary(task) {
+  return pickFields(task, [
+    "id",
+    "status",
+    "priority",
+    "system_slug",
+    "created_at",
+    "has_attachments",
+    "is_signed",
+    "requires_signed_task",
+  ]);
+}
+
+function sanitizeTaskDetail(task) {
+  const safe = pickFields(task, [
+    "id",
+    "status",
+    "priority",
+    "pr_url",
+    "branch",
+    "base_commit_sha",
+    "created_at",
+    "started_at",
+    "completed_at",
+    "org_id",
+    "system_id",
+    "is_signed",
+    "content_access",
+  ]);
+  safe.systems = pickFields(task?.systems, ["slug", "repo", "require_pr", "require_signed_task"]);
+  if (Array.isArray(task?.attachments)) {
+    safe.attachment_count = task.attachments.length;
+  }
+  return safe;
+}
+
+function emitResult({ ok, status, body }, safeBody = body) {
+  process.stdout.write(JSON.stringify(ok ? safeBody : body, null, 2) + "\n");
+  if (!ok) {
+    process.exitCode = status === 409 ? 3 : status === 404 ? 4 : 1;
+  }
+}
+
 async function cmdTasks(flags) {
   const status = flags.status ? String(flags.status) : "pending";
   const qs = new URLSearchParams({ status });
   const configuredSystem = flags["all-systems"] ? { slug: null } : resolveSystem(flags);
   if (configuredSystem.slug) qs.set("system", configuredSystem.slug);
-  await emit("GET", `/tasks?${qs.toString()}`, flags);
+  const key = requireKey(flags);
+  const result = await apiRequest("GET", resolveApiBase(flags), `/tasks?${qs.toString()}`, key);
+  const tasks = Array.isArray(result.body?.tasks) ? result.body.tasks.map(sanitizeTaskSummary) : [];
+  emitResult(result, { tasks });
 }
 
 async function cmdTask(flags, id) {
   requireId(id);
-  await emit("GET", `/tasks/${id}`, flags);
+  const key = requireKey(flags);
+  const result = await apiRequest("GET", resolveApiBase(flags), `/tasks/${id}`, key);
+  emitResult(result, { task: sanitizeTaskDetail(result.body?.task) });
 }
 
 // ---------- assinatura de prompt ----------
@@ -1097,7 +1154,7 @@ async function cmdRewind(flags, id) {
   const hard = ["git", ["reset", "--hard", base]];
 
   console.log(`${c.bold("Rewind")} for task ${c.dim(short)} → base commit ${c.cyan(base)}`);
-  console.log(c.dim(`(task: ${task.title ?? "?"} · status: ${task.status ?? "?"})\n`));
+  console.log(c.dim(`(status: ${task.status ?? "?"})\n`));
   console.log(`${c.bold("Option A — fresh branch (safe, recommended):")}`);
   console.log(`  ${safe[0]} ${safe[1].join(" ")}`);
   console.log(`  ${safeBranch[0]} ${safeBranch[1].join(" ")}\n`);
@@ -1175,6 +1232,13 @@ async function cmdPull(flags, id) {
     return;
   }
   const atts = body?.task?.attachments ?? [];
+  const taskStatus = body?.task?.status;
+  if (!["in_progress", "in_review"].includes(taskStatus)) {
+    die("Attachments are unavailable until the task has been successfully claimed.");
+  }
+  if (body?.task?.content_access && body.task.content_access !== "claimed_and_server_verified") {
+    die(`Attachments are unavailable (${body.task.content_access}).`);
+  }
   const dir = flags.dir ? String(flags.dir) : join(".sturnix", id);
   mkdirSync(dir, { recursive: true });
   const saved = [];
@@ -1235,9 +1299,9 @@ ${c.bold("Setup:")}
 
 ${c.bold("Queue (agent-facing, prints JSON; uses the stored key):")}
   sturnix systems                   List systems + pending counts
-  sturnix tasks [--system S] [--status pending] [--all-systems]   List tasks
+  sturnix tasks [--system S] [--status pending] [--all-systems]   List safe metadata
   sturnix list-pending [--system S]               Uses the configured project system
-  sturnix task <id>                 Task details (attachments with signed URLs)
+  sturnix task <id>                 Safe task metadata (never title/prompt)
   sturnix claim <id> [--agent claude-code] [--base SHA] [--no-verify]   Claim a task
                                       (--base defaults to git HEAD; saved for rewind.
                                       Verifies the prompt signature against
