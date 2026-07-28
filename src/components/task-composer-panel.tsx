@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Upload, X, ImageIcon, FileText, ShieldAlert } from "lucide-react";
+import { Upload, X, ShieldAlert } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase-browser";
 import { getSigningKeyInfo, signTask, type TaskSignature } from "@/lib/signing";
@@ -9,10 +9,11 @@ import { useDeviceSigning } from "@/hooks/use-device-signing";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { Slider } from "@/components/ui/slider";
 import { useOrg } from "@/hooks/use-org";
 import { useT } from "@/lib/i18n";
+import { TaskPromptField } from "@/components/task-prompt-field";
+import { useTaskAttachments } from "@/hooks/use-task-attachments";
 
 const BUCKET = "task-attachments";
 
@@ -33,12 +34,9 @@ export function TaskComposerPanel({
   const [title, setTitle] = useState("");
   const [prompt, setPrompt] = useState("");
   const [priority, setPriority] = useState(0);
-  const [files, setFiles] = useState<File[]>([]);
+  const { files, addFiles, removeFile, clearFiles } = useTaskAttachments();
   const [dragging, setDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
-
-  const addFiles = (list: FileList | File[]) => setFiles((prev) => [...prev, ...Array.from(list)]);
-  const removeFile = (i: number) => setFiles((prev) => prev.filter((_, idx) => idx !== i));
 
   // Estado da chave de assinatura deste dispositivo.
   const { noSupport, wouldSignUntrusted, isTrusted, needsStepUp } = useDeviceSigning();
@@ -124,7 +122,7 @@ export function TaskComposerPanel({
       setTitle("");
       setPrompt("");
       setPriority(0);
-      setFiles([]);
+      clearFiles();
     },
     onError: (e) => toast.error((e as Error).message),
   });
@@ -155,23 +153,14 @@ export function TaskComposerPanel({
           />
         </div>
 
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between">
-            <Label htmlFor="composer-prompt">{t("promptLabel")}</Label>
-            <span className="text-xs text-muted-foreground">
-              {t("charCount", { count: prompt.length })}
-            </span>
-          </div>
-          <Textarea
-            id="composer-prompt"
-            value={prompt}
-            onChange={(e) => setPrompt(e.target.value)}
-            rows={10}
-            required
-            className="font-mono text-sm"
-            placeholder={t("promptPlaceholder")}
-          />
-        </div>
+        <TaskPromptField
+          id="composer-prompt"
+          value={prompt}
+          onChange={setPrompt}
+          files={files}
+          onRemoveFile={removeFile}
+          rows={10}
+        />
 
         <div className="space-y-1.5">
           <Label>{t("priorityLabel", { value: priority })}</Label>
@@ -209,31 +198,12 @@ export function TaskComposerPanel({
               type="file"
               multiple
               className="hidden"
-              onChange={(e) => e.target.files && addFiles(e.target.files)}
+              onChange={(e) => {
+                if (e.target.files) addFiles(e.target.files);
+                e.target.value = "";
+              }}
             />
           </div>
-          {files.length > 0 && (
-            <ul className="mt-2 space-y-1.5">
-              {files.map((f, i) => (
-                <li
-                  key={i}
-                  className="flex items-center justify-between rounded-md border p-2 text-sm"
-                >
-                  <div className="flex min-w-0 items-center gap-2">
-                    {f.type.startsWith("image/") ? (
-                      <ImageIcon className="h-4 w-4 text-muted-foreground" />
-                    ) : (
-                      <FileText className="h-4 w-4 text-muted-foreground" />
-                    )}
-                    <span className="truncate">{f.name}</span>
-                  </div>
-                  <Button type="button" variant="ghost" size="icon" onClick={() => removeFile(i)}>
-                    <X className="h-4 w-4" />
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          )}
         </div>
 
         {signBlocked && (

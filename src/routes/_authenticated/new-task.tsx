@@ -8,7 +8,6 @@ import { useDeviceSigning } from "@/hooks/use-device-signing";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { Slider } from "@/components/ui/slider";
 import {
   Select,
@@ -17,12 +16,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Upload, X, ImageIcon, FileText } from "lucide-react";
+import { Upload } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { useOrg } from "@/hooks/use-org";
 import { useT } from "@/lib/i18n";
 import { usePageTitle } from "@/lib/page-title";
+import { TaskPromptField } from "@/components/task-prompt-field";
+import { useTaskAttachments } from "@/hooks/use-task-attachments";
 
 const searchSchema = z.object({ system: z.string().optional() });
 
@@ -45,7 +46,7 @@ function NewTask() {
   const [title, setTitle] = useState("");
   const [prompt, setPrompt] = useState("");
   const [priority, setPriority] = useState(0);
-  const [files, setFiles] = useState<File[]>([]);
+  const { files, addFiles, removeFile } = useTaskAttachments();
   const [dragging, setDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -81,42 +82,6 @@ function NewTask() {
       setSystemId((matched ?? systems[0]).id);
     }
   }, [systems, systemId, search.system]);
-
-  const addFiles = (list: FileList | File[]) => {
-    setFiles((prev) => [...prev, ...Array.from(list)]);
-  };
-
-  useEffect(() => {
-    const onPaste = (e: ClipboardEvent) => {
-      const items = e.clipboardData?.items;
-      if (!items) return;
-      const pasted: File[] = [];
-      for (const it of Array.from(items)) {
-        if (it.kind === "file") {
-          const f = it.getAsFile();
-          if (f) {
-            const ext = f.type.split("/")[1] || "png";
-            const named =
-              f.name && f.name !== "image.png"
-                ? f
-                : new File([f], `colado-${Date.now()}.${ext}`, { type: f.type });
-            pasted.push(named);
-          }
-        }
-      }
-      if (pasted.length) {
-        e.preventDefault();
-        addFiles(pasted);
-        toast.success(
-          pasted.length === 1 ? t("imagePasted") : t("filesPasted", { count: pasted.length }),
-        );
-      }
-    };
-    window.addEventListener("paste", onPaste);
-    return () => window.removeEventListener("paste", onPaste);
-  }, [t]);
-
-  const removeFile = (i: number) => setFiles((prev) => prev.filter((_, idx) => idx !== i));
 
   const create = useMutation({
     mutationFn: async () => {
@@ -247,23 +212,14 @@ function NewTask() {
           />
         </div>
 
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between">
-            <Label htmlFor="prompt">{t("promptLabel")}</Label>
-            <span className="text-xs text-muted-foreground">
-              {t("charCount", { count: prompt.length })}
-            </span>
-          </div>
-          <Textarea
-            id="prompt"
-            value={prompt}
-            onChange={(e) => setPrompt(e.target.value)}
-            rows={12}
-            required
-            className="font-mono text-sm"
-            placeholder={t("promptPlaceholder")}
-          />
-        </div>
+        <TaskPromptField
+          id="prompt"
+          value={prompt}
+          onChange={setPrompt}
+          files={files}
+          onRemoveFile={removeFile}
+          rows={12}
+        />
 
         <div className="space-y-1.5">
           <Label>{t("attachmentsLabel")}</Label>
@@ -290,34 +246,12 @@ function NewTask() {
               type="file"
               multiple
               className="hidden"
-              onChange={(e) => e.target.files && addFiles(e.target.files)}
+              onChange={(e) => {
+                if (e.target.files) addFiles(e.target.files);
+                e.target.value = "";
+              }}
             />
           </div>
-          {files.length > 0 && (
-            <ul className="mt-2 space-y-1.5">
-              {files.map((f, i) => (
-                <li
-                  key={i}
-                  className="flex items-center justify-between rounded-md border p-2 text-sm"
-                >
-                  <div className="flex min-w-0 items-center gap-2">
-                    {f.type.startsWith("image/") ? (
-                      <ImageIcon className="h-4 w-4 text-muted-foreground" />
-                    ) : (
-                      <FileText className="h-4 w-4 text-muted-foreground" />
-                    )}
-                    <span className="truncate">{f.name}</span>
-                    <span className="text-xs text-muted-foreground">
-                      {(f.size / 1024).toFixed(1)} KB
-                    </span>
-                  </div>
-                  <Button type="button" variant="ghost" size="icon" onClick={() => removeFile(i)}>
-                    <X className="h-4 w-4" />
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          )}
         </div>
 
         {signBlocked && (
