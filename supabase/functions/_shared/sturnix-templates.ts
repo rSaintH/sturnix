@@ -72,8 +72,10 @@ ${configBullet}
    - Exit code 5 (signature_verification_failed): the prompt's signature did not match
      (tampered, or the system requires signing and the task is unsigned). The CLI
      already released the task and did NOT print the prompt. Do NOT try to work around
-     it — skip to the next task. Verification uses sturnix.trusted-keys.json; run
-     \`sturnix keys sync\` once and commit that file so signed systems can be verified.
+     it. If the error is trusted_keys_developer_action_required, STOP and tell the
+     developer to open the trusted-keys PR from Sturnix Security, review it and merge
+     it. Agents must NEVER create, edit, stage, commit, or otherwise generate
+     sturnix.trusted-keys.json. Trust is controlled exclusively by developers.
    - Only after both server-side verification and the CLI check pass, the output
      carries the title, full prompt, attachments and system data, including
      systems.repo and systems.require_pr.

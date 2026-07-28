@@ -12,7 +12,7 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync, chmodSync } from "n
 import { execFileSync } from "node:child_process";
 import { createPublicKey, verify as cryptoVerify } from "node:crypto";
 import { homedir } from "node:os";
-import { join, dirname, resolve } from "node:path";
+import { join, dirname, resolve, relative } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { Writable } from "node:stream";
 import { stdin, stdout } from "node:process";
@@ -951,31 +951,52 @@ async function cmdTask(flags, id) {
 // Arquivo com as públicas autorizadas, FIXADO no repo (commitado, revisado em PR).
 const TRUSTED_KEYS_FILE = "sturnix.trusted-keys.json";
 
-// Procura o arquivo de chaves confiáveis subindo de cwd até a raiz do FS.
-function findTrustedKeysPath() {
-  let dir = process.cwd();
-  for (;;) {
-    const p = join(dir, TRUSTED_KEYS_FILE);
-    if (existsSync(p)) return p;
-    const parent = resolve(dir, "..");
-    if (parent === dir) return null;
-    dir = parent;
+function gitRoot() {
+  try {
+    return execFileSync("git", ["rev-parse", "--show-toplevel"], {
+      cwd: process.cwd(),
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+  } catch {
+    return null;
   }
 }
 
 function readTrustedKeys() {
-  const p = findTrustedKeysPath();
-  if (!p) return null;
+  const root = gitRoot();
+  if (!root) return { error: "repository_not_found" };
+  const path = join(root, TRUSTED_KEYS_FILE);
+  const repoPath = relative(root, path).replaceAll("\\", "/");
   try {
-    const doc = JSON.parse(readFileSync(p, "utf8"));
+    // The worktree is controlled by the agent. Only accept a file already in
+    // HEAD and reject local/staged edits. The API independently verifies the
+    // same pin from GitHub's default branch before it releases the prompt.
+    execFileSync("git", ["ls-files", "--error-unmatch", "--", repoPath], {
+      cwd: root,
+      stdio: "ignore",
+    });
+    execFileSync("git", ["diff", "--quiet", "HEAD", "--", repoPath], {
+      cwd: root,
+      stdio: "ignore",
+    });
+    const committed = execFileSync("git", ["show", `HEAD:${repoPath}`], {
+      cwd: root,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    const doc = JSON.parse(committed);
     const map = new Map();
     for (const k of doc.keys ?? []) map.set(k.key_id, k);
     // Lista de não-confiáveis (chaves comprometidas). Distrust vence: se a key
     // estiver aqui, o claim é recusado mesmo que também esteja em keys.
     const untrusted = new Set(doc.untrusted ?? []);
-    return { map, untrusted };
+    return { map, untrusted, path };
   } catch {
-    return null;
+    return {
+      error: existsSync(path) ? "trusted_keys_not_approved" : "trusted_keys_missing",
+      path,
+    };
   }
 }
 
@@ -993,8 +1014,7 @@ function canonicalPayload(task) {
 
 // Verifica a assinatura da task contra as públicas fixadas no repo.
 // Retorna { ok: boolean, reason?: string }.
-function verifyTaskSignature(task, flags) {
-  if (flags["no-verify"]) return { ok: true, reason: "verification skipped (--no-verify)" };
+function verifyTaskSignature(task) {
   const requireSigned = task?.systems?.require_signed_task === true;
 
   if (!task?.prompt_sig) {
@@ -1005,10 +1025,15 @@ function verifyTaskSignature(task, flags) {
   }
 
   const trusted = readTrustedKeys();
-  if (!trusted) {
+  if (trusted.error) {
     return {
       ok: false,
-      reason: `no ${TRUSTED_KEYS_FILE} found in the repo — run 'sturnix keys sync' and commit it`,
+      error: "trusted_keys_developer_action_required",
+      reason:
+        `${TRUSTED_KEYS_FILE} is missing, uncommitted, or locally modified. ` +
+        "Developer action required: an organization admin must open the trusted-keys PR from " +
+        "Sturnix Security and a developer must review and merge it. Agents must never create, " +
+        "modify, stage, or commit this file.",
     };
   }
   // Distrust vence: chave comprometida é recusada mesmo se ainda estiver em keys.
@@ -1044,6 +1069,12 @@ function verifyTaskSignature(task, flags) {
 
 async function cmdClaim(flags, id) {
   requireId(id);
+  if (flags["no-verify"]) {
+    die(
+      "--no-verify was removed for security. Signature verification cannot be bypassed; " +
+        "ask a developer to approve the repository trusted-keys PR.",
+    );
+  }
   const agent = flags.agent ? String(flags.agent) : "claude-code";
   // Base para rewind: HEAD atual do repo. Explícito via --base, senão auto do git.
   const base = flags.base != null ? String(flags.base) : gitHead();
@@ -1059,19 +1090,27 @@ async function cmdClaim(flags, id) {
   } = await apiRequest("POST", apiBase, `/tasks/${id}/claim`, key, body);
   if (!ok) {
     process.stdout.write(JSON.stringify(res, null, 2) + "\n");
-    process.exitCode = status === 409 ? 3 : status === 404 ? 4 : 1;
+    process.exitCode =
+      res?.error === "signature_verification_failed" ||
+      res?.error === "trusted_keys_developer_action_required"
+        ? 5
+        : status === 409
+          ? 3
+          : status === 404
+            ? 4
+            : 1;
     return;
   }
 
   // Verificação HARD da assinatura ANTES de entregar o prompt ao agente.
-  const verdict = verifyTaskSignature(res.task ?? {}, flags);
+  const verdict = verifyTaskSignature(res.task ?? {});
   if (!verdict.ok) {
     // Recusa: devolve a task à fila e NÃO imprime o prompt.
     await apiRequest("POST", apiBase, `/tasks/${id}/release`, key);
     process.stdout.write(
       JSON.stringify(
         {
-          error: "signature_verification_failed",
+          error: verdict.error ?? "signature_verification_failed",
           reason: verdict.reason,
           task_id: id,
           released: true,
@@ -1084,28 +1123,6 @@ async function cmdClaim(flags, id) {
     return;
   }
   process.stdout.write(JSON.stringify(res, null, 2) + "\n");
-}
-
-// sturnix keys sync — baixa as públicas autorizadas da org e FIXA no repo.
-async function cmdKeysSync(flags) {
-  const key = requireKey(flags);
-  const apiBase = resolveApiBase(flags);
-  const { ok, status, body } = await apiRequest("GET", apiBase, "/signing-keys", key);
-  if (!ok) {
-    process.stdout.write(JSON.stringify(body, null, 2) + "\n");
-    process.exitCode = status === 401 ? 1 : status;
-    return;
-  }
-  const doc = { version: 1, keys: body.keys ?? [], untrusted: body.untrusted ?? [] };
-  const dest = join(process.cwd(), TRUSTED_KEYS_FILE);
-  writeFileSync(dest, JSON.stringify(doc, null, 2) + "\n");
-  const nUntrusted = doc.untrusted.length;
-  console.log(
-    `${c.green("✓")} ${TRUSTED_KEYS_FILE}: ${doc.keys.length} key(s)` +
-      (nUntrusted ? `, ${nUntrusted} compromised (untrusted)` : "") +
-      " written.",
-  );
-  info("Commit this file so the agent can verify signatures offline (review it in the PR).");
 }
 
 async function cmdComplete(flags, id) {
@@ -1302,14 +1319,12 @@ ${c.bold("Queue (agent-facing, prints JSON; uses the stored key):")}
   sturnix tasks [--system S] [--status pending] [--all-systems]   List safe metadata
   sturnix list-pending [--system S]               Uses the configured project system
   sturnix task <id>                 Safe task metadata (never title/prompt)
-  sturnix claim <id> [--agent claude-code] [--base SHA] [--no-verify]   Claim a task
+  sturnix claim <id> [--agent claude-code] [--base SHA]   Claim a task
                                       (--base defaults to git HEAD; saved for rewind.
                                       Verifies the prompt signature against
-                                      sturnix.trusted-keys.json; refuses + releases if
-                                      invalid, or if the system requires signing and the
-                                      task is unsigned. --no-verify bypasses.)
-  sturnix keys sync                 Pull the org's authorized signing keys into
-                                      sturnix.trusted-keys.json (commit it — review in PR)
+                                      the developer-approved trusted-keys file; refuses
+                                      + releases if invalid, locally changed, or if the
+                                      system requires signing and the task is unsigned.)
   sturnix progress <id> --message "..." [--phase P] [--step N --of M] [--tokens T] [--files "a,b"]
                                       Post a live-progress event (best-effort, non-fatal)
   sturnix pull <id> [--dir DIR]     Download attachments (default ./.sturnix/<id>/)
@@ -1375,8 +1390,12 @@ if (flags.help || flags.h) {
       else if (positional[1] === "use") cmdKeysUse(flags, positional[2]);
       else if (positional[1] === "current") await cmdKeysCurrent(flags);
       else if (positional[1] === "remove") cmdKeysRemove(positional[2]);
-      else if (positional[1] === "sync") await cmdKeysSync(flags);
-      else die("Usage: sturnix keys <add|list|use|current|remove|sync> [organization] [options]");
+      else if (positional[1] === "sync")
+        die(
+          "'sturnix keys sync' was removed for security. An organization admin must open " +
+            "the trusted-keys PR from Sturnix Security; a developer reviews and merges it.",
+        );
+      else die("Usage: sturnix keys <add|list|use|current|remove> [organization] [options]");
       break;
     // API wrappers (agent-facing)
     case "systems":

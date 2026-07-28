@@ -641,6 +641,228 @@ async function distrustPr(req: Request) {
   return json({ pull_requests: pullRequests, skipped });
 }
 
+// Developer-only trust sync. The authenticated admin requests PRs through the
+// dashboard; agents and queue keys never receive the organization key list and
+// cannot write the trust anchor. Trust changes only after a human merges a PR.
+async function syncTrustedKeysPr(req: Request) {
+  const authorization = req.headers.get("Authorization") ?? "";
+  const accessToken = authorization.replace(/^Bearer\s+/i, "");
+  if (!accessToken) return json({ error: "unauthorized" }, 401);
+
+  let body: { org_id?: string } = {};
+  try {
+    body = await req.json();
+  } catch {
+    return json({ error: "invalid_json" }, 400);
+  }
+  if (!body.org_id) return json({ error: "org_id_required" }, 400);
+  const orgId = body.org_id;
+
+  const db = sb();
+  const [{ data: authData, error: authError }, { data: aal, error: aalError }] = await Promise.all([
+    db.auth.getUser(accessToken),
+    db.auth.mfa.getAuthenticatorAssuranceLevel(accessToken),
+  ]);
+  if (authError || !authData.user) return json({ error: "unauthorized" }, 401);
+  if (aalError || aal?.currentLevel !== "aal2") return json({ error: "aal2_required" }, 403);
+
+  const { data: membership } = await db
+    .from("org_members")
+    .select("role")
+    .eq("org_id", orgId)
+    .eq("user_id", authData.user.id)
+    .maybeSingle();
+  if (!membership || (membership.role !== "admin" && membership.role !== "owner")) {
+    return json({ error: "forbidden" }, 403);
+  }
+
+  const { data: members } = await db.from("org_members").select("user_id").eq("org_id", orgId);
+  const userIds = (members ?? []).map((member) => member.user_id as string);
+  const { data: keyRows, error: keysError } = userIds.length
+    ? await db
+        .from("user_signing_keys")
+        .select("key_id, public_key, label, user_id, revoked_at, compromised_at")
+        .in("user_id", userIds)
+    : { data: [], error: null };
+  if (keysError) return json({ error: keysError.message }, 500);
+
+  const emails = new Map<string, string | null>();
+  await Promise.all(
+    userIds.map(async (userId) => {
+      const { data } = await db.auth.admin.getUserById(userId);
+      emails.set(userId, data.user?.email ?? null);
+    }),
+  );
+  const keys = (keyRows ?? [])
+    .filter((key) => !key.revoked_at && !key.compromised_at)
+    .map((key) => ({
+      key_id: key.key_id as string,
+      public_key: key.public_key as string,
+      label: (key.label as string | null) ?? null,
+      email: emails.get(key.user_id as string) ?? null,
+    }))
+    .sort((a, b) => a.key_id.localeCompare(b.key_id));
+  const untrusted = (keyRows ?? [])
+    .filter((key) => !!key.compromised_at)
+    .map((key) => key.key_id as string)
+    .sort();
+  const desired = { version: 1, keys, untrusted };
+  const newContent = JSON.stringify(desired, null, 2) + "\n";
+
+  const [{ data: systems }, { data: installations }, appAuth] = await Promise.all([
+    db.from("systems").select("repo").eq("org_id", orgId).not("repo", "is", null),
+    db
+      .from("github_installations")
+      .select("installation_id")
+      .eq("org_id", orgId)
+      .order("installed_at"),
+    createAppJwt(db),
+  ]);
+  if (!installations?.length) return json({ error: "repository_not_installed" }, 404);
+  if (!appAuth) return json({ error: "github_app_not_configured" }, 503);
+
+  const repos = Array.from(
+    new Set((systems ?? []).map((system) => system.repo as string).filter(Boolean)),
+  );
+  if (!repos.length) return json({ pull_requests: [], skipped: [], message: "no_repos" });
+
+  const tokenCache = new Map<number, string | null>();
+  async function tokenFor(installationId: number) {
+    if (tokenCache.has(installationId)) return tokenCache.get(installationId)!;
+    const token = await createInstallationToken(appAuth!.jwt, installationId);
+    tokenCache.set(installationId, token);
+    return token;
+  }
+
+  const pullRequests: Array<{ repo: string; url: string }> = [];
+  const skipped: Array<{ repo: string; reason: string }> = [];
+
+  for (const repo of repos) {
+    const [owner, repository, ...extra] = repo.split("/");
+    if (!owner || !repository || extra.length) {
+      skipped.push({ repo, reason: "invalid_repository" });
+      continue;
+    }
+    const base = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repository)}`;
+    let token: string | null = null;
+    let repoInfo: { default_branch?: string } | null = null;
+    for (const installation of installations) {
+      const candidate = await tokenFor(installation.installation_id);
+      if (!candidate) continue;
+      const response = await fetch(base, { headers: githubHeaders(candidate) });
+      if (response.status === 404) continue;
+      if (response.status === 403) {
+        skipped.push({ repo, reason: "permission_required" });
+        break;
+      }
+      if (!response.ok) continue;
+      token = candidate;
+      repoInfo = (await response.json()) as { default_branch?: string };
+      break;
+    }
+    if (!token || !repoInfo) {
+      if (!skipped.some((entry) => entry.repo === repo)) {
+        skipped.push({ repo, reason: "not_accessible" });
+      }
+      continue;
+    }
+    const defaultBranch = repoInfo.default_branch ?? "main";
+
+    const fileResponse = await fetch(
+      `${base}/contents/${encodeURIComponent(TRUSTED_KEYS_FILE)}?ref=${encodeURIComponent(defaultBranch)}`,
+      { headers: githubHeaders(token) },
+    );
+    let fileSha: string | undefined;
+    if (fileResponse.ok) {
+      const file = (await fileResponse.json()) as { content?: string; sha?: string };
+      fileSha = file.sha;
+      try {
+        const current = JSON.parse(b64decodeUtf8(file.content ?? ""));
+        if (JSON.stringify(current) === JSON.stringify(desired)) {
+          skipped.push({ repo, reason: "up_to_date" });
+          continue;
+        }
+      } catch {
+        skipped.push({ repo, reason: "invalid_json" });
+        continue;
+      }
+    } else if (fileResponse.status !== 404) {
+      skipped.push({ repo, reason: `contents_read_${fileResponse.status}` });
+      continue;
+    }
+
+    const refResponse = await fetch(`${base}/git/ref/heads/${encodeURIComponent(defaultBranch)}`, {
+      headers: githubHeaders(token),
+    });
+    if (!refResponse.ok) {
+      skipped.push({ repo, reason: `ref_read_${refResponse.status}` });
+      continue;
+    }
+    const ref = (await refResponse.json()) as { object?: { sha?: string } };
+    if (!ref.object?.sha) {
+      skipped.push({ repo, reason: "no_base_sha" });
+      continue;
+    }
+    const branch = `sturnix/trusted-keys-${Date.now()}`;
+    const createRef = await fetch(`${base}/git/refs`, {
+      method: "POST",
+      headers: githubHeaders(token),
+      body: JSON.stringify({ ref: `refs/heads/${branch}`, sha: ref.object.sha }),
+    });
+    if (!createRef.ok) {
+      skipped.push({
+        repo,
+        reason: createRef.status === 403 ? "permission_required" : `branch_${createRef.status}`,
+      });
+      continue;
+    }
+
+    const putBody: Record<string, unknown> = {
+      message: "chore(security): sync trusted Sturnix signing keys",
+      content: b64encodeUtf8(newContent),
+      branch,
+    };
+    if (fileSha) putBody.sha = fileSha;
+    const putResponse = await fetch(`${base}/contents/${encodeURIComponent(TRUSTED_KEYS_FILE)}`, {
+      method: "PUT",
+      headers: githubHeaders(token),
+      body: JSON.stringify(putBody),
+    });
+    if (!putResponse.ok) {
+      skipped.push({
+        repo,
+        reason: putResponse.status === 403 ? "permission_required" : `commit_${putResponse.status}`,
+      });
+      continue;
+    }
+
+    const prResponse = await fetch(`${base}/pulls`, {
+      method: "POST",
+      headers: githubHeaders(token),
+      body: JSON.stringify({
+        title: "Sync trusted Sturnix signing keys",
+        head: branch,
+        base: defaultBranch,
+        body:
+          `Requested by an authenticated organization admin with verified 2FA.\n\n` +
+          `This PR updates \`${TRUSTED_KEYS_FILE}\`, the trust anchor used before task prompts are released. ` +
+          `Review the complete key list and merge it to approve the change. Agents cannot perform this operation.`,
+      }),
+    });
+    if (!prResponse.ok) {
+      skipped.push({
+        repo,
+        reason: prResponse.status === 403 ? "permission_required" : `pr_${prResponse.status}`,
+      });
+      continue;
+    }
+    const pullRequest = (await prResponse.json()) as { html_url?: string };
+    if (pullRequest.html_url) pullRequests.push({ repo, url: pullRequest.html_url });
+  }
+
+  return json({ pull_requests: pullRequests, skipped });
+}
+
 // Ação refresh_installations: re-lê no GitHub a conta de cada installation da
 // org e preenche account_login/account_type (instalações antigas gravaram null).
 // Serve org e usuário — o tipo determina a URL de "Gerenciar" no frontend.
@@ -717,9 +939,7 @@ const FAVICON_PATH = "public/favicon.png";
 
 function ownerAvatarRedirect(repo: string | null | undefined) {
   const owner = repo?.split("/")[0]?.trim();
-  const location = owner
-    ? `https://github.com/${encodeURIComponent(owner)}.png?size=64`
-    : null;
+  const location = owner ? `https://github.com/${encodeURIComponent(owner)}.png?size=64` : null;
   return location
     ? new Response(null, {
         status: 302,
@@ -799,6 +1019,9 @@ Deno.serve(async (req) => {
     }
     if (clonedBody.action === "distrust_pr") {
       return distrustPr(req);
+    }
+    if (clonedBody.action === "sync_trusted_keys_pr") {
+      return syncTrustedKeysPr(req);
     }
     if (clonedBody.action === "refresh_installations") {
       return refreshInstallations(req);

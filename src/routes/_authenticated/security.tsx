@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Building2, KeyRound, ShieldCheck, ShieldOff, Trash2 } from "lucide-react";
+import { Building2, KeyRound, RefreshCw, ShieldCheck, ShieldOff, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase-browser";
 import { getSigningKeyInfo, resetSigningKey } from "@/lib/signing";
@@ -231,6 +231,34 @@ function OrgKeysSection() {
     },
   });
 
+  const syncTrustedKeysPr = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await supabase.functions.invoke("github-app", {
+        body: { action: "sync_trusted_keys_pr", org_id: activeOrg!.id },
+      });
+      if (error) throw error;
+      return data as {
+        pull_requests?: { repo: string; url: string }[];
+        skipped?: { repo: string; reason: string }[];
+      };
+    },
+    onSuccess: (data) => {
+      const prs = data.pull_requests ?? [];
+      const skipped = data.skipped ?? [];
+      if (prs.length > 0) {
+        toast.success(t("orgKeysSyncPrOk", { count: prs.length }), {
+          description: prs.map((pr) => `${pr.repo}: ${pr.url}`).join("\n"),
+        });
+        return;
+      }
+      const detail = skipped.length
+        ? skipped.map((entry) => `${entry.repo}: ${entry.reason}`).join("\n")
+        : t("orgKeysDistrustPrNoRepos");
+      toast.message(t("orgKeysSyncPrNone"), { description: detail });
+    },
+    onError: () => toast.error(t("orgKeysSyncPrErr")),
+  });
+
   // Marcar comprometida: RPC valida is_org_admin + AAL2 no servidor. Sem AAL2 a
   // RPC falha e orientamos o admin a verificar o 2FA na seção abaixo.
   const markCompromised = useMutation({
@@ -284,9 +312,22 @@ function OrgKeysSection() {
 
   return (
     <section className="space-y-4 rounded-lg border bg-card p-5">
-      <div className="flex items-center gap-2">
-        <Building2 className="h-4 w-4 text-muted-foreground" />
-        <h2 className="text-sm font-semibold">{t("orgKeysHeading")}</h2>
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <Building2 className="h-4 w-4 text-muted-foreground" />
+          <h2 className="text-sm font-semibold">{t("orgKeysHeading")}</h2>
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => syncTrustedKeysPr.mutate()}
+          disabled={syncTrustedKeysPr.isPending || orgKeys.isLoading}
+        >
+          <RefreshCw
+            className={`mr-1 h-3.5 w-3.5 ${syncTrustedKeysPr.isPending ? "animate-spin" : ""}`}
+          />
+          {t("orgKeysSyncPr")}
+        </Button>
       </div>
       <p className="text-xs text-muted-foreground">{t("orgKeysIntro")}</p>
 

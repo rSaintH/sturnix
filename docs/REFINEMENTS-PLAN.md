@@ -69,8 +69,8 @@ in both sets.
 - Add `user_signing_keys.compromised_at timestamptz`.
 - Require both `is_org_admin` and `auth.jwt()->>'aal' = 'aal2'` in the mutation
   RPC.
-- Return compromised IDs as `untrusted` from `GET /signing-keys`.
-- Make `sturnix keys sync` write both `trusted` and `untrusted` arrays.
+- Include compromised IDs as `untrusted` in developer-generated trusted-key PRs.
+- Keep key-list retrieval and trusted-file writes out of the agent CLI.
 - Make `claim` reject a signer in `untrusted`, even if also present in
   `trusted`.
 - Add Mark as compromised to the organization-key UI, reusing the `/security`

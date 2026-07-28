@@ -48,16 +48,16 @@ From then on, when I say "check the site" or "do the pending tasks", follow docs
   exRelease: "Release",
   signingHeading: "Prompt signing & trusted keys",
   signingIntro:
-    "Anti-tampering layer on top of require_pr. The public key that signs tasks is PINNED in the repo (sturnix.trusted-keys.json, committed and reviewed via PR); the CLI verifies the signature against that pin at claim time — offline, without trusting the server. On systems that “require signed tasks”, claim refuses (and returns to the queue, exit 5) any task that is unsigned or has an invalid signature.",
-  signingSyncTitle: "Pin the org keys in the repo (run and commit)",
+    "Anti-tampering layer on top of require_pr. The public key that signs tasks is pinned in sturnix.trusted-keys.json on the repository default branch. The API checks that developer-approved copy before releasing the prompt, and the CLI checks the committed local copy. Claim refuses unsigned, invalid, or unapproved content without exposing it.",
+  signingSyncTitle: "Approve organization keys through a developer PR",
   signingSyncNote:
-    "Generates sturnix.trusted-keys.json with the active keys (trusted) and compromised ones (untrusted). Commit the file — the PR review is what applies trust. Re-run after rotating or marking a key compromised.",
+    "In Security → Organization keys, an admin/owner with verified 2FA opens the trusted-keys PR. A developer reviews and merges it. Agents cannot fetch the key list or generate, edit, stage, or commit this file.",
   signingEnrollTitle: "Register the signing device",
   signingEnrollNote:
     "The private key is generated non-extractable in the browser (IndexedDB) and never leaves it. Register the public key at /security. The 1st key is free; adding/revoking/marking compromised requires 2FA (AAL2).",
   signingCompromiseTitle: "Compromised key → distrust",
   signingCompromiseNote:
-    "In /security → “Organization keys” (admin/owner, with 2FA), mark the key as compromised. It goes into untrusted and claim refuses it even if still in trusted (distrust wins). Apply it to the repos with “Open distrust PRs” (auto-PR via GitHub App) OR manually with keys sync + commit.",
+    "In /security → “Organization keys” (admin/owner, with 2FA), mark the key as compromised. It goes into untrusted and claim refuses it immediately. Apply the repository update with “Open distrust PRs” and merge the developer-reviewed PR.",
   claudeRefHeading: "CLAUDE.md / AGENTS.md — reference",
   r1: "Paste this short block into the project's ",
   r2: " or ",

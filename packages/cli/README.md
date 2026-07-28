@@ -96,12 +96,15 @@ never the create-PR link (`.../pull/new/...`) — the API rejects it with `422 i
 
 ### Prompt signature verification
 
-`claim` verifies the task's prompt signature against `sturnix.trusted-keys.json`
-(the org's authorized public keys, pinned in the repo). If the signature is invalid — or
-the system requires signing and the task is unsigned — the CLI **releases the task and
-refuses to print the prompt** (exit code 5). This is a hard control: a tampered prompt
-never reaches the agent. Run `sturnix keys sync` once and commit the file; review
-changes to it in PRs (that's the trust anchor). `--no-verify` bypasses (not recommended).
+`claim` verifies the task's prompt signature against `sturnix.trusted-keys.json`.
+The API first checks the copy merged into the GitHub default branch, so a file
+created or committed by an agent on its own branch is never trusted. The CLI then
+checks that the local copy is committed and unchanged before verifying it.
+
+Only a developer controls this file. An organization admin with verified 2FA opens
+the trusted-keys PR from **Security → Organization keys → Sync through PR**, then a
+developer reviews and merges it. Agents must never create, modify, stage, or commit
+the file. There is no CLI sync command or signature-verification bypass.
 
 If verification cannot be performed, the CLI releases the task and prints only a
 generic error plus the task id. It never prints the unverified title or prompt.

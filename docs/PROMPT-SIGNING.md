@@ -11,11 +11,11 @@ review.
   non-extractable WebCrypto key stored in IndexedDB.
 - The server is an untrusted store for prompts and signatures; it never sees
   the private key.
-- Final trust comes from the public key pinned in the repository at
-  `sturnix.trusted-keys.json`, committed and reviewed through a PR. The CLI
-  verifies against this pin, not against the live server.
-- Verification happens in CLI code during `claim`. On failure, the CLI does
-  not print the prompt, so the agent never sees it.
+- Final trust comes from the public key pinned in the repository default branch
+  at `sturnix.trusted-keys.json`, committed and reviewed through a
+  developer-controlled PR. Both the API and CLI verify against this pin.
+- Verification happens before and during `claim`. On failure, neither layer
+  prints the prompt, so the agent never sees it.
 - Adding, replacing, revoking, or distrusting a key linked to an account
   requires 2FA (AAL2), enforced by RLS/RPCs.
 
@@ -47,13 +47,16 @@ prompt or system.
    is allowed without AAL2; later key management requires AAL2.
 2. **Task creation:** the browser signs the payload and inserts `prompt_sig`,
    `signer_key_id`, and `sig_nonce`.
-3. **Repository sync:** `sturnix keys sync` writes
-   `sturnix.trusted-keys.json`, which is committed and reviewed.
-4. **Claim:** the CLI loads the prompt, signature, and key ID, finds the pinned
-   public key, and verifies it. It refuses an invalid signature, or an unsigned
-   task when the system requires signing, without printing the prompt.
-5. **Rotation, revocation, and distrust:** require AAL2, followed by a new key
-   sync and commit.
+3. **Repository approval:** an admin/owner with verified 2FA requests a
+   trusted-keys PR from the Security page. The GitHub App writes
+   `sturnix.trusted-keys.json` on a new branch and a developer reviews and
+   merges it. Agents cannot fetch the organization key list or create the pin.
+4. **Claim:** before returning the prompt, the API loads the pin from the
+   GitHub default branch and verifies the signature. The CLI then verifies
+   again against the committed, locally unchanged copy. Either layer refuses
+   invalid or unapproved content without printing the prompt.
+5. **Rotation, revocation, and distrust:** require AAL2, followed by a new
+   developer-reviewed PR and merge.
 
 ## Schema
 
@@ -64,12 +67,12 @@ revoked_at, compromised_at)`.
 
 ## Enforcement
 
-| Layer                             | Strength | Protects against                        |
-| --------------------------------- | -------- | --------------------------------------- |
-| CLI verification during `claim`   | Hard     | Execution of a tampered prompt          |
-| Repository key pin reviewed by PR | Hard     | A compromised server                    |
-| AAL2 for key changes              | Hard     | A compromised account                   |
-| `require_pr` and diff review      | Hard     | Unsafe code reaching the default branch |
+| Layer                             | Strength | Protects against                         |
+| --------------------------------- | -------- | ---------------------------------------- |
+| API + CLI verification on `claim` | Hard     | Execution of a tampered prompt           |
+| Default-branch pin reviewed by PR | Hard     | Agent self-approval / compromised server |
+| AAL2 for key changes              | Hard     | A compromised account                    |
+| `require_pr` and diff review      | Hard     | Unsafe code reaching the default branch  |
 
 ## Limits
 

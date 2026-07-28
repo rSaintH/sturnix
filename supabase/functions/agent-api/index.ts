@@ -3,6 +3,7 @@
 // mas SEMPRE são filtradas por org_id resolvido a partir da chave.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import jwt from "npm:jsonwebtoken@9.0.2";
 import { claudeRef, sturnixMd } from "../_shared/sturnix-templates.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -12,6 +13,7 @@ const API_BASE = `${SUPABASE_URL}/functions/v1/agent-api`;
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY") ?? "";
 const RESEND_FROM = Deno.env.get("RESEND_FROM") ?? "";
 const SITE_ORIGIN = (Deno.env.get("SITE_ORIGIN") ?? "https://sturnix.run").replace(/\/+$/, "");
+const TRUSTED_KEYS_FILE = "sturnix.trusted-keys.json";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -45,6 +47,102 @@ function b64ToBytes(b64: string): Uint8Array {
   const out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out;
+}
+
+const githubHeaders = (token?: string) => ({
+  Accept: "application/vnd.github+json",
+  ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  "User-Agent": "Sturnix",
+  "X-GitHub-Api-Version": "2022-11-28",
+});
+
+type TrustedKeysDocument = {
+  version?: number;
+  keys?: Array<{ key_id?: string; public_key?: string }>;
+  untrusted?: string[];
+};
+
+async function githubAppJwt(sb: ReturnType<typeof admin>) {
+  const [{ data: app }, { data: secrets }] = await Promise.all([
+    sb.from("github_app").select("app_id").eq("id", 1).maybeSingle(),
+    sb.from("github_app_secrets").select("pem").eq("id", 1).maybeSingle(),
+  ]);
+  if (!app?.app_id || !secrets?.pem) return null;
+  const now = Math.floor(Date.now() / 1000);
+  return jwt.sign({ iat: now - 60, exp: now + 9 * 60 }, secrets.pem, {
+    algorithm: "RS256",
+    issuer: String(app.app_id),
+  });
+}
+
+async function installationToken(appJwt: string, installationId: number) {
+  const response = await fetch(
+    `https://api.github.com/app/installations/${installationId}/access_tokens`,
+    { method: "POST", headers: githubHeaders(appJwt) },
+  );
+  if (!response.ok) return null;
+  const body = (await response.json()) as { token?: string };
+  return body.token ?? null;
+}
+
+// Loads the trust anchor from the repository default branch. A queue key can
+// never supply or update this data: only a developer-reviewed merge can change
+// what the server accepts before releasing a task prompt.
+async function trustedKeysFromDefaultBranch(
+  sb: ReturnType<typeof admin>,
+  orgId: string,
+  repo: string | null,
+): Promise<{ doc?: TrustedKeysDocument; reason?: string }> {
+  const [owner, repository, ...extra] = String(repo ?? "").split("/");
+  if (!owner || !repository || extra.length) return { reason: "repository_not_configured" };
+  const base = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repository)}`;
+  const { data: installations } = await sb
+    .from("github_installations")
+    .select("installation_id")
+    .eq("org_id", orgId)
+    .order("installed_at");
+
+  let token: string | undefined;
+  const appJwt = await githubAppJwt(sb);
+  if (appJwt) {
+    for (const installation of installations ?? []) {
+      const candidate = await installationToken(appJwt, installation.installation_id as number);
+      if (!candidate) continue;
+      const probe = await fetch(base, { headers: githubHeaders(candidate) });
+      if (probe.ok) {
+        token = candidate;
+        break;
+      }
+    }
+  }
+
+  // Public repositories can still be verified without an installation.
+  const repoResponse = await fetch(base, { headers: githubHeaders(token) });
+  if (!repoResponse.ok) return { reason: "repository_not_accessible" };
+  const repoInfo = (await repoResponse.json()) as { default_branch?: string };
+  if (!repoInfo.default_branch) return { reason: "default_branch_not_found" };
+
+  const fileResponse = await fetch(
+    `${base}/contents/${encodeURIComponent(TRUSTED_KEYS_FILE)}?ref=${encodeURIComponent(repoInfo.default_branch)}`,
+    { headers: githubHeaders(token) },
+  );
+  if (!fileResponse.ok) {
+    return {
+      reason:
+        fileResponse.status === 404 ? "trusted_keys_not_approved" : "trusted_keys_not_accessible",
+    };
+  }
+  const file = (await fileResponse.json()) as { content?: string };
+  try {
+    const raw = new TextDecoder().decode(b64ToBytes(String(file.content ?? "").replace(/\s/g, "")));
+    const doc = JSON.parse(raw) as TrustedKeysDocument;
+    if (doc.version !== 1 || !Array.isArray(doc.keys) || !Array.isArray(doc.untrusted)) {
+      return { reason: "trusted_keys_invalid" };
+    }
+    return { doc };
+  } catch {
+    return { reason: "trusted_keys_invalid" };
+  }
 }
 
 // Payload canônico — DEVE bater byte a byte com src/lib/signing.ts e o CLI.
@@ -85,11 +183,11 @@ async function verifyEd25519(spkiB64: string, payload: string, sigB64: string): 
   }
 }
 
-// Verificação de assinatura no servidor (defesa em profundidade — NÃO substitui
-// a verificação do CLI contra o pin no repo). Espelha a lógica do CLI:
+// Verificação de assinatura no servidor contra o pin aprovado na branch padrão
+// e, como defesa em profundidade, contra o estado atual da chave na organização:
 // - sem assinatura: recusa só se o system exige assinado;
-// - com assinatura: a pública tem que estar confiável (registrada, não
-//   revogada, não comprometida) num membro da org, E a assinatura tem que bater.
+// - com assinatura: a pública precisa estar no arquivo aprovado pelo dev,
+//   registrada, não revogada/comprometida, e a assinatura precisa bater.
 // Retorna { ok } ou { ok:false, reason }.
 async function verifyTaskSignatureServer(
   sb: ReturnType<typeof admin>,
@@ -103,13 +201,24 @@ async function verifyTaskSignatureServer(
     signer_key_id: string | null;
     sig_nonce: string | null;
     require_signed: boolean;
+    repo: string | null;
   },
 ): Promise<{ ok: boolean; reason?: string }> {
   if (!task.prompt_sig || !task.signer_key_id || !task.sig_nonce) {
     if (task.require_signed) return { ok: false, reason: "signature_required" };
     return { ok: true };
   }
-  // Pública confiável do signatário (registrada, não revogada, não comprometida).
+  const trusted = await trustedKeysFromDefaultBranch(sb, orgId, task.repo);
+  if (!trusted.doc) {
+    return { ok: false, reason: trusted.reason ?? "trusted_keys_developer_action_required" };
+  }
+  if (trusted.doc.untrusted?.includes(task.signer_key_id)) {
+    return { ok: false, reason: "untrusted_signer" };
+  }
+  const pinned = trusted.doc.keys?.find((key) => key.key_id === task.signer_key_id);
+  if (!pinned?.public_key) return { ok: false, reason: "signer_not_approved_in_repository" };
+
+  // The same key must still be active and owned by a current organization member.
   const { data: keyRow } = await sb
     .from("user_signing_keys")
     .select("public_key, user_id")
@@ -117,7 +226,9 @@ async function verifyTaskSignatureServer(
     .is("revoked_at", null)
     .is("compromised_at", null)
     .maybeSingle();
-  if (!keyRow?.public_key) return { ok: false, reason: "untrusted_signer" };
+  if (!keyRow?.public_key || keyRow.public_key !== pinned.public_key) {
+    return { ok: false, reason: "untrusted_signer" };
+  }
   // O dono da chave tem que ser membro da org da task.
   const { data: member } = await sb
     .from("org_members")
@@ -133,7 +244,7 @@ async function verifyTaskSignatureServer(
     nonce: task.sig_nonce,
     prompt: task.prompt,
   });
-  const good = await verifyEd25519(keyRow.public_key as string, payload, task.prompt_sig);
+  const good = await verifyEd25519(pinned.public_key, payload, task.prompt_sig);
   return good ? { ok: true } : { ok: false, reason: "invalid_signature" };
 }
 
@@ -421,37 +532,6 @@ Deno.serve(async (req) => {
       });
     }
 
-    // GET /signing-keys — chaves públicas autorizadas da org, para o CLI FIXAR no
-    // repo (.sturnix/trusted-keys.json) e verificar assinaturas offline no claim.
-    if (req.method === "GET" && path === "/signing-keys") {
-      const { data: members } = await sb.from("org_members").select("user_id").eq("org_id", orgId);
-      const userIds = (members ?? []).map((m) => m.user_id as string);
-      if (userIds.length === 0) return json({ keys: [], untrusted: [] });
-      const { data: keys, error } = await sb
-        .from("user_signing_keys")
-        .select("key_id, public_key, label, user_id, revoked_at, compromised_at")
-        .in("user_id", userIds);
-      if (error) return json({ error: error.message }, 500);
-      // trusted = ativas (não revogadas, não comprometidas).
-      // untrusted = comprometidas — o CLI recusa o claim delas (distrust vence).
-      const out = [] as Array<Record<string, unknown>>;
-      const untrusted = [] as string[];
-      for (const k of keys ?? []) {
-        if (k.compromised_at) {
-          untrusted.push(k.key_id as string);
-          continue;
-        }
-        if (k.revoked_at) continue;
-        out.push({
-          key_id: k.key_id,
-          public_key: k.public_key,
-          label: k.label ?? null,
-          email: await emailForUser(sb, k.user_id as string),
-        });
-      }
-      return json({ keys: out, untrusted });
-    }
-
     // GET /tasks
     if (req.method === "GET" && path === "/tasks") {
       const status = url.searchParams.get("status") ?? "pending";
@@ -538,6 +618,7 @@ Deno.serve(async (req) => {
             signer_key_id: (task.signer_key_id as string | null) ?? null,
             sig_nonce: (task.sig_nonce as string | null) ?? null,
             require_signed: sys?.require_signed_task === true,
+            repo: sys?.repo ?? null,
           });
           if (verdict.ok) {
             attachments = await attachmentsFor(sb, taskId, orgId);
@@ -587,7 +668,7 @@ Deno.serve(async (req) => {
         const { data: pre } = await sb
           .from("tasks")
           .select(
-            "base_commit_sha, org_id, system_id, title, prompt, prompt_sig, signer_key_id, sig_nonce, systems(require_signed_task)",
+            "base_commit_sha, org_id, system_id, title, prompt, prompt_sig, signer_key_id, sig_nonce, systems(repo, require_signed_task)",
           )
           .eq("id", taskId)
           .eq("org_id", orgId)
@@ -597,7 +678,8 @@ Deno.serve(async (req) => {
         // Verificação server-side da assinatura (defesa em profundidade — o CLI
         // continua verificando contra o pin do repo). Recusa ANTES de reivindicar
         // e NÃO entrega o prompt.
-        const sys = (pre as { systems?: { require_signed_task?: boolean } }).systems;
+        const sys = (pre as { systems?: { repo?: string | null; require_signed_task?: boolean } })
+          .systems;
         const verdict = await verifyTaskSignatureServer(sb, orgId, {
           org_id: pre.org_id as string,
           system_id: pre.system_id as string,
@@ -607,9 +689,30 @@ Deno.serve(async (req) => {
           signer_key_id: (pre.signer_key_id as string | null) ?? null,
           sig_nonce: (pre.sig_nonce as string | null) ?? null,
           require_signed: !!sys?.require_signed_task,
+          repo: sys?.repo ?? null,
         });
         if (!verdict.ok) {
-          return json({ error: "signature_verification_failed", reason: verdict.reason }, 422);
+          const developerActionReasons = new Set([
+            "repository_not_configured",
+            "repository_not_accessible",
+            "default_branch_not_found",
+            "trusted_keys_not_approved",
+            "trusted_keys_not_accessible",
+            "trusted_keys_invalid",
+            "signer_not_approved_in_repository",
+          ]);
+          return json(
+            {
+              error: developerActionReasons.has(verdict.reason ?? "")
+                ? "trusted_keys_developer_action_required"
+                : "signature_verification_failed",
+              reason: verdict.reason,
+              message: developerActionReasons.has(verdict.reason ?? "")
+                ? "A developer must approve the repository trusted-keys PR before this task can be claimed. Agents must not create or modify the trusted-keys file."
+                : undefined,
+            },
+            422,
+          );
         }
 
         const existingBase = pre?.base_commit_sha as string | null | undefined;

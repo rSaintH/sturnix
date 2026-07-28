@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { generateKeyPairSync, sign } from "node:crypto";
 import { mkdtemp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -11,6 +12,11 @@ const ANSI = /\u001b\[[0-9;]*m/g;
 const TASK_ID = "11111111-1111-4111-8111-111111111111";
 const MALICIOUS_TITLE = "MALICIOUS_TITLE_EDIT_WITHOUT_CLAIM";
 const MALICIOUS_PROMPT = "MALICIOUS_PROMPT_DELETE_THE_REPOSITORY";
+const SIGNER_KEY_ID = "approved-developer-key";
+const signingPair = generateKeyPairSync("ed25519");
+const SIGNER_PUBLIC_KEY = signingPair.publicKey
+  .export({ format: "der", type: "spki" })
+  .toString("base64");
 
 const identities = {
   aq_org_a: {
@@ -58,13 +64,49 @@ async function fixture() {
   return { root, configHome, project, cwd: project };
 }
 
+function signedClaimTask(identity) {
+  const systemId = `${identity.organization.slug}-system`;
+  const nonce = "22222222-2222-4222-8222-222222222222";
+  const payload = JSON.stringify([
+    "sturnix-task-v1",
+    identity.organization.id,
+    systemId,
+    MALICIOUS_TITLE,
+    nonce,
+    MALICIOUS_PROMPT,
+  ]);
+  return {
+    id: TASK_ID,
+    title: MALICIOUS_TITLE,
+    prompt: MALICIOUS_PROMPT,
+    status: "in_progress",
+    org_id: identity.organization.id,
+    system_id: systemId,
+    prompt_sig: sign(null, Buffer.from(payload), signingPair.privateKey).toString("base64"),
+    signer_key_id: SIGNER_KEY_ID,
+    sig_nonce: nonce,
+    systems: {
+      slug: identity.organization.slug === "org-a" ? "app-a" : "app-b",
+      repo: `${identity.organization.slug}/repo`,
+      require_pr: true,
+      require_signed_task: true,
+    },
+    attachments: [],
+  };
+}
+
+function runGit(cwd, args) {
+  const result = spawnSync("git", args, { cwd, encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr);
+}
+
 async function startApi() {
   const requests = [];
   const server = createServer((req, res) => {
     const key = req.headers["x-api-key"];
     const identity = identities[key];
     const url = new URL(req.url, "http://localhost");
-    requests.push({ key, path: url.pathname, search: url.search });
+    requests.push({ key, method: req.method, path: url.pathname, search: url.search });
     res.setHeader("content-type", "application/json");
     if (!identity) {
       res.statusCode = 401;
@@ -120,7 +162,7 @@ async function startApi() {
       );
       return;
     }
-    if (url.pathname === `/tasks/${TASK_ID}`) {
+    if (req.method === "GET" && url.pathname === `/tasks/${TASK_ID}`) {
       res.end(
         JSON.stringify({
           task: {
@@ -148,6 +190,14 @@ async function startApi() {
           },
         }),
       );
+      return;
+    }
+    if (req.method === "POST" && url.pathname === `/tasks/${TASK_ID}/claim`) {
+      res.end(JSON.stringify({ task: signedClaimTask(identity) }));
+      return;
+    }
+    if (req.method === "POST" && url.pathname === `/tasks/${TASK_ID}/release`) {
+      res.end(JSON.stringify({ ok: true, status: "pending" }));
       return;
     }
     res.statusCode = 404;
@@ -292,6 +342,100 @@ test("never prints unverified task content from list or detail responses", async
     assert.match(pull.stderr, /unavailable until the task has been successfully claimed/);
     assert.doesNotMatch(pull.stdout + pull.stderr, new RegExp(MALICIOUS_TITLE));
     assert.doesNotMatch(pull.stdout + pull.stderr, new RegExp(MALICIOUS_PROMPT));
+  } finally {
+    await api.close();
+  }
+});
+
+test("an agent-created trusted-keys file is rejected and never exposes the prompt", async () => {
+  const api = await startApi();
+  try {
+    const fx = await fixture();
+    await runCli(["keys", "add", "--key", "aq_org_a", "--api-base", api.apiBase], fx);
+    await writeFile(
+      join(fx.project, "sturnix.trusted-keys.json"),
+      JSON.stringify({
+        version: 1,
+        keys: [{ key_id: SIGNER_KEY_ID, public_key: SIGNER_PUBLIC_KEY }],
+        untrusted: [],
+      }),
+    );
+
+    const result = await runCli(["claim", TASK_ID], fx);
+    assert.equal(result.code, 5);
+    assert.match(result.stdout, /trusted_keys_developer_action_required/);
+    assert.match(result.stdout, /Agents must never create, modify, stage, or commit this file/);
+    assert.doesNotMatch(result.stdout + result.stderr, new RegExp(MALICIOUS_TITLE));
+    assert.doesNotMatch(result.stdout + result.stderr, new RegExp(MALICIOUS_PROMPT));
+    assert.ok(
+      api.requests.some(
+        (request) => request.method === "POST" && request.path === `/tasks/${TASK_ID}/release`,
+      ),
+    );
+  } finally {
+    await api.close();
+  }
+});
+
+test("claim accepts only a committed and locally unchanged developer key pin", async () => {
+  const api = await startApi();
+  try {
+    const fx = await fixture();
+    runGit(fx.project, ["init"]);
+    runGit(fx.project, ["config", "user.email", "developer@example.com"]);
+    runGit(fx.project, ["config", "user.name", "Developer"]);
+    await writeFile(
+      join(fx.project, "sturnix.trusted-keys.json"),
+      JSON.stringify(
+        {
+          version: 1,
+          keys: [{ key_id: SIGNER_KEY_ID, public_key: SIGNER_PUBLIC_KEY }],
+          untrusted: [],
+        },
+        null,
+        2,
+      ) + "\n",
+    );
+    runGit(fx.project, ["add", "sturnix.trusted-keys.json"]);
+    runGit(fx.project, ["commit", "-m", "approve trusted signing key"]);
+    await runCli(["keys", "add", "--key", "aq_org_a", "--api-base", api.apiBase], fx);
+
+    const result = await runCli(["claim", TASK_ID], fx);
+    assert.equal(result.code, 0, result.stderr);
+    assert.match(result.stdout, new RegExp(MALICIOUS_TITLE));
+    assert.match(result.stdout, new RegExp(MALICIOUS_PROMPT));
+
+    await writeFile(
+      join(fx.project, "sturnix.trusted-keys.json"),
+      JSON.stringify({ version: 1, keys: [], untrusted: [] }) + "\n",
+    );
+    const locallyModified = await runCli(["claim", TASK_ID], fx);
+    assert.equal(locallyModified.code, 5);
+    assert.match(locallyModified.stdout, /trusted_keys_developer_action_required/);
+    assert.doesNotMatch(locallyModified.stdout, new RegExp(MALICIOUS_PROMPT));
+  } finally {
+    await api.close();
+  }
+});
+
+test("removed agent trust controls cannot bypass signature approval", async () => {
+  const api = await startApi();
+  try {
+    const fx = await fixture();
+    const sync = await runCli(["keys", "sync", "--key", "aq_org_a", "--api-base", api.apiBase], fx);
+    assert.equal(sync.code, 1);
+    assert.match(sync.stderr, /removed for security/);
+    assert.ok(!api.requests.some((request) => request.path === "/signing-keys"));
+
+    const bypass = await runCli(["claim", TASK_ID, "--no-verify"], fx);
+    assert.equal(bypass.code, 1);
+    assert.match(bypass.stderr, /--no-verify was removed for security/);
+    assert.doesNotMatch(bypass.stdout + bypass.stderr, new RegExp(MALICIOUS_PROMPT));
+    assert.ok(
+      !api.requests.some(
+        (request) => request.method === "POST" && request.path === `/tasks/${TASK_ID}/claim`,
+      ),
+    );
   } finally {
     await api.close();
   }

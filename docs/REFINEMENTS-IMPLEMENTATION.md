@@ -30,9 +30,10 @@ it may require new GitHub App permissions.
   revocation, and MFA/TOTP.
 - `packages/cli/index.mjs` verifies claims against
   `sturnix.trusted-keys.json`, releases invalid claims, and exits with code 5.
-  `sturnix keys sync` downloads organization public keys.
-- `agent-api` exposes `GET /signing-keys`; task and claim responses include
-  signature fields and `created_by_email`.
+  The later developer-only trust flow removed agent-side key synchronization.
+- `agent-api` no longer exposes signing keys to queue credentials. It verifies
+  the developer-approved file on the repository default branch before returning
+  task content.
 - The byte-for-byte canonical payload in both web and CLI code is:
 
 ```js

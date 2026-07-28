@@ -254,9 +254,6 @@ curl -X POST -H "X-API-Key: $AQ_KEY" \\
 
         <div>
           <p className="mb-1 text-sm font-medium">{t("signingSyncTitle")}</p>
-          <CodeBlock>{`sturnix keys sync
-git add ${"sturnix.trusted-keys.json"}
-git commit -m "chore(security): sync trusted signing keys"`}</CodeBlock>
           <p className="mt-1 text-sm text-muted-foreground">{t("signingSyncNote")}</p>
         </div>
 
