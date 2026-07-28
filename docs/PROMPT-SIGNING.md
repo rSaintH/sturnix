@@ -12,8 +12,8 @@ review.
 - The server is an untrusted store for prompts and signatures; it never sees
   the private key.
 - Final trust comes from the public key pinned in the repository default branch
-  at `sturnix.trusted-keys.json`, committed and reviewed through a
-  developer-controlled PR. Both the API and CLI verify against this pin.
+  at `sturnix.trusted-keys.json`, committed by an authenticated developer action
+  from the Security page. Both the API and CLI verify against this pin.
 - Verification happens before and during `claim`. On failure, neither layer
   prints the prompt, so the agent never sees it.
 - Adding, replacing, revoking, or distrusting a key linked to an account
@@ -47,16 +47,16 @@ prompt or system.
    is allowed without AAL2; later key management requires AAL2.
 2. **Task creation:** the browser signs the payload and inserts `prompt_sig`,
    `signer_key_id`, and `sig_nonce`.
-3. **Repository approval:** an admin/owner with verified 2FA requests a
-   trusted-keys PR from the Security page. The GitHub App writes
-   `sturnix.trusted-keys.json` on a new branch and a developer reviews and
-   merges it. Agents cannot fetch the organization key list or create the pin.
+3. **Repository approval:** an admin/owner with verified 2FA uses **Sync keys**
+   on the Security page. The GitHub App commits `sturnix.trusted-keys.json`
+   directly to the repository default branch. Agents cannot fetch the
+   organization key list or create the pin.
 4. **Claim:** before returning the prompt, the API loads the pin from the
    GitHub default branch and verifies the signature. The CLI then verifies
    again against the committed, locally unchanged copy. Either layer refuses
    invalid or unapproved content without printing the prompt.
-5. **Rotation, revocation, and distrust:** require AAL2, followed by a new
-   developer-reviewed PR and merge.
+5. **Rotation and regular synchronization:** require AAL2 and write directly to
+   the default branch. Compromise/distrust continues to use a reviewable PR.
 
 ## Schema
 
@@ -67,18 +67,24 @@ revoked_at, compromised_at)`.
 
 ## Enforcement
 
-| Layer                             | Strength | Protects against                         |
-| --------------------------------- | -------- | ---------------------------------------- |
-| API + CLI verification on `claim` | Hard     | Execution of a tampered prompt           |
-| Default-branch pin reviewed by PR | Hard     | Agent self-approval / compromised server |
-| AAL2 for key changes              | Hard     | A compromised account                    |
-| `require_pr` and diff review      | Hard     | Unsafe code reaching the default branch  |
+| Layer                             | Strength | Protects against                        |
+| --------------------------------- | -------- | --------------------------------------- |
+| API + CLI verification on `claim` | Hard     | Execution of a tampered prompt          |
+| Developer-only default-branch pin | Hard     | Agent self-approval                     |
+| AAL2 for key changes              | Hard     | A compromised account                   |
+| `require_pr` and diff review      | Hard     | Unsafe code reaching the default branch |
 
 ## Limits
 
 Signing does not stop a malicious authorized author, indirect injection through
 an attachment/repository, or a compromised author device. It proves integrity
 and authenticity, not intent.
+
+Direct synchronization prioritizes convenience: a compromised Sturnix backend
+holding the GitHub App credentials could update an unprotected default branch.
+Use GitHub branch protection if the threat model must require an independent
+repository review. This does not let an agent holding only a queue key sync
+keys.
 
 ## Dependencies
 

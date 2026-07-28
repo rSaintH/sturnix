@@ -231,10 +231,10 @@ function OrgKeysSection() {
     },
   });
 
-  const syncTrustedKeysPr = useMutation({
+  const syncTrustedKeys = useMutation({
     mutationFn: async () => {
       const { data, error } = await supabase.functions.invoke("github-app", {
-        body: { action: "sync_trusted_keys_pr", org_id: activeOrg!.id },
+        body: { action: "sync_trusted_keys", org_id: activeOrg!.id },
       });
       if (error) {
         const response = (error as { context?: Response }).context;
@@ -249,35 +249,44 @@ function OrgKeysSection() {
         );
       }
       return data as {
-        pull_requests?: { repo: string; url: string }[];
+        updated?: { repo: string; branch: string; commit_sha: string; url: string | null }[];
         skipped?: { repo: string; reason: string }[];
       };
     },
     onSuccess: (data) => {
-      const prs = data.pull_requests ?? [];
+      const updated = data.updated ?? [];
       const skipped = data.skipped ?? [];
-      if (prs.length > 0) {
-        toast.success(t("orgKeysSyncPrOk", { count: prs.length }), {
-          description: prs.map((pr) => `${pr.repo}: ${pr.url}`).join("\n"),
-        });
+      const failures = skipped.filter((entry) => entry.reason !== "up_to_date");
+      const detail = [
+        ...updated.map(
+          (entry) => `${entry.repo} → ${entry.branch} (${entry.commit_sha.slice(0, 7)})`,
+        ),
+        ...failures.map((entry) => `${entry.repo}: ${entry.reason}`),
+      ].join("\n");
+      if (updated.length > 0) {
+        const notify = failures.length ? toast.warning : toast.success;
+        notify(t("orgKeysSyncOk", { count: updated.length }), { description: detail });
         return;
       }
-      const detail = skipped.length
-        ? skipped.map((entry) => `${entry.repo}: ${entry.reason}`).join("\n")
-        : t("orgKeysDistrustPrNoRepos");
-      toast.message(t("orgKeysSyncPrNone"), { description: detail });
+      if (skipped.length > 0 && failures.length === 0) {
+        toast.success(t("orgKeysSyncAlready"));
+        return;
+      }
+      toast.error(t("orgKeysSyncNone"), {
+        description: detail || t("orgKeysDistrustPrNoRepos"),
+      });
     },
     onError: (error) => {
       const code = (error as Error).message;
       if (code === "aal2_required") {
-        toast.error(t("orgKeysSyncPrNeeds2fa"));
+        toast.error(t("orgKeysSyncNeeds2fa"));
         return;
       }
       if (code === "forbidden") {
-        toast.error(t("orgKeysSyncPrForbidden"));
+        toast.error(t("orgKeysSyncForbidden"));
         return;
       }
-      toast.error(t("orgKeysSyncPrErr"), { description: code });
+      toast.error(t("orgKeysSyncErr"), { description: code });
     },
   });
 
@@ -342,13 +351,13 @@ function OrgKeysSection() {
         <Button
           variant="outline"
           size="sm"
-          onClick={() => syncTrustedKeysPr.mutate()}
-          disabled={syncTrustedKeysPr.isPending || orgKeys.isLoading}
+          onClick={() => syncTrustedKeys.mutate()}
+          disabled={syncTrustedKeys.isPending || orgKeys.isLoading}
         >
           <RefreshCw
-            className={`mr-1 h-3.5 w-3.5 ${syncTrustedKeysPr.isPending ? "animate-spin" : ""}`}
+            className={`mr-1 h-3.5 w-3.5 ${syncTrustedKeys.isPending ? "animate-spin" : ""}`}
           />
-          {t("orgKeysSyncPr")}
+          {t("orgKeysSync")}
         </Button>
       </div>
       <p className="text-xs text-muted-foreground">{t("orgKeysIntro")}</p>

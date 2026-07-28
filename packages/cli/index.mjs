@@ -948,7 +948,8 @@ async function cmdTask(flags, id) {
 }
 
 // ---------- assinatura de prompt ----------
-// Arquivo com as públicas autorizadas, FIXADO no repo (commitado, revisado em PR).
+// Arquivo com as públicas autorizadas, fixado na branch padrão por uma ação
+// autenticada do desenvolvedor no painel.
 const TRUSTED_KEYS_FILE = "sturnix.trusted-keys.json";
 
 function gitRoot() {
@@ -1031,9 +1032,9 @@ function verifyTaskSignature(task) {
       error: "trusted_keys_developer_action_required",
       reason:
         `${TRUSTED_KEYS_FILE} is missing, uncommitted, or locally modified. ` +
-        "Developer action required: an organization admin must open the trusted-keys PR from " +
-        "Sturnix Security and a developer must review and merge it. Agents must never create, " +
-        "modify, stage, or commit this file.",
+        "Developer action required: an organization admin must use 'Sync keys' in Sturnix " +
+        "Security, then update this checkout from the default branch. Agents must never create, " +
+        "modify, stage, or commit this file themselves.",
     };
   }
   // Distrust vence: chave comprometida é recusada mesmo se ainda estiver em keys.
@@ -1072,7 +1073,7 @@ async function cmdClaim(flags, id) {
   if (flags["no-verify"]) {
     die(
       "--no-verify was removed for security. Signature verification cannot be bypassed; " +
-        "ask a developer to approve the repository trusted-keys PR.",
+        "ask a developer to sync the repository trusted keys from Sturnix Security.",
     );
   }
   const agent = flags.agent ? String(flags.agent) : "claude-code";
@@ -1393,7 +1394,7 @@ if (flags.help || flags.h) {
       else if (positional[1] === "sync")
         die(
           "'sturnix keys sync' was removed for security. An organization admin must open " +
-            "the trusted-keys PR from Sturnix Security; a developer reviews and merges it.",
+            "'Sync keys' in Sturnix Security; agents cannot perform this operation.",
         );
       else die("Usage: sturnix keys <add|list|use|current|remove> [organization] [options]");
       break;

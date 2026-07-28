@@ -86,8 +86,8 @@ async function installationToken(appJwt: string, installationId: number) {
 }
 
 // Loads the trust anchor from the repository default branch. A queue key can
-// never supply or update this data: only a developer-reviewed merge can change
-// what the server accepts before releasing a task prompt.
+// never supply or update this data: only an authenticated developer sync can
+// change what the server accepts before releasing a task prompt.
 async function trustedKeysFromDefaultBranch(
   sb: ReturnType<typeof admin>,
   orgId: string,
@@ -708,7 +708,7 @@ Deno.serve(async (req) => {
                 : "signature_verification_failed",
               reason: verdict.reason,
               message: developerActionReasons.has(verdict.reason ?? "")
-                ? "A developer must approve the repository trusted-keys PR before this task can be claimed. Agents must not create or modify the trusted-keys file."
+                ? "An organization admin must use 'Sync keys' in Sturnix Security before this task can be claimed. Agents must not create or modify the trusted-keys file themselves."
                 : undefined,
             },
             422,
