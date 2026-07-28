@@ -8,9 +8,24 @@ export const SLUG_PLACEHOLDER = "<this-system-slug>";
 
 // Contents of each project's docs/STURNIX.md. The CLAUDE.md/AGENTS.md only
 // references this file (see claudeRef below).
-export function sturnixMd(opts: { apiBase: string; systemSlug?: string }): string {
+export function sturnixMd(opts: {
+  apiBase: string;
+  systemSlug?: string;
+  projectConfig?: boolean;
+}): string {
   const apiBase = opts.apiBase;
   const slug = opts.systemSlug || SLUG_PLACEHOLDER;
+  const configIntro = opts.projectConfig
+    ? `organization key from your global keyring and the project context from
+.env.local automatically, so you never pass the key or system slug by hand.`
+    : `QUEUE_KEY from your global config (~/.config/sturnix) or .env.local
+automatically, so you never pass the key by hand.`;
+  const configBullet = opts.projectConfig
+    ? "- Project context: `STURNIX_ORG_ID` and `STURNIX_SYSTEM_SLUG` in `.env.local`."
+    : `- SYSTEM_SLUG: ${slug} (this project's slug on the site)`;
+  const listPending = opts.projectConfig
+    ? "sturnix list-pending"
+    : `sturnix list-pending --system ${slug}`;
   return `## Sturnix — task queue for this project
 
 This project receives tasks from a queue site (Sturnix). When the user asks to
@@ -20,11 +35,10 @@ flow below exactly.
 ### Setup
 
 Use the \`sturnix\` CLI — short commands instead of raw curl. It reads the
-QUEUE_KEY from your global config (~/.config/sturnix) or .env.local
-automatically, so you never pass the key by hand.
+${configIntro}
 
 - If the CLI is not installed, prefix any command with \`npx\`: \`npx sturnix@latest <command>\`.
-- SYSTEM_SLUG: ${slug} (this project's slug on the site)
+${configBullet}
 - Every queue command prints JSON to stdout. Exit codes: 0 ok · 1 error ·
   3 conflict (409) · 4 not found (404).
 - Raw API (fallback): API_BASE ${apiBase}, header X-API-Key: {QUEUE_KEY}.
@@ -36,12 +50,12 @@ automatically, so you never pass the key by hand.
    npx sturnix@latest sync
    \`\`\`
    Rewrites docs/STURNIX.md (and the CLAUDE.md/AGENTS.md block) with the latest
-   server version. Docs-only: never touches .env/.gitignore. If this file changed,
-   re-read it before continuing so you follow the newest flow.
+   server version. It may migrate legacy project context into .env.local. If this
+   file changed, re-read it before continuing so you follow the newest flow.
 
 1. List this system's pending tasks:
    \`\`\`bash
-   sturnix list-pending --system ${slug}
+   ${listPending}
    \`\`\`
    Tasks come ordered by priority (highest first). Empty list: report that there are
    no pending tasks and stop.
@@ -214,8 +228,8 @@ export function claudeRef(): string {
 This project uses the Sturnix task queue. When the user asks to "check the
 site", "fetch tasks" or "do the pending tasks":
 
-1. First refresh the flow: \`npx sturnix@latest sync\` (rewrites docs/STURNIX.md
-   with the latest server version — docs-only, safe).
+1. First refresh the flow: \`npx sturnix@latest sync\` (rewrites the managed docs
+   with the latest server version and migrates legacy project context when needed).
 2. Then read and follow docs/STURNIX.md.
 `;
 }

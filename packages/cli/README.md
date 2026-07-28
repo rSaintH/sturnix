@@ -5,7 +5,7 @@ CLI to plug a repository into the **Sturnix** task queue — no more editing fil
 ## Quick start
 
 ```bash
-# 1. authenticate once (stores the key in ~/.config/sturnix/config.json, chmod 600)
+# 1. authenticate once (stores the key in the global keyring, chmod 600)
 npx sturnix login
 
 # 2. in each repo, plug it into the queue
@@ -19,7 +19,8 @@ npx sturnix init
 | ------------------------- | -------------------------------------------------------------------------------- |
 | `docs/STURNIX.md`         | full flow the agent follows (claim → execute → patch → complete)                 |
 | `CLAUDE.md` / `AGENTS.md` | short block referencing `docs/STURNIX.md` (updates in place; creates if missing) |
-| `.env.local`              | `STURNIX_QUEUE_KEY` (filled in with your key when logged in)                     |
+| `.env.local`              | `STURNIX_ORG_ID` and `STURNIX_SYSTEM_SLUG` (no API key)                          |
+| `.sturnix/config.json`    | pins this repository to an organization from the global keyring                  |
 | `.gitignore`              | ensures `.sturnix/` and `.env.local`                                             |
 
 ## Idempotent updates
@@ -36,15 +37,32 @@ Re-running `init` replaces only what's **inside** the markers — anything you w
 
 ## Authentication
 
-The queue key (`aq_...`) is generated on the site's **API Keys** page. `sturnix login` validates the key against the API and stores it globally; `init` reuses it across repos and fills in `.env.local` automatically.
+The queue key (`aq_...`) is generated on the site's **API Keys** page. Keys are scoped to organizations. `sturnix login` validates a key, stores it in the global keyring, and makes its organization active.
 
-Key precedence: `--key` > env `STURNIX_QUEUE_KEY` > global config (`login`).
+One key behaves exactly like the original single-key flow. With multiple keys, select the globally active organization or pin a repository:
 
 ```bash
-sturnix login              # paste the key (masked input), validate and store
-sturnix whoami             # confirm the key and list the org's systems
-sturnix logout             # remove the stored key
+sturnix keys add --key aq_...    # add/replace an org key and make it active
+sturnix keys list                 # * marks the globally active organization
+sturnix keys use acme             # switch the global active organization
+sturnix keys use client --local   # pin the current repository; global stays unchanged
+sturnix keys current              # show the effective org and credential source
+sturnix keys remove client        # remove one organization key
 ```
+
+`login` is an alias for `keys add`; `logout` removes the globally active key. Existing `{ "queue_key": "..." }` configs migrate automatically after the key is validated by `/whoami`.
+
+Credential precedence:
+
+1. `--key`
+2. exported `STURNIX_QUEUE_KEY`
+3. legacy `STURNIX_QUEUE_KEY` in `.env.local`
+4. organization pinned by the project
+5. globally active key
+6. the only stored global key
+7. legacy global `queue_key`
+
+Only `STURNIX_*` entries are read from `.env.local`; unrelated project secrets are never imported.
 
 ## Queue commands (agent-facing)
 
@@ -52,8 +70,9 @@ Short wrappers around the API so an agent runs one small command instead of buil
 
 ```
 sturnix systems                                 # systems + pending counts
-sturnix tasks [--system S] [--status pending]   # list tasks
-sturnix list-pending [--system S]               # shortcut for --status pending
+sturnix tasks [--system S] [--status pending]   # project system is automatic
+sturnix tasks --all-systems                     # explicitly query the whole org
+sturnix list-pending [--system S]               # project system is automatic
 sturnix task <id>                               # details (attachments w/ signed URLs)
 sturnix claim <id> [--agent claude-code] [--base SHA]   # claim (saves HEAD for rewind)
 sturnix pull <id> [--dir DIR]                   # download attachments (./.sturnix/<id>/)
@@ -101,14 +120,21 @@ sends all back to the queue). See `docs/STURNIX.md` step 5 for the full flow.
 sturnix login [--key aq_...]
 sturnix logout
 sturnix whoami
+sturnix keys add [--key aq_...]
+sturnix keys list
+sturnix keys use <org-slug> [--local]
+sturnix keys current
+sturnix keys remove <org-slug>
 sturnix init [--system <slug>] [--key <aq_...>] [--api-base <url>]
 sturnix sync [--system <slug>]
 ```
 
-- `sturnix sync` — refreshes **only** `docs/STURNIX.md` (and the `CLAUDE.md`/`AGENTS.md` managed block) from the server template. Docs-only, non-interactive, never touches `.env.local`/`.gitignore`. The generated docs tell the agent to run this at the start of every queue session, so the flow it follows is always current. Keeps the current system slug (reads it from the existing file; override with `--system`).
-- `--system <slug>` — this repo's system slug. Without it, the CLI lists the org's systems and you pick one.
+- `sturnix sync` — refreshes `docs/STURNIX.md` and the existing `CLAUDE.md`/`AGENTS.md` managed blocks. It also migrates a legacy `SYSTEM_SLUG` from the docs into `.env.local`.
+- `--system <slug>` — overrides this repository's configured system. `init` saves the selected slug as `STURNIX_SYSTEM_SLUG`; normal task commands use it automatically.
 - `--api-base <url>` — point at another instance (default: production).
-- `--key <aq_...>` / env `STURNIX_QUEUE_KEY` override the stored key on any command.
+- `--key <aq_...>` / exported `STURNIX_QUEUE_KEY` override the project/global keyring.
+
+System precedence: `--system` > exported `STURNIX_SYSTEM_SLUG` > `.env.local` > legacy `SYSTEM_SLUG` in `docs/STURNIX.md`.
 
 ## Requirements
 

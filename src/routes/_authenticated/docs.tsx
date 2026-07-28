@@ -43,7 +43,7 @@ function CodeBlock({ children }: { children: string }) {
 
 // Templates come from the shared module (single source, also used by the
 // agent-api edge function / sturnix CLI). See supabase/functions/_shared.
-const STURNIX_MD = sturnixMd({ apiBase: API_BASE });
+const STURNIX_MD = sturnixMd({ apiBase: API_BASE, projectConfig: true });
 const CLAUDE_REF = claudeRef();
 const ORCHESTRATOR_MD = orchestratorMd({ apiBase: API_BASE });
 
@@ -120,7 +120,8 @@ in_progress ──fail──▶ failed        in_progress ──release──▶
         <div>
           <p className="mb-1 text-sm font-medium">{t("exListQueue")}</p>
           <CodeBlock>{`sturnix list-pending
-sturnix tasks --status pending --system my-erp`}</CodeBlock>
+sturnix tasks --status pending
+sturnix tasks --all-systems`}</CodeBlock>
         </div>
 
         <div>
@@ -290,8 +291,6 @@ git commit -m "chore(security): sync trusted signing keys"`}</CodeBlock>
           {t("w1")}
           <code>docs/STURNIX.md</code>
           {t("w2")}
-          <code>&lt;this-system-slug&gt;</code>
-          {t("w3")}
         </p>
         <CodeBlock>{STURNIX_MD}</CodeBlock>
       </section>

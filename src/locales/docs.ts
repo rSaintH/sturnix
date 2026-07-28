@@ -9,7 +9,7 @@ const englishDocs = {
 
 1. Run: npx sturnix@latest login — paste the aq_... key (ask me for it if you don't have one; generate it on the site's "API Keys" page).
 2. Run: npx sturnix@latest init — in the list, pick the system that matches this repository.
-   This creates docs/STURNIX.md, adds a block to CLAUDE.md/AGENTS.md, fills in .env.local (STURNIX_QUEUE_KEY) and updates .gitignore.
+   This creates docs/STURNIX.md, adds a block to CLAUDE.md/AGENTS.md, saves STURNIX_ORG_ID and STURNIX_SYSTEM_SLUG in .env.local, pins the organization in .sturnix/config.json and updates .gitignore. The API key remains only in the global keyring.
 3. Read docs/STURNIX.md in full — it is the mandatory flow to claim, run and complete tasks (claim, progress, output, complete/fail/release).
 4. Validate with: npx sturnix@latest whoami — it should list the organization's systems.
 5. Never commit .env.local or the .sturnix/ folder. Never expose the aq_... key in code, logs or notes.
@@ -31,7 +31,7 @@ From then on, when I say "check the site" or "do the pending tasks", follow docs
   lc6: "; the GitHub webhook finishes it on merge.",
   cliCmdHeading: "Agent commands (CLI)",
   cliCmdIntro:
-    "After sturnix init, the agent drives the queue with these commands. The key comes from STURNIX_QUEUE_KEY (or the global login config) — no hand-built header, no pasting TASK_ID into a giant curl.",
+    "After sturnix init, the agent drives the queue with these commands. The CLI selects the organization key from the global keyring and the system from the project config — no hand-built header, no pasting TASK_ID into a giant curl.",
   rawFallbackHeading: "Raw API (fallback)",
   rawFallbackIntro:
     "If you can't use the CLI, call the API directly. Authenticate with the header X-API-Key: aq_... — each command above maps to one endpoint.",
@@ -65,8 +65,8 @@ From then on, when I say "check the site" or "do the pending tasks", follow docs
   r4: " — the full content lives there, not in CLAUDE.md.",
   sturnixHeading: "docs/STURNIX.md — per project",
   w1: "Save this content as ",
-  w2: " in the project and replace ",
-  w3: " with the system slug.",
+  w2: ". The CLI keeps the organization and system in local project configuration.",
+  w3: "",
   orchHeading: "STURNIX.md — global orchestrator",
   o1: "For the instance that serves all systems: it spawns subagents and delegates until the queue is empty. Each subagent follows the same per-project ",
   o2: ".",

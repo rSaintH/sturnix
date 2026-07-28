@@ -347,6 +347,22 @@ Deno.serve(async (req) => {
   const { userId, orgId, keyId, sb } = auth;
 
   try {
+    // GET /whoami — identity bound to the API key. The CLI uses this to build
+    // its global keyring without trusting labels supplied by the user.
+    if (req.method === "GET" && path === "/whoami") {
+      const { data: org, error } = await sb
+        .from("orgs")
+        .select("id, name, slug")
+        .eq("id", orgId)
+        .maybeSingle();
+      if (error) return json({ error: error.message }, 500);
+      if (!org) return json({ error: "organization_not_found" }, 404);
+      return json({
+        organization: org,
+        api_key: { id: keyId },
+      });
+    }
+
     // GET /systems
     if (req.method === "GET" && path === "/systems") {
       const { data: systems, error } = await sb
@@ -370,10 +386,11 @@ Deno.serve(async (req) => {
 
     // GET /setup-template?system=<slug>
     // Used by the `sturnix init` CLI. Returns the files to write into the repo,
-    // with API_BASE already filled in. If `system` matches an org slug, it also
-    // fills in SYSTEM_SLUG and returns the system data.
+    // with API_BASE already filled in. project_config=v2 opts into config stored
+    // outside the docs; older published CLIs keep receiving their legacy template.
     if (req.method === "GET" && path === "/setup-template") {
       const slugParam = url.searchParams.get("system");
+      const projectConfigV2 = url.searchParams.get("project_config") === "v2";
       let system: {
         slug: string;
         name: string;
@@ -397,6 +414,7 @@ Deno.serve(async (req) => {
           "docs/STURNIX.md": sturnixMd({
             apiBase: API_BASE,
             systemSlug: system?.slug,
+            projectConfig: projectConfigV2,
           }),
           claude_ref: claudeRef(),
         },

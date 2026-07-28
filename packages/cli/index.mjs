@@ -36,7 +36,10 @@ function die(msg) {
   process.exit(1);
 }
 
-// ---------- global config ----------
+// ---------- global + project config ----------
+const PROJECT_CONFIG_DIR = ".sturnix";
+const PROJECT_CONFIG_NAME = "config.json";
+
 function configDir() {
   const base = process.env.XDG_CONFIG_HOME || join(homedir(), ".config");
   return join(base, "sturnix");
@@ -62,14 +65,210 @@ function writeConfig(cfg) {
   }
 }
 
-// Key precedence: flag > env > global config.
-function resolveKey(flags) {
-  return flags.key || process.env.STURNIX_QUEUE_KEY || readConfig().queue_key || null;
+function findProjectRoot(start = process.cwd()) {
+  let dir = resolve(start);
+  for (;;) {
+    const hasMarker =
+      existsSync(join(dir, PROJECT_CONFIG_DIR, PROJECT_CONFIG_NAME)) ||
+      existsSync(join(dir, ".env.local")) ||
+      existsSync(join(dir, "docs", "STURNIX.md")) ||
+      existsSync(join(dir, ".git"));
+    if (hasMarker) return dir;
+    const parent = dirname(dir);
+    if (parent === dir) return resolve(start);
+    dir = parent;
+  }
 }
-function resolveApiBase(flags) {
-  return (
-    flags["api-base"] || process.env.STURNIX_API_BASE || readConfig().api_base || DEFAULT_API_BASE
+
+function projectConfigPath(root = findProjectRoot()) {
+  return join(root, PROJECT_CONFIG_DIR, PROJECT_CONFIG_NAME);
+}
+
+function readProjectConfig(root = findProjectRoot()) {
+  try {
+    return JSON.parse(readFileSync(projectConfigPath(root), "utf8"));
+  } catch {
+    return {};
+  }
+}
+
+function writeProjectConfig(cfg, root = findProjectRoot()) {
+  const path = projectConfigPath(root);
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, JSON.stringify(cfg, null, 2) + "\n");
+  try {
+    chmodSync(path, 0o600);
+  } catch {
+    /* windows: no chmod */
+  }
+}
+
+function parseEnvValue(raw) {
+  const value = raw.trim();
+  if (
+    value.length >= 2 &&
+    ((value.startsWith('"') && value.endsWith('"')) ||
+      (value.startsWith("'") && value.endsWith("'")))
+  ) {
+    return value.slice(1, -1);
+  }
+  return value.replace(/\s+#.*$/, "").trim();
+}
+
+// Read only Sturnix's own variables. Never import unrelated project secrets.
+function readProjectEnv(root = findProjectRoot()) {
+  const path = join(root, ".env.local");
+  if (!existsSync(path)) return {};
+  const values = {};
+  for (const line of readFileSync(path, "utf8").split(/\r?\n/)) {
+    const match = line.match(/^\s*(?:export\s+)?(STURNIX_[A-Z0-9_]+)\s*=\s*(.*)$/);
+    if (match) values[match[1]] = parseEnvValue(match[2]);
+  }
+  return values;
+}
+
+function globalKeys(cfg = readConfig()) {
+  return Array.isArray(cfg.keys)
+    ? cfg.keys.filter(
+        (entry) =>
+          entry &&
+          typeof entry.org_id === "string" &&
+          typeof entry.org_slug === "string" &&
+          typeof entry.queue_key === "string",
+      )
+    : [];
+}
+
+function findKeyEntry(selector, cfg = readConfig()) {
+  if (!selector) return null;
+  const wanted = String(selector).trim().toLowerCase();
+  const matches = globalKeys(cfg).filter(
+    (entry) =>
+      entry.org_id.toLowerCase() === wanted ||
+      entry.org_slug.toLowerCase() === wanted ||
+      entry.org_name?.toLowerCase() === wanted,
   );
+  if (matches.length > 1) {
+    die(`Organization selector "${selector}" is ambiguous. Use its slug or id.`);
+  }
+  return matches[0] ?? null;
+}
+
+function resolveCredential(flags) {
+  const root = findProjectRoot();
+  const projectEnv = readProjectEnv(root);
+  const projectCfg = readProjectConfig(root);
+  const cfg = readConfig();
+  const keys = globalKeys(cfg);
+
+  if (flags.key) {
+    return { key: String(flags.key), source: "--key", entry: null, root };
+  }
+  if (process.env.STURNIX_QUEUE_KEY) {
+    return {
+      key: process.env.STURNIX_QUEUE_KEY,
+      source: "environment STURNIX_QUEUE_KEY",
+      entry: null,
+      root,
+    };
+  }
+  // Backward compatibility for projects initialized before the global keyring.
+  if (projectEnv.STURNIX_QUEUE_KEY) {
+    return {
+      key: projectEnv.STURNIX_QUEUE_KEY,
+      source: `${join(root, ".env.local")} (legacy key)`,
+      entry: null,
+      root,
+    };
+  }
+
+  const pinnedOrgId = process.env.STURNIX_ORG_ID || projectCfg.org_id || projectEnv.STURNIX_ORG_ID;
+  if (pinnedOrgId) {
+    const entry = keys.find((candidate) => candidate.org_id === pinnedOrgId);
+    if (!entry) {
+      die(
+        `This project is pinned to organization ${pinnedOrgId}, but its key is not in the global keyring. Run 'sturnix keys add --key aq_...'.`,
+      );
+    }
+    return {
+      key: entry.queue_key,
+      source: process.env.STURNIX_ORG_ID
+        ? "global key selected by environment STURNIX_ORG_ID"
+        : "global key selected by project",
+      entry,
+      root,
+    };
+  }
+
+  if (cfg.active_org_id) {
+    const entry = keys.find((candidate) => candidate.org_id === cfg.active_org_id);
+    if (entry) {
+      return { key: entry.queue_key, source: "global active key", entry, root };
+    }
+  }
+  if (keys.length === 1) {
+    return { key: keys[0].queue_key, source: "only global key", entry: keys[0], root };
+  }
+  if (cfg.queue_key) {
+    return { key: cfg.queue_key, source: "legacy global key", entry: null, root };
+  }
+  if (keys.length > 1) {
+    die("No active organization. Run 'sturnix keys use <org-slug>'.");
+  }
+  return { key: null, source: null, entry: null, root };
+}
+
+// Key precedence: flag > exported env > legacy project key > project org >
+// global active key > the only global key > legacy global config.
+function resolveKey(flags) {
+  return resolveCredential(flags).key;
+}
+
+function resolveApiBase(flags) {
+  const projectEnv = readProjectEnv();
+  return (
+    flags["api-base"] ||
+    process.env.STURNIX_API_BASE ||
+    projectEnv.STURNIX_API_BASE ||
+    readConfig().api_base ||
+    DEFAULT_API_BASE
+  );
+}
+
+function resolveSystem(flags, { legacyDocs = true } = {}) {
+  const root = findProjectRoot();
+  if (flags.system) return { slug: String(flags.system), source: "--system", root };
+  if (process.env.STURNIX_SYSTEM_SLUG) {
+    return {
+      slug: process.env.STURNIX_SYSTEM_SLUG,
+      source: "environment STURNIX_SYSTEM_SLUG",
+      root,
+    };
+  }
+  const projectEnv = readProjectEnv(root);
+  if (projectEnv.STURNIX_SYSTEM_SLUG) {
+    return {
+      slug: projectEnv.STURNIX_SYSTEM_SLUG,
+      source: join(root, ".env.local"),
+      root,
+    };
+  }
+  if (legacyDocs) {
+    const docPath = join(root, "docs", "STURNIX.md");
+    if (existsSync(docPath)) {
+      const match = readFileSync(docPath, "utf8").match(/SYSTEM_SLUG:\s*(\S+)/);
+      if (match && match[1] !== "<this-system-slug>") {
+        return { slug: match[1], source: "legacy docs/STURNIX.md", root };
+      }
+    }
+  }
+  return { slug: null, source: null, root };
+}
+
+function maskKey(key) {
+  if (!key) return "";
+  const suffix = key.slice(-4);
+  return `${key.slice(0, Math.min(3, key.length))}…${suffix}`;
 }
 
 // ---------- prompt ----------
@@ -133,6 +332,54 @@ async function apiGet(apiBase, path, key) {
     die(`API error (${status}): ${err}`);
   }
   return body;
+}
+
+async function identifyKey(apiBase, key) {
+  const data = await apiGet(apiBase, "/whoami", key);
+  const org = data?.organization;
+  if (!org?.id || !org?.slug || !org?.name) {
+    die("API response from /whoami is missing organization identity.");
+  }
+  return {
+    org_id: String(org.id),
+    org_slug: String(org.slug),
+    org_name: String(org.name),
+    api_key_id: data?.api_key?.id ? String(data.api_key.id) : null,
+  };
+}
+
+function storeGlobalKey(key, identity, apiBase, { activate = true } = {}) {
+  const cfg = readConfig();
+  const keys = globalKeys(cfg).filter((entry) => entry.org_id !== identity.org_id);
+  keys.push({
+    ...identity,
+    queue_key: key,
+  });
+  cfg.version = 2;
+  cfg.keys = keys;
+  if (activate || !cfg.active_org_id || keys.length === 1) {
+    cfg.active_org_id = identity.org_id;
+  }
+  delete cfg.queue_key;
+  if (apiBase !== DEFAULT_API_BASE) cfg.api_base = apiBase;
+  writeConfig(cfg);
+  return cfg;
+}
+
+async function migrateLegacyGlobalKey(flags) {
+  const cfg = readConfig();
+  if (!cfg.queue_key) return false;
+  const apiBase = resolveApiBase(flags);
+  const { ok, body } = await apiRequest("GET", apiBase, "/whoami", cfg.queue_key);
+  if (!ok || !body?.organization?.id) return false;
+  const identity = {
+    org_id: String(body.organization.id),
+    org_slug: String(body.organization.slug),
+    org_name: String(body.organization.name),
+    api_key_id: body?.api_key?.id ? String(body.api_key.id) : null,
+  };
+  storeGlobalKey(cfg.queue_key, identity, apiBase, { activate: true });
+  return true;
 }
 
 // Resolve the key or die with a helpful message (used by API subcommands).
@@ -208,22 +455,61 @@ function ensureLineInFile(path, lines) {
   return toAdd;
 }
 
-function upsertEnvVar(path, name, value) {
-  // Does not overwrite an existing non-empty value.
+function upsertEnvVar(path, name, value, { overwrite = false } = {}) {
   let content = existsSync(path) ? readFileSync(path, "utf8") : "";
-  const re = new RegExp(`^${name}=(.*)$`, "m");
+  const re = new RegExp(`^\\s*(?:export\\s+)?${name}\\s*=\\s*(.*)$`, "m");
   const m = content.match(re);
   if (m) {
     const current = m[1].trim();
-    if (current && current !== '""' && current !== "''") return "kept"; // already has a value
+    if (!overwrite && current && current !== '""' && current !== "''") return "kept";
+    if (parseEnvValue(current) === String(value)) return "kept";
     content = content.replace(re, `${name}=${value}`);
     writeFileSync(path, content);
-    return "filled";
+    return current ? "updated" : "filled";
   }
   if (content.length && !content.endsWith("\n")) content += "\n";
   content += `${name}=${value}\n`;
   writeFileSync(path, content);
   return "added";
+}
+
+function removeEnvVar(path, name) {
+  if (!existsSync(path)) return false;
+  const content = readFileSync(path, "utf8");
+  const re = new RegExp(`^\\s*(?:export\\s+)?${name}\\s*=.*(?:\\r?\\n|$)`, "m");
+  if (!re.test(content)) return false;
+  writeFileSync(path, content.replace(re, ""));
+  return true;
+}
+
+function ensureProjectIgnored(root) {
+  const giPath = join(root, ".gitignore");
+  return ensureLineInFile(giPath, [".sturnix/", ".env.local"]);
+}
+
+function writeProjectContext(
+  identity,
+  { systemSlug = undefined, apiBase, root = findProjectRoot() } = {},
+) {
+  const localCfg = readProjectConfig(root);
+  localCfg.org_id = identity.org_id;
+  writeProjectConfig(localCfg, root);
+
+  const envPath = join(root, ".env.local");
+  upsertEnvVar(envPath, "STURNIX_ORG_ID", identity.org_id, { overwrite: true });
+  if (systemSlug !== undefined && systemSlug !== null) {
+    upsertEnvVar(envPath, "STURNIX_SYSTEM_SLUG", systemSlug, { overwrite: true });
+  } else if (systemSlug === null) {
+    removeEnvVar(envPath, "STURNIX_SYSTEM_SLUG");
+  }
+  if (apiBase && apiBase !== DEFAULT_API_BASE) {
+    upsertEnvVar(envPath, "STURNIX_API_BASE", apiBase, { overwrite: true });
+  }
+  // Old CLI versions copied the secret into every repository. Once the key is
+  // in the global keyring, the org id is enough to select it.
+  removeEnvVar(envPath, "STURNIX_QUEUE_KEY");
+  ensureProjectIgnored(root);
+  return { root, envPath, configPath: projectConfigPath(root) };
 }
 
 // Managed-region markers. An HTML comment is invisible in rendered markdown.
@@ -273,8 +559,7 @@ function upsertManagedBlock(path, inner, { header } = {}) {
 }
 
 // ---------- commands ----------
-async function cmdLogin(flags) {
-  const apiBase = resolveApiBase(flags);
+async function readKeyFromFlagsOrPrompt(flags) {
   let key = flags.key;
   if (!key) {
     console.log(
@@ -284,35 +569,133 @@ async function cmdLogin(flags) {
   }
   if (!key) die("No key provided.");
   if (!key.startsWith("aq_")) warn("Keys usually start with 'aq_'. Continuing anyway.");
+  return String(key);
+}
 
-  // validate
-  const data = await apiGet(apiBase, "/systems", key);
+async function cmdKeysAdd(flags) {
+  const apiBase = resolveApiBase(flags);
+  const key = await readKeyFromFlagsOrPrompt(flags);
+  const identity = await identifyKey(apiBase, key);
+  storeGlobalKey(key, identity, apiBase, { activate: true });
+  ok(
+    `Added organization ${c.bold(identity.org_name)} (${identity.org_slug}); now active globally.`,
+  );
+  info(`Key ${maskKey(key)} stored at ${c.dim(configPath())} (chmod 600).`);
+}
+
+async function cmdLogin(flags) {
+  await cmdKeysAdd(flags);
+}
+
+function cmdKeysList() {
   const cfg = readConfig();
-  cfg.queue_key = key;
-  if (apiBase !== DEFAULT_API_BASE) cfg.api_base = apiBase;
+  const keys = globalKeys(cfg);
+  if (keys.length === 0) {
+    info("No keys stored. Run 'sturnix keys add --key aq_...'.");
+    return;
+  }
+  console.log(c.bold("Stored organization keys:"));
+  for (const entry of keys) {
+    const active = entry.org_id === cfg.active_org_id ? "*" : " ";
+    console.log(
+      `${active} ${entry.org_slug.padEnd(20)} ${maskKey(entry.queue_key).padEnd(10)} ${c.dim(entry.org_name)}`,
+    );
+  }
+}
+
+function requireKeyEntry(selector) {
+  if (!selector) die("Missing organization. Usage: sturnix keys use <org-slug>");
+  const entry = findKeyEntry(selector);
+  if (!entry) {
+    die(`No stored key for "${selector}". Run 'sturnix keys list' to see organizations.`);
+  }
+  return entry;
+}
+
+function cmdKeysUse(flags, selector) {
+  const entry = requireKeyEntry(selector);
+  if (flags.local) {
+    const paths = writeProjectContext(entry);
+    ok(`This project now uses ${c.bold(entry.org_name)} (${entry.org_slug}).`);
+    info(`Project context written to ${c.dim(paths.configPath)} and ${c.dim(paths.envPath)}.`);
+    return;
+  }
+  const cfg = readConfig();
+  cfg.version = 2;
+  cfg.active_org_id = entry.org_id;
   writeConfig(cfg);
-  ok(`Key stored at ${c.dim(configPath())} (chmod 600).`);
-  const n = data.systems?.length ?? 0;
-  info(`Authenticated. ${n} system(s) accessible in this org.`);
+  ok(`Active organization: ${c.bold(entry.org_name)} (${entry.org_slug}).`);
+}
+
+async function cmdKeysCurrent(flags) {
+  const credential = resolveCredential(flags);
+  if (!credential.key) {
+    die("No key. Run 'sturnix keys add --key aq_...' first.");
+  }
+  const identity = await identifyKey(resolveApiBase(flags), credential.key);
+  console.log(`Organization: ${c.bold(identity.org_name)} (${identity.org_slug})`);
+  console.log(`Credential: ${credential.source}`);
+  console.log(`API key: ${maskKey(credential.key)}`);
+}
+
+function removeStoredKey(selector) {
+  const cfg = readConfig();
+  const entry = requireKeyEntry(selector);
+  const remaining = globalKeys(cfg).filter((candidate) => candidate.org_id !== entry.org_id);
+  cfg.version = 2;
+  cfg.keys = remaining;
+  if (cfg.active_org_id === entry.org_id) {
+    if (remaining.length > 0) cfg.active_org_id = remaining[0].org_id;
+    else delete cfg.active_org_id;
+  }
+  delete cfg.queue_key;
+  writeConfig(cfg);
+  ok(`Removed key for ${c.bold(entry.org_name)} (${entry.org_slug}).`);
+  if (remaining.length > 0 && cfg.active_org_id) {
+    const active = remaining.find((candidate) => candidate.org_id === cfg.active_org_id);
+    if (active) info(`Active organization: ${active.org_name} (${active.org_slug}).`);
+  }
+}
+
+function cmdKeysRemove(selector) {
+  if (!selector) die("Missing organization. Usage: sturnix keys remove <org-slug>");
+  removeStoredKey(selector);
 }
 
 function cmdLogout() {
   const cfg = readConfig();
-  if (!cfg.queue_key) {
+  const keys = globalKeys(cfg);
+  if (keys.length === 0 && !cfg.queue_key) {
     info("No stored key.");
     return;
   }
-  delete cfg.queue_key;
-  writeConfig(cfg);
-  ok("Key removed from global config.");
+  if (keys.length === 0) {
+    delete cfg.queue_key;
+    writeConfig(cfg);
+    ok("Legacy key removed from global config.");
+    return;
+  }
+  const active = keys.find((entry) => entry.org_id === cfg.active_org_id) ?? keys[0];
+  removeStoredKey(active.org_id);
 }
 
 async function cmdWhoami(flags) {
-  const key = resolveKey(flags);
-  if (!key) die("No key. Run 'sturnix login' first.");
+  const credential = resolveCredential(flags);
+  if (!credential.key) die("No key. Run 'sturnix keys add --key aq_...' first.");
   const apiBase = resolveApiBase(flags);
-  const data = await apiGet(apiBase, "/systems", key);
-  ok(`Valid key. API: ${c.dim(apiBase)}`);
+  const identity = await identifyKey(apiBase, credential.key);
+  const data = await apiGet(apiBase, "/systems", credential.key);
+  const configuredSystem = resolveSystem(flags);
+  console.log(`Organization: ${c.bold(identity.org_name)} (${identity.org_slug})`);
+  console.log(`Credential: ${credential.source}`);
+  console.log(`API key: ${maskKey(credential.key)}`);
+  console.log(`API: ${apiBase}`);
+  if (configuredSystem.slug) {
+    const exists = (data.systems ?? []).some((system) => system.slug === configuredSystem.slug);
+    console.log(
+      `System: ${configuredSystem.slug} (${configuredSystem.source})${exists ? "" : " — not found in this organization"}`,
+    );
+  }
   const systems = data.systems ?? [];
   if (systems.length === 0) {
     info("No systems in this org yet.");
@@ -336,9 +719,7 @@ async function pickSystem(apiBase, key, preferSlug) {
   }
   if (systems.length === 0) {
     warn("No systems registered in the org. Using the placeholder <this-system-slug>.");
-    warn(
-      "Register the system on the site and run 'sturnix init' again, or edit the slug by hand.",
-    );
+    warn("Register the system on the site and run 'sturnix init' again, or edit the slug by hand.");
     return null;
   }
   console.log(c.bold("\nAvailable systems:"));
@@ -357,22 +738,25 @@ async function pickSystem(apiBase, key, preferSlug) {
 
 async function cmdInit(flags) {
   const apiBase = resolveApiBase(flags);
-  let key = resolveKey(flags);
-  let keyFromPrompt = false;
+  let credential = resolveCredential(flags);
 
-  if (!key) {
-    console.log(c.dim("No key found (not global, env, nor flag)."));
-    key = await ask("Paste your QUEUE_KEY (aq_...): ", { secret: true });
-    if (!key) die("No key, cannot continue. Run 'sturnix login'.");
-    keyFromPrompt = true;
+  if (!credential.key) {
+    console.log(c.dim("No key found (not global, env, project, nor flag)."));
+    const key = await readKeyFromFlagsOrPrompt(flags);
+    credential = { key, source: "interactive input", entry: null, root: findProjectRoot() };
   }
 
+  const identity = await identifyKey(apiBase, credential.key);
+  storeGlobalKey(credential.key, identity, apiBase, { activate: true });
+
   // Pick the system (or use the placeholder)
-  const slug = await pickSystem(apiBase, key, flags.system);
+  const configuredSystem = resolveSystem(flags);
+  const slug = await pickSystem(apiBase, credential.key, configuredSystem.slug);
 
   // Fetch the ready-made templates from the endpoint
-  const q = slug ? `?system=${encodeURIComponent(slug)}` : "";
-  const tpl = await apiGet(apiBase, `/setup-template${q}`, key);
+  const setupParams = new URLSearchParams({ project_config: "v2" });
+  if (slug) setupParams.set("system", slug);
+  const tpl = await apiGet(apiBase, `/setup-template?${setupParams.toString()}`, credential.key);
   const files = tpl.files ?? {};
   const sturnixContent = files["docs/STURNIX.md"];
   const claudeRefBlock = files["claude_ref"];
@@ -405,36 +789,20 @@ async function cmdInit(flags) {
     (r === "updated-noop" ? info : ok)(`${name}: ${label[r]}.`);
   }
 
-  // 3) .env.local — key variable (filled in if we have the key)
-  const envPath = join(cwd, ".env.local");
-  const envVal = key || "";
-  const envRes = upsertEnvVar(envPath, "STURNIX_QUEUE_KEY", envVal);
-  if (envRes === "kept") info(".env.local: STURNIX_QUEUE_KEY already set — kept.");
-  else if (envRes === "filled") ok(".env.local: STURNIX_QUEUE_KEY filled in.");
-  else ok(".env.local: STURNIX_QUEUE_KEY added.");
-  if (apiBase !== DEFAULT_API_BASE) upsertEnvVar(envPath, "STURNIX_API_BASE", apiBase);
+  // 3) Project context — no secret is duplicated into the repository.
+  writeProjectContext(identity, { systemSlug: slug, apiBase, root: cwd });
+  ok(`.env.local: STURNIX_ORG_ID${slug ? " and STURNIX_SYSTEM_SLUG" : ""} configured.`);
+  ok(`.sturnix/config.json: organization pinned to ${identity.org_slug}.`);
 
-  // 4) .gitignore — protect .env.local and the temporary attachments folder
-  const giPath = join(cwd, ".gitignore");
-  const added = ensureLineInFile(giPath, [".sturnix/", ".env.local"]);
+  // 4) .gitignore — protect local configuration and temporary attachments.
+  const added = ensureProjectIgnored(cwd);
   if (added.length) ok(`.gitignore: added ${added.join(", ")}.`);
   else info(".gitignore: already covers .sturnix/ and .env.local.");
-
-  // Offer to store the key globally for the next repos
-  if (keyFromPrompt && !readConfig().queue_key) {
-    const save = await ask("\nStore this key globally for the next repos? [Y/n] ");
-    if (!save || /^y|s/i.test(save)) {
-      const cfg = readConfig();
-      cfg.queue_key = key;
-      if (apiBase !== DEFAULT_API_BASE) cfg.api_base = apiBase;
-      writeConfig(cfg);
-      ok(`Key stored at ${c.dim(configPath())}.`);
-    }
-  }
+  info(`Organization key stored globally at ${c.dim(configPath())}; project files contain no key.`);
 
   console.log(c.green(c.bold("\n✓ Done.")) + " This repo is plugged into the Sturnix queue.");
   if (!slug) {
-    warn("Edit docs/STURNIX.md and replace <this-system-slug> with the real slug.");
+    warn("No system configured. Run 'sturnix init --system <slug>' after registering it.");
   }
   console.log(
     c.dim(
@@ -443,26 +811,27 @@ async function cmdInit(flags) {
   );
 }
 
-// Refresh ONLY the docs (docs/STURNIX.md + the CLAUDE.md/AGENTS.md managed block)
-// from the server template. Non-interactive, does not touch .env/.gitignore. Meant to
-// run at the start of every queue session so the agent always follows the latest flow.
+// Refresh the managed docs and migrate legacy project context into .env.local.
+// Non-interactive and meant to run at the start of every queue session.
 async function cmdSync(flags) {
   const apiBase = resolveApiBase(flags);
-  const key = requireKey(flags);
-  const cwd = process.cwd();
-  const docPath = join(cwd, "docs", "STURNIX.md");
+  const credential = resolveCredential(flags);
+  if (!credential.key) die("No key. Run 'sturnix keys add --key aq_...' first.");
+  const key = credential.key;
+  // Slug precedence: --system > exported env > .env.local > legacy docs.
+  const configuredSystem = resolveSystem(flags);
+  const slug = configuredSystem.slug;
+  const root = configuredSystem.root;
+  const docPath = join(root, "docs", "STURNIX.md");
 
-  // Slug precedence: --system > the one already written in docs/STURNIX.md > none.
-  // Keeping the current slug is important: without it the template falls back to the
-  // placeholder and would wipe the real slug.
-  let slug = flags.system ? String(flags.system) : null;
-  if (!slug && existsSync(docPath)) {
-    const m = readFileSync(docPath, "utf8").match(/SYSTEM_SLUG:\s*(\S+)/);
-    if (m && m[1] !== "<this-system-slug>") slug = m[1];
+  const setupParams = new URLSearchParams({ project_config: "v2" });
+  if (slug) setupParams.set("system", slug);
+  const tpl = await apiGet(apiBase, `/setup-template?${setupParams.toString()}`, key);
+  if (slug && tpl.system_matched === false) {
+    die(
+      `System "${slug}" does not exist in the selected organization. Run 'sturnix init --system <slug>' to reconfigure this project.`,
+    );
   }
-
-  const q = slug ? `?system=${encodeURIComponent(slug)}` : "";
-  const tpl = await apiGet(apiBase, `/setup-template${q}`, key);
   const files = tpl.files ?? {};
   const sturnixContent = files["docs/STURNIX.md"];
   const claudeRefBlock = files["claude_ref"];
@@ -483,15 +852,22 @@ async function cmdSync(flags) {
   // Only refresh CLAUDE.md/AGENTS.md if they already exist — sync never creates them
   // (that's init's job). Keeps sync purely a docs refresh.
   for (const name of ["CLAUDE.md", "AGENTS.md"]) {
-    const p = join(cwd, name);
+    const p = join(root, name);
     if (!existsSync(p)) continue;
     const r = upsertManagedBlock(p, claudeRefBlock, { header: `# ${name.replace(".md", "")}` });
     (r === "updated-noop" ? info : ok)(`${name}: ${label[r]}.`);
   }
 
+  const identity = await identifyKey(apiBase, key);
+  storeGlobalKey(key, identity, apiBase, { activate: credential.source === "legacy global key" });
+  writeProjectContext(identity, { systemSlug: slug, apiBase, root });
+  if (configuredSystem.source === "legacy docs/STURNIX.md") {
+    ok(`Migrated system ${slug} from docs/STURNIX.md to .env.local.`);
+  }
+
   if (!slug) {
     warn(
-      "No system slug found — synced with the placeholder. Run 'sturnix init --system <slug>' once.",
+      "No system slug found. Run 'sturnix init --system <slug>' once to configure this project.",
     );
   }
 }
@@ -504,7 +880,8 @@ async function cmdSystems(flags) {
 async function cmdTasks(flags) {
   const status = flags.status ? String(flags.status) : "pending";
   const qs = new URLSearchParams({ status });
-  if (flags.system) qs.set("system", String(flags.system));
+  const configuredSystem = flags["all-systems"] ? { slug: null } : resolveSystem(flags);
+  if (configuredSystem.slug) qs.set("system", configuredSystem.slug);
   await emit("GET", `/tasks?${qs.toString()}`, flags);
 }
 
@@ -844,17 +1221,22 @@ function help() {
   console.log(`${c.bold("sturnix")} — Sturnix task queue: setup + API from the terminal
 
 ${c.bold("Setup:")}
-  sturnix login [--key aq_...]      Store your key globally (validated)
-  sturnix logout                    Remove the stored key
-  sturnix whoami                    Validate the key and list the org's systems
+  sturnix login [--key aq_...]      Add a key and make its organization active
+  sturnix logout                    Remove the globally active key
+  sturnix keys add [--key aq_...]   Add/replace an organization key; make it active
+  sturnix keys list                 List stored organization keys
+  sturnix keys use <org> [--local]  Select globally, or pin the current project
+  sturnix keys current              Show the effective organization and key source
+  sturnix keys remove <org>         Remove an organization key
+  sturnix whoami                    Validate and show org, credential, system + systems
   sturnix init [options]            Wire the current repository into the queue
   sturnix sync [--system S]         Refresh docs/STURNIX.md (+ CLAUDE.md/AGENTS.md
-                                      block) from the server. Docs-only, non-interactive.
+                                      block) and migrate legacy project config.
 
 ${c.bold("Queue (agent-facing, prints JSON; uses the stored key):")}
   sturnix systems                   List systems + pending counts
-  sturnix tasks [--system S] [--status pending]   List tasks
-  sturnix list-pending [--system S]               Shortcut for --status pending
+  sturnix tasks [--system S] [--status pending] [--all-systems]   List tasks
+  sturnix list-pending [--system S]               Uses the configured project system
   sturnix task <id>                 Task details (attachments with signed URLs)
   sturnix claim <id> [--agent claude-code] [--base SHA] [--no-verify]   Claim a task
                                       (--base defaults to git HEAD; saved for rewind.
@@ -879,13 +1261,21 @@ ${c.bold("complete metrics (all optional):")}
   --effort high  --duration 300  --tokens 15000  --files "a.ts,b.ts"
 
 ${c.bold("Global options:")}
-  --key <aq_...>     Use this key (otherwise: env STURNIX_QUEUE_KEY > global config)
+  --key <aq_...>     Override the project/global keyring for this command
   --api-base <url>   Override the API base
+
+Credential precedence:
+  --key > exported STURNIX_QUEUE_KEY > legacy project key > project org pin
+  > globally active key > only global key > legacy global config.
+
+System precedence:
+  --system > exported STURNIX_SYSTEM_SLUG > .env.local > legacy docs/STURNIX.md.
 
 Exit codes for queue commands: 0 ok · 1 error · 3 conflict (409) · 4 not found (404).
 
 ${c.bold("init writes (idempotent — run again to update):")}
   docs/STURNIX.md  ·  CLAUDE.md / AGENTS.md  ·  .env.local  ·  .gitignore
+  .sturnix/config.json pins the organization; .env.local stores org + system, not the key.
 Managed content lives between <!-- sturnix:start --> and <!-- sturnix:end -->.
 `);
 }
@@ -896,6 +1286,7 @@ const id = positional[1];
 if (flags.help || flags.h) {
   help();
 } else {
+  if (cmd !== "logout") await migrateLegacyGlobalKey(flags);
   switch (cmd) {
     // setup
     case "login":
@@ -915,8 +1306,13 @@ if (flags.help || flags.h) {
       await cmdSync(flags);
       break;
     case "keys":
-      if (positional[1] === "sync") await cmdKeysSync(flags);
-      else die("Usage: sturnix keys sync");
+      if (positional[1] === "add") await cmdKeysAdd(flags);
+      else if (positional[1] === "list") cmdKeysList();
+      else if (positional[1] === "use") cmdKeysUse(flags, positional[2]);
+      else if (positional[1] === "current") await cmdKeysCurrent(flags);
+      else if (positional[1] === "remove") cmdKeysRemove(positional[2]);
+      else if (positional[1] === "sync") await cmdKeysSync(flags);
+      else die("Usage: sturnix keys <add|list|use|current|remove|sync> [organization] [options]");
       break;
     // API wrappers (agent-facing)
     case "systems":

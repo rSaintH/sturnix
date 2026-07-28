@@ -1,10 +1,13 @@
 {
   "name": "sturnix",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "description": "CLI to plug a repository into the Sturnix task queue (docs/STURNIX.md, CLAUDE.md/AGENTS.md, .env).",
   "type": "module",
   "bin": {
     "sturnix": "index.mjs"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
   },
   "files": [
     "index.mjs",
