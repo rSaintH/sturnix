@@ -1,4 +1,8 @@
 import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import {
+  renderTaskCompletionEmail,
+  type TaskNotificationContext,
+} from "./task-notification-email.ts";
 
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY") ?? "";
 const RESEND_FROM = Deno.env.get("RESEND_FROM") ?? "";
@@ -25,17 +29,128 @@ async function sha256Hex(input: string): Promise<string> {
     .join("");
 }
 
-function escapeHtml(value: string) {
-  return value.replace(
-    /[&<>"']/g,
-    (char) =>
-      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char] as string,
-  );
+async function userForId(sb: SupabaseClient, userId: string | null) {
+  if (!userId) return null;
+  const { data } = await sb.auth.admin.getUserById(userId);
+  if (!data.user) return null;
+  return {
+    id: data.user.id,
+    email: data.user.email ?? null,
+    created_at: data.user.created_at ?? null,
+  };
 }
 
-async function emailForUser(sb: SupabaseClient, userId: string) {
-  const { data } = await sb.auth.admin.getUserById(userId);
-  return data.user?.email ?? null;
+async function loadNotificationContext(
+  sb: SupabaseClient,
+  taskId: string,
+): Promise<TaskNotificationContext | null> {
+  const { data: task, error } = await sb
+    .from("tasks")
+    .select(
+      "id, title, status, priority, org_id, system_id, user_id, agent_name, created_at, started_at, completed_at, pr_url, branch, commit_sha, base_commit_sha, duration_seconds, tokens_used, model, reasoning_effort, files_touched, systems(name, slug, repo), orgs(name)",
+    )
+    .eq("id", taskId)
+    .maybeSingle();
+  if (error || !task) return null;
+
+  const { data: executionEvents } = await sb
+    .from("task_events")
+    .select("event, detail, created_at")
+    .eq("task_id", taskId)
+    .in("event", ["pr_submitted", "completed", "claimed"])
+    .order("created_at", { ascending: false })
+    .limit(10);
+  const executionEvent = (executionEvents ?? []).find(
+    (event) =>
+      event.detail &&
+      typeof event.detail === "object" &&
+      "api_key_id" in event.detail &&
+      event.detail.api_key_id,
+  );
+  const apiKeyId =
+    executionEvent?.detail &&
+    typeof executionEvent.detail === "object" &&
+    "api_key_id" in executionEvent.detail
+      ? String(executionEvent.detail.api_key_id ?? "") || null
+      : null;
+
+  const { data: apiKey } = apiKeyId
+    ? await sb
+        .from("api_keys")
+        .select("id, user_id, name, key_prefix, created_at, last_used_at, revoked")
+        .eq("id", apiKeyId)
+        .eq("org_id", task.org_id)
+        .maybeSingle()
+    : { data: null };
+
+  const [creator, executor] = await Promise.all([
+    userForId(sb, task.user_id as string),
+    userForId(sb, (apiKey?.user_id as string | undefined) ?? null),
+  ]);
+  const memberIds = [task.user_id, apiKey?.user_id].filter(
+    (value, index, values): value is string =>
+      typeof value === "string" && values.indexOf(value) === index,
+  );
+  const { data: members } = memberIds.length
+    ? await sb
+        .from("org_members")
+        .select("user_id, role, created_at")
+        .eq("org_id", task.org_id)
+        .in("user_id", memberIds)
+    : { data: [] };
+  const membershipByUser = new Map(
+    (members ?? []).map((member) => [member.user_id as string, member]),
+  );
+  const creatorMembership = membershipByUser.get(task.user_id as string);
+  const executorMembership = apiKey?.user_id
+    ? membershipByUser.get(apiKey.user_id as string)
+    : undefined;
+  const system = task.systems as {
+    name?: string | null;
+    slug?: string | null;
+    repo?: string | null;
+  } | null;
+  const organization = task.orgs as { name?: string | null } | null;
+
+  return {
+    id: task.id as string,
+    title: task.title as string,
+    status: task.status as string,
+    priority: Number(task.priority ?? 0),
+    organizationName: organization?.name ?? null,
+    systemName: system?.name ?? null,
+    systemSlug: system?.slug ?? null,
+    repository: system?.repo ?? null,
+    creatorUserId: task.user_id as string,
+    creatorEmail: creator?.email ?? null,
+    creatorRole: (creatorMembership?.role as string | undefined) ?? null,
+    creatorMemberSince: (creatorMembership?.created_at as string | undefined) ?? null,
+    creatorAccountCreatedAt: creator?.created_at ?? null,
+    executorUserId: (apiKey?.user_id as string | undefined) ?? null,
+    executorEmail: executor?.email ?? null,
+    executorRole: (executorMembership?.role as string | undefined) ?? null,
+    executorMemberSince: (executorMembership?.created_at as string | undefined) ?? null,
+    executorAccountCreatedAt: executor?.created_at ?? null,
+    agentName: (task.agent_name as string | null) ?? null,
+    apiKeyId,
+    apiKeyName: (apiKey?.name as string | undefined) ?? null,
+    apiKeyPrefix: (apiKey?.key_prefix as string | undefined) ?? null,
+    apiKeyCreatedAt: (apiKey?.created_at as string | undefined) ?? null,
+    apiKeyLastUsedAt: (apiKey?.last_used_at as string | undefined) ?? null,
+    apiKeyRevoked: typeof apiKey?.revoked === "boolean" ? apiKey.revoked : null,
+    createdAt: task.created_at as string,
+    startedAt: (task.started_at as string | null) ?? null,
+    completedAt: (task.completed_at as string | null) ?? null,
+    prUrl: (task.pr_url as string | null) ?? null,
+    branch: (task.branch as string | null) ?? null,
+    commitSha: (task.commit_sha as string | null) ?? null,
+    baseCommitSha: (task.base_commit_sha as string | null) ?? null,
+    durationSeconds: task.duration_seconds == null ? null : Number(task.duration_seconds),
+    tokensUsed: task.tokens_used == null ? null : Number(task.tokens_used),
+    model: (task.model as string | null) ?? null,
+    reasoningEffort: (task.reasoning_effort as string | null) ?? null,
+    filesTouchedCount: Array.isArray(task.files_touched) ? task.files_touched.length : 0,
+  };
 }
 
 export async function sendTaskCompletionNotification(
@@ -47,54 +162,12 @@ export async function sendTaskCompletionNotification(
     return { sent: false, reason: "resend_not_configured" };
   }
 
-  const recipient = await emailForUser(sb, task.user_id);
-  if (!recipient) return { sent: false, reason: "creator_email_not_found" };
-
   const taskUrl = `${SITE_ORIGIN}/task/${task.id}`;
-  const title = escapeHtml(task.title);
-  const message =
-    event === "pr_opened"
-      ? "O agente terminou o trabalho e abriu o pull request. A task está pronta para sua revisão."
-      : task.pr_url
-        ? "O pull request foi mergeado e a task está concluída."
-        : "O agente terminou o trabalho e concluiu a task diretamente.";
-  const subjectTitle = task.title.replace(/\s+/g, " ").trim().slice(0, 120);
-  const subject = `A task "${subjectTitle}" acabou`;
-  const html = `<!doctype html>
-<html lang="pt-BR">
-  <body style="margin:0;background:#f5f5f5;font-family:Inter,Arial,sans-serif;color:#18181b">
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:32px 16px">
-      <tr>
-        <td align="center">
-          <table role="presentation" width="100%" cellspacing="0" cellpadding="0"
-            style="max-width:560px;background:#ffffff;border:1px solid #e4e4e7;border-radius:16px">
-            <tr>
-              <td style="padding:32px">
-                <p style="margin:0 0 20px;font-size:14px;font-weight:700;letter-spacing:.08em;color:#71717a">
-                  STURNIX
-                </p>
-                <h1 style="margin:0 0 12px;font-size:24px;line-height:1.25;color:#09090b">
-                  A task acabou
-                </h1>
-                <p style="margin:0 0 8px;font-size:17px;font-weight:600;line-height:1.5;color:#27272a">
-                  ${title}
-                </p>
-                <p style="margin:0 0 28px;font-size:15px;line-height:1.65;color:#52525b">
-                  ${message}
-                </p>
-                <a href="${escapeHtml(taskUrl)}"
-                  style="display:inline-block;background:#18181b;color:#ffffff;text-decoration:none;
-                    font-size:15px;font-weight:600;padding:12px 20px;border-radius:9px">
-                  Ver task
-                </a>
-              </td>
-            </tr>
-          </table>
-        </td>
-      </tr>
-    </table>
-  </body>
-</html>`;
+  const context = await loadNotificationContext(sb, task.id);
+  if (!context) return { sent: false, reason: "task_context_not_found" };
+  const recipient = context.creatorEmail;
+  if (!recipient) return { sent: false, reason: "creator_email_not_found" };
+  const { subject, html } = renderTaskCompletionEmail(context, event, taskUrl);
 
   const idempotencyKey = `task-finished-${await sha256Hex(
     `${task.id}:${task.started_at ?? "unknown"}:${event}`,

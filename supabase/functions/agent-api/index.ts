@@ -738,7 +738,7 @@ Deno.serve(async (req) => {
           await sb.from("task_events").insert({
             task_id: taskId,
             event: "pr_submitted",
-            detail: { pr_url: prUrl, branch: update.branch },
+            detail: { pr_url: prUrl, branch: update.branch, api_key_id: keyId },
           });
         } else {
           // Evento de execução ao vivo: task concluída sem loop de PR
@@ -749,6 +749,7 @@ Deno.serve(async (req) => {
               tokens_used: update.tokens_used ?? null,
               duration_seconds: update.duration_seconds ?? null,
               files_touched: update.files_touched ?? null,
+              api_key_id: keyId,
             },
           });
         }
