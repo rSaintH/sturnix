@@ -42,6 +42,7 @@ export function AppTopbar() {
   const params = useParams({ strict: false });
   const search = useSearch({ strict: false });
   const location = useLocation();
+  const showSystemSelector = location.pathname !== "/org";
   // Páginas de escopo de sistema filtradas pelo seletor (sem navegar).
   const FILTERABLE = ["/activity", "/insights", "/deployments"];
   const onFilterablePage = FILTERABLE.some((p) => location.pathname.startsWith(p));
@@ -64,6 +65,10 @@ export function AppTopbar() {
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
 
+  useEffect(() => {
+    if (!showSystemSelector) setOpen(false);
+  }, [showSystemSelector]);
+
   const triggerRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -80,7 +85,7 @@ export function AppTopbar() {
       if (error) throw error;
       return (data ?? []) as SystemOption[];
     },
-    enabled: !!activeOrg,
+    enabled: !!activeOrg && showSystemSelector,
   });
 
   const activeSystem = systems.find((s) => s.slug === activeSlug);
@@ -182,9 +187,14 @@ export function AppTopbar() {
           {centerTitle}
         </span>
       )}
-      <Popover open={open} onOpenChange={onOpenChange}>
+      <Popover open={showSystemSelector && open} onOpenChange={onOpenChange}>
         <PopoverTrigger asChild>
-          <Button ref={triggerRef} variant="ghost" size="sm" className="max-w-64 gap-1.5 px-2">
+          <Button
+            ref={triggerRef}
+            variant="ghost"
+            size="sm"
+            className={cn("max-w-64 gap-1.5 px-2", !showSystemSelector && "hidden")}
+          >
             <span className="truncate">{activeSystem?.name ?? t("allSystems")}</span>
             <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
           </Button>
