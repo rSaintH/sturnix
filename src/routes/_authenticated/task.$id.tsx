@@ -824,6 +824,8 @@ function TaskCreatorCard({
       : status === "unsigned"
         ? "bg-muted text-muted-foreground"
         : "bg-destructive/10 text-destructive";
+  const signerIsCreator =
+    !!profile?.signer_user_id && profile.signer_user_id === profile.creator_user_id;
 
   return (
     <section className="overflow-hidden rounded-lg border bg-card">
@@ -861,11 +863,11 @@ function TaskCreatorCard({
       ) : isError || !profile ? (
         <p className="p-4 text-sm text-muted-foreground">{t("creatorProfileUnavailable")}</p>
       ) : (
-        <div className="grid md:grid-cols-2">
-          <div className="p-4 md:border-r">
+        <div className={signerIsCreator ? "" : "grid md:grid-cols-2"}>
+          <div className={signerIsCreator ? "p-4" : "p-4 md:border-r"}>
             <div className="mb-4">
               <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                {t("taskCreator")}
+                {signerIsCreator ? t("taskCreatorAndSigner") : t("taskCreator")}
               </p>
               <p className="mt-1 break-all text-sm font-semibold">
                 {profile.creator_email ?? t("emailUnavailable")}
@@ -887,94 +889,133 @@ function TaskCreatorCard({
                 value={formatDate(profile.creator_account_created_at)}
               />
             </dl>
-          </div>
 
-          <div className="border-t p-4 md:border-t-0">
-            <div className="mb-4 flex items-start gap-2">
-              <KeyRound className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-              <div className="min-w-0">
-                <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                  {t("taskSignature")}
-                </p>
-                <p className="mt-1 break-all text-sm font-semibold">
-                  {profile.signer_email ?? t("noSigner")}
-                </p>
+            {signerIsCreator && (
+              <div className="mt-5 border-t pt-4">
+                <TaskSignatureDetails
+                  profile={profile}
+                  promptSignature={promptSignature}
+                  signatureNonce={signatureNonce}
+                  formatDate={formatDate}
+                  showSignerIdentity={false}
+                />
               </div>
-            </div>
-
-            {profile.signer_key_id ? (
-              <>
-                <dl className="grid gap-3 text-sm sm:grid-cols-2">
-                  <ProfileFact label={t("keyId")} value={profile.signer_key_id} mono />
-                  <ProfileFact
-                    label={t("keyLabel")}
-                    value={profile.signer_key_label ?? t("noLabel")}
-                  />
-                  {profile.signer_user_id && (
-                    <ProfileFact label={t("signerUserId")} value={profile.signer_user_id} mono />
-                  )}
-                  <ProfileFact
-                    label={t("signerOrgRole")}
-                    value={userRoleLabel(profile.signer_role, t)}
-                  />
-                  {profile.signer_key_created_at && (
-                    <ProfileFact
-                      label={t("keyCreated")}
-                      value={formatDate(profile.signer_key_created_at)}
-                    />
-                  )}
-                  {profile.signer_key_revoked_at && (
-                    <ProfileFact
-                      label={t("keyRevoked")}
-                      value={formatDate(profile.signer_key_revoked_at)}
-                    />
-                  )}
-                  {profile.signer_key_compromised_at && (
-                    <ProfileFact
-                      label={t("keyCompromised")}
-                      value={formatDate(profile.signer_key_compromised_at)}
-                    />
-                  )}
-                  {profile.signer_key_distrust_pr_opened_at && (
-                    <ProfileFact
-                      label={t("distrustPrOpened")}
-                      value={formatDate(profile.signer_key_distrust_pr_opened_at)}
-                    />
-                  )}
-                </dl>
-
-                {(profile.signer_public_key || promptSignature || signatureNonce) && (
-                  <details className="mt-4 rounded-md bg-muted">
-                    <summary className="cursor-pointer px-3 py-2 text-xs font-medium">
-                      {t("cryptographicDetails")}
-                    </summary>
-                    <dl className="space-y-3 border-t px-3 py-3">
-                      {profile.signer_public_key && (
-                        <ProfileFact
-                          label={t("publicKey")}
-                          value={profile.signer_public_key}
-                          mono
-                        />
-                      )}
-                      {promptSignature && (
-                        <ProfileFact label={t("promptSignature")} value={promptSignature} mono />
-                      )}
-                      {signatureNonce && (
-                        <ProfileFact label={t("signatureNonce")} value={signatureNonce} mono />
-                      )}
-                    </dl>
-                  </details>
-                )}
-              </>
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                {promptSignature ? t("signingKeyUnknown") : t("taskNotSigned")}
-              </p>
             )}
           </div>
+
+          {!signerIsCreator && (
+            <div className="border-t p-4 md:border-t-0">
+              <TaskSignatureDetails
+                profile={profile}
+                promptSignature={promptSignature}
+                signatureNonce={signatureNonce}
+                formatDate={formatDate}
+                showSignerIdentity
+              />
+            </div>
+          )}
         </div>
       )}
     </section>
+  );
+}
+
+function TaskSignatureDetails({
+  profile,
+  promptSignature,
+  signatureNonce,
+  formatDate,
+  showSignerIdentity,
+}: {
+  profile: TaskCreatorProfile;
+  promptSignature: string | null;
+  signatureNonce: string | null;
+  formatDate: (value: string) => string;
+  showSignerIdentity: boolean;
+}) {
+  const t = useT("task");
+
+  return (
+    <>
+      <div className="mb-4 flex items-start gap-2">
+        <KeyRound className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+        <div className="min-w-0">
+          <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+            {t("taskSignature")}
+          </p>
+          {showSignerIdentity && (
+            <p className="mt-1 break-all text-sm font-semibold">
+              {profile.signer_email ?? t("noSigner")}
+            </p>
+          )}
+        </div>
+      </div>
+
+      {profile.signer_key_id ? (
+        <>
+          <dl className="grid gap-3 text-sm sm:grid-cols-2">
+            <ProfileFact label={t("keyId")} value={profile.signer_key_id} mono />
+            <ProfileFact label={t("keyLabel")} value={profile.signer_key_label ?? t("noLabel")} />
+            {showSignerIdentity && profile.signer_user_id && (
+              <ProfileFact label={t("signerUserId")} value={profile.signer_user_id} mono />
+            )}
+            {showSignerIdentity && (
+              <ProfileFact
+                label={t("signerOrgRole")}
+                value={userRoleLabel(profile.signer_role, t)}
+              />
+            )}
+            {profile.signer_key_created_at && (
+              <ProfileFact
+                label={t("keyCreated")}
+                value={formatDate(profile.signer_key_created_at)}
+              />
+            )}
+            {profile.signer_key_revoked_at && (
+              <ProfileFact
+                label={t("keyRevoked")}
+                value={formatDate(profile.signer_key_revoked_at)}
+              />
+            )}
+            {profile.signer_key_compromised_at && (
+              <ProfileFact
+                label={t("keyCompromised")}
+                value={formatDate(profile.signer_key_compromised_at)}
+              />
+            )}
+            {profile.signer_key_distrust_pr_opened_at && (
+              <ProfileFact
+                label={t("distrustPrOpened")}
+                value={formatDate(profile.signer_key_distrust_pr_opened_at)}
+              />
+            )}
+          </dl>
+
+          {(profile.signer_public_key || promptSignature || signatureNonce) && (
+            <details className="mt-4 rounded-md bg-muted">
+              <summary className="cursor-pointer px-3 py-2 text-xs font-medium">
+                {t("cryptographicDetails")}
+              </summary>
+              <dl className="space-y-3 border-t px-3 py-3">
+                {profile.signer_public_key && (
+                  <ProfileFact label={t("publicKey")} value={profile.signer_public_key} mono />
+                )}
+                {promptSignature && (
+                  <ProfileFact label={t("promptSignature")} value={promptSignature} mono />
+                )}
+                {signatureNonce && (
+                  <ProfileFact label={t("signatureNonce")} value={signatureNonce} mono />
+                )}
+              </dl>
+            </details>
+          )}
+        </>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          {promptSignature ? t("signingKeyUnknown") : t("taskNotSigned")}
+        </p>
+      )}
+    </>
   );
 }
 
