@@ -19,7 +19,7 @@ function OnboardingPage() {
   usePageTitle(t("title"));
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { setActiveOrg } = useOrg();
+  const { activeRole, setActiveOrg } = useOrg();
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
   const [slugEdited, setSlugEdited] = useState(false);
@@ -101,48 +101,50 @@ function OnboardingPage() {
         </section>
       )}
 
-      <section className="rounded-lg border bg-card p-5">
-        <div className="flex items-center gap-2">
-          <Building2 className="h-4 w-4 text-muted-foreground" />
-          <h2 className="text-sm font-semibold">{t("createOrg")}</h2>
-        </div>
-        <form
-          className="mt-4 space-y-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            create.mutate();
-          }}
-        >
-          <div className="space-y-1.5">
-            <Label htmlFor="org-name">{t("nameLabel")}</Label>
-            <Input
-              id="org-name"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              placeholder={t("namePlaceholder")}
-              required
-            />
+      {activeRole !== "requester" && (
+        <section className="rounded-lg border bg-card p-5">
+          <div className="flex items-center gap-2">
+            <Building2 className="h-4 w-4 text-muted-foreground" />
+            <h2 className="text-sm font-semibold">{t("createOrg")}</h2>
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="org-slug">{t("slugLabel")}</Label>
-            <Input
-              id="org-slug"
-              value={slug}
-              onChange={(event) => {
-                setSlugEdited(true);
-                setSlug(slugify(event.target.value));
-              }}
-              pattern="[a-z0-9]+(-[a-z0-9]+)*"
-              required
-            />
-          </div>
-          <div className="flex justify-end">
-            <Button type="submit" disabled={create.isPending || !name.trim() || !slug}>
-              {create.isPending ? t("creating") : t("createOrg")}
-            </Button>
-          </div>
-        </form>
-      </section>
+          <form
+            className="mt-4 space-y-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              create.mutate();
+            }}
+          >
+            <div className="space-y-1.5">
+              <Label htmlFor="org-name">{t("nameLabel")}</Label>
+              <Input
+                id="org-name"
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                placeholder={t("namePlaceholder")}
+                required
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="org-slug">{t("slugLabel")}</Label>
+              <Input
+                id="org-slug"
+                value={slug}
+                onChange={(event) => {
+                  setSlugEdited(true);
+                  setSlug(slugify(event.target.value));
+                }}
+                pattern="[a-z0-9]+(-[a-z0-9]+)*"
+                required
+              />
+            </div>
+            <div className="flex justify-end">
+              <Button type="submit" disabled={create.isPending || !name.trim() || !slug}>
+                {create.isPending ? t("creating") : t("createOrg")}
+              </Button>
+            </div>
+          </form>
+        </section>
+      )}
     </div>
   );
 }

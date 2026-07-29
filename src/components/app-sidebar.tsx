@@ -130,10 +130,12 @@ export function AppSidebar() {
                 {org.id === activeOrg?.id && <Check className="ml-auto shrink-0" />}
               </DropdownMenuItem>
             ))}
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => navigate({ to: "/onboarding" })}>
-              <Plus /> {t("createOrg")}
-            </DropdownMenuItem>
+            {activeRole !== "requester" && <DropdownMenuSeparator />}
+            {activeRole !== "requester" && (
+              <DropdownMenuItem onSelect={() => navigate({ to: "/onboarding" })}>
+                <Plus /> {t("createOrg")}
+              </DropdownMenuItem>
+            )}
             {(activeRole === "admin" || activeRole === "owner") && (
               <DropdownMenuItem onSelect={() => navigate({ to: "/org" })}>
                 <Settings /> {t("orgSettings")}
@@ -170,41 +172,44 @@ export function AppSidebar() {
             activeProps={{ className: "bg-muted text-foreground" }}
           >
             <LayoutGrid className="h-4 w-4 shrink-0" />
-            {t("systems")}
+            {activeRole === "requester" ? t("overview") : t("systems")}
           </Link>
         )}
-        {systemNav.map((item) => {
-          const Icon = item.icon;
-          return (
-            <Link
-              key={item.to}
-              to={item.to}
-              className="flex items-center gap-2.5 rounded-md px-2.5 py-2 text-[13px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-              activeProps={{ className: "bg-muted text-foreground" }}
-            >
-              <Icon className="h-4 w-4 shrink-0" />
-              {t(item.labelKey)}
-            </Link>
-          );
-        })}
+        {activeRole !== "requester" &&
+          systemNav.map((item) => {
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.to}
+                to={item.to}
+                className="flex items-center gap-2.5 rounded-md px-2.5 py-2 text-[13px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                activeProps={{ className: "bg-muted text-foreground" }}
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                {t(item.labelKey)}
+              </Link>
+            );
+          })}
 
         {/* Divisória: acima é escopo de sistema; abaixo é conta/organização. */}
         <div className="mx-2.5 my-1.5 h-px bg-border" />
 
-        {accountNav.map((item) => {
-          const Icon = item.icon;
-          return (
-            <Link
-              key={item.to}
-              to={item.to}
-              className="flex items-center gap-2.5 rounded-md px-2.5 py-2 text-[13px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-              activeProps={{ className: "bg-muted text-foreground" }}
-            >
-              <Icon className="h-4 w-4 shrink-0" />
-              {t(item.labelKey)}
-            </Link>
-          );
-        })}
+        {accountNav
+          .filter((item) => activeRole !== "requester" || item.to === "/security")
+          .map((item) => {
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.to}
+                to={item.to}
+                className="flex items-center gap-2.5 rounded-md px-2.5 py-2 text-[13px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                activeProps={{ className: "bg-muted text-foreground" }}
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                {t(item.labelKey)}
+              </Link>
+            );
+          })}
       </nav>
 
       {/* Rodapé: conta */}
@@ -222,8 +227,14 @@ export function AppSidebar() {
           <Languages className="h-4 w-4" />
           <span className="text-xs font-medium uppercase">{locale}</span>
         </Button>
-        <SigningKeyIndicator />
-        <Button variant="ghost" size="icon" onClick={signOut} aria-label={t("signOut")}>
+        {activeRole !== "requester" && <SigningKeyIndicator />}
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={signOut}
+          aria-label={t("signOut")}
+          className={activeRole === "requester" ? "ml-auto" : undefined}
+        >
           <LogOut className="h-4 w-4" />
         </Button>
       </div>

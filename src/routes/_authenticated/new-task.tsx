@@ -6,6 +6,7 @@ import { supabase } from "@/lib/supabase-browser";
 import { getSigningKeyInfo, signTask, type TaskSignature } from "@/lib/signing";
 import { useDeviceSigning } from "@/hooks/use-device-signing";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
@@ -40,12 +41,13 @@ function NewTask() {
   const search = useSearch({ from: "/_authenticated/new-task" });
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const { activeOrg } = useOrg();
+  const { activeOrg, activeRole } = useOrg();
 
   const [systemId, setSystemId] = useState<string>("");
   const [title, setTitle] = useState("");
   const [prompt, setPrompt] = useState("");
   const [priority, setPriority] = useState(0);
+  const [notifyOnCompletion, setNotifyOnCompletion] = useState(true);
   const { files, addFiles, removeFile } = useTaskAttachments();
   const [dragging, setDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -68,12 +70,12 @@ function NewTask() {
   const requireSigned = !!selectedSystem?.require_signed_task;
 
   // Estado da chave de assinatura deste dispositivo.
-  const { noSupport, wouldSignUntrusted, isTrusted, status, needsStepUp } = useDeviceSigning();
+  const { noSupport, wouldSignUntrusted, canSignTrusted, needsStepUp } = useDeviceSigning();
 
   // Bloqueia se:
   // - assinaria com chave revogada/comprometida (badge ficaria vermelha) — SEMPRE; ou
   // - o sistema exige assinado e não há chave confiável (sem Ed25519 ou não registrada).
-  const blockRequire = requireSigned && (noSupport || !isTrusted);
+  const blockRequire = requireSigned && !canSignTrusted;
   const signBlocked = wouldSignUntrusted || blockRequire;
 
   useEffect(() => {
@@ -128,11 +130,12 @@ function NewTask() {
           title,
           prompt,
           priority,
+          notify_on_completion: notifyOnCompletion,
           prompt_sig: sig.prompt_sig ?? null,
           signer_key_id: sig.signer_key_id ?? null,
           sig_nonce: sig.sig_nonce ?? null,
         })
-        .select("id")
+        .select("id, status")
         .single();
       if (error) throw error;
 
@@ -153,13 +156,15 @@ function NewTask() {
         });
         if (attErr) throw attErr;
       }
-      return task.id;
+      return task;
     },
-    onSuccess: (id) => {
-      toast.success(t("taskCreated"));
+    onSuccess: (task) => {
+      toast.success(
+        task.status === "awaiting_approval" ? t("taskAwaitingApproval") : t("taskCreated"),
+      );
       qc.invalidateQueries({ queryKey: ["dashboard"] });
       qc.invalidateQueries({ queryKey: ["tasks"] });
-      navigate({ to: "/task/$id", params: { id } });
+      navigate({ to: "/task/$id", params: { id: task.id } });
     },
     onError: (e) => toast.error((e as Error).message),
   });
@@ -299,6 +304,22 @@ function NewTask() {
             </div>
           </div>
         )}
+
+        <div className="flex items-start gap-3 rounded-lg border bg-card p-4">
+          <Checkbox
+            id="notify-on-completion"
+            checked={notifyOnCompletion}
+            onCheckedChange={(checked) => setNotifyOnCompletion(checked === true)}
+          />
+          <div className="space-y-0.5">
+            <Label htmlFor="notify-on-completion" className="cursor-pointer">
+              {t("notifyLabel")}
+            </Label>
+            <p className="text-xs text-muted-foreground">
+              {activeRole === "requester" ? t("notifyHelpRequester") : t("notifyHelpDefault")}
+            </p>
+          </div>
+        </div>
 
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={() => navigate({ to: "/dashboard" })}>

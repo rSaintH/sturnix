@@ -195,9 +195,27 @@ export type Database = {
         ];
       };
       org_members: {
-        Row: { created_at: string; org_id: string; role: string; user_id: string };
-        Insert: { created_at?: string; org_id: string; role?: string; user_id: string };
-        Update: { created_at?: string; org_id?: string; role?: string; user_id?: string };
+        Row: {
+          auto_approve_tasks: boolean;
+          created_at: string;
+          org_id: string;
+          role: string;
+          user_id: string;
+        };
+        Insert: {
+          auto_approve_tasks?: boolean;
+          created_at?: string;
+          org_id: string;
+          role?: string;
+          user_id: string;
+        };
+        Update: {
+          auto_approve_tasks?: boolean;
+          created_at?: string;
+          org_id?: string;
+          role?: string;
+          user_id?: string;
+        };
         Relationships: [
           {
             foreignKeyName: "org_members_org_id_fkey";
@@ -532,6 +550,7 @@ export type Database = {
           agent_name: string | null;
           base_commit_sha: string | null;
           branch: string | null;
+          completion_notification_mode: string;
           prompt_sig: string | null;
           signer_key_id: string | null;
           sig_nonce: string | null;
@@ -544,6 +563,7 @@ export type Database = {
           git_diff_stat: string | null;
           id: string;
           model: string | null;
+          notify_on_completion: boolean;
           org_id: string;
           pr_url: string | null;
           priority: number;
@@ -561,6 +581,7 @@ export type Database = {
           agent_name?: string | null;
           base_commit_sha?: string | null;
           branch?: string | null;
+          completion_notification_mode?: string;
           prompt_sig?: string | null;
           signer_key_id?: string | null;
           sig_nonce?: string | null;
@@ -573,6 +594,7 @@ export type Database = {
           git_diff_stat?: string | null;
           id?: string;
           model?: string | null;
+          notify_on_completion?: boolean;
           org_id: string;
           pr_url?: string | null;
           priority?: number;
@@ -590,6 +612,7 @@ export type Database = {
           agent_name?: string | null;
           base_commit_sha?: string | null;
           branch?: string | null;
+          completion_notification_mode?: string;
           prompt_sig?: string | null;
           signer_key_id?: string | null;
           sig_nonce?: string | null;
@@ -602,6 +625,7 @@ export type Database = {
           git_diff_stat?: string | null;
           id?: string;
           model?: string | null;
+          notify_on_completion?: boolean;
           org_id?: string;
           pr_url?: string | null;
           priority?: number;
@@ -641,6 +665,7 @@ export type Database = {
         Args: { p_invite_id?: string | null; p_token?: string | null };
         Returns: string;
       };
+      approve_task: { Args: { p_task: string }; Returns: undefined };
       create_org: { Args: { p_name: string; p_slug: string }; Returns: string };
       create_org_invite: {
         Args: { p_email?: string | null; p_kind: string; p_org: string; p_role?: string };
@@ -650,7 +675,13 @@ export type Database = {
       is_org_member: { Args: { p_org: string }; Returns: boolean };
       org_members_with_email: {
         Args: { p_org: string };
-        Returns: { created_at: string; email: string; role: string; user_id: string }[];
+        Returns: {
+          auto_approve_tasks: boolean;
+          created_at: string;
+          email: string;
+          role: string;
+          user_id: string;
+        }[];
       };
       org_signing_keys: {
         Args: { p_org: string };

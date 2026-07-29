@@ -40,6 +40,21 @@ export const Route = createFileRoute("/_authenticated/security")({
 function SecurityPage() {
   const t = useT("security");
   usePageTitle(t("title"));
+  const { activeRole } = useOrg();
+
+  if (activeRole === "requester") {
+    return (
+      <div className="max-w-4xl">
+        <MfaSection />
+      </div>
+    );
+  }
+
+  return <DeveloperSecurityPage />;
+}
+
+function DeveloperSecurityPage() {
+  const t = useT("security");
   const qc = useQueryClient();
 
   const device = useQuery({
@@ -555,6 +570,7 @@ function MfaSection() {
       setEnroll(null);
       setCode("");
       qc.invalidateQueries({ queryKey: ["mfa-state"] });
+      qc.invalidateQueries({ queryKey: ["session-aal"] });
     },
     onError: (e) => toast.error((e as Error).message),
   });
@@ -569,6 +585,7 @@ function MfaSection() {
     onSuccess: () => {
       toast.success(t("mfaRemovedOk"));
       qc.invalidateQueries({ queryKey: ["mfa-state"] });
+      qc.invalidateQueries({ queryKey: ["session-aal"] });
     },
     onError: (e) => toast.error((e as Error).message),
   });

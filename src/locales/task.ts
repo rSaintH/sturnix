@@ -1,6 +1,7 @@
 export const task = {
   pt: {
     taskReopened: "Tarefa reaberta",
+    taskApproved: "Tarefa aprovada e enviada para a fila",
     taskDeleted: "Tarefa excluída",
     promptCopied: "Prompt copiado",
     back: "Voltar",
@@ -61,6 +62,7 @@ export const task = {
     failed: "Falhou",
     agent: "Agente:",
     actions: "Ações",
+    approve: "Aprovar e enviar à fila",
     reopen: "Reabrir (pendente)",
     delete: "Excluir",
     deleteConfirmTitle: "Excluir tarefa?",
@@ -74,6 +76,7 @@ export const task = {
   },
   en: {
     taskReopened: "Task reopened",
+    taskApproved: "Task approved and sent to the queue",
     taskDeleted: "Task deleted",
     promptCopied: "Prompt copied",
     back: "Back",
@@ -130,6 +133,7 @@ export const task = {
     failed: "Failed",
     agent: "Agent:",
     actions: "Actions",
+    approve: "Approve and send to queue",
     reopen: "Reopen (pending)",
     delete: "Delete",
     deleteConfirmTitle: "Delete task?",

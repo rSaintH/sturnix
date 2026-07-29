@@ -1,4 +1,11 @@
-import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
+import {
+  createFileRoute,
+  Outlet,
+  redirect,
+  useLocation,
+  useNavigate,
+} from "@tanstack/react-router";
+import { useEffect } from "react";
 import { supabase } from "@/lib/supabase-browser";
 import { AppSidebar } from "@/components/app-sidebar";
 import { AppTopbar } from "@/components/app-topbar";
@@ -31,7 +38,24 @@ function AuthLayout() {
 }
 
 function AuthenticatedContent() {
-  const { loading } = useOrg();
+  const { activeRole, loading } = useOrg();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const requesterRouteAllowed =
+    location.pathname === "/dashboard" ||
+    location.pathname === "/security" ||
+    location.pathname === "/new-task" ||
+    location.pathname === "/onboarding" ||
+    location.pathname.startsWith("/invite/") ||
+    location.pathname.startsWith("/system/") ||
+    location.pathname.startsWith("/task/");
+  const requesterBlocked = activeRole === "requester" && !requesterRouteAllowed;
+
+  useEffect(() => {
+    if (requesterBlocked) {
+      navigate({ to: "/dashboard", replace: true });
+    }
+  }, [navigate, requesterBlocked]);
 
   return (
     <div className="flex min-h-screen flex-col bg-background">
@@ -48,7 +72,11 @@ function AuthenticatedContent() {
           <div className="flex min-w-0 flex-1 flex-col">
             <AppTopbar />
             <main className="flex-1 overflow-x-clip px-6 py-6">
-              {loading ? <Skeleton className="h-64 w-full rounded-lg" /> : <Outlet />}
+              {loading || requesterBlocked ? (
+                <Skeleton className="h-64 w-full rounded-lg" />
+              ) : (
+                <Outlet />
+              )}
             </main>
           </div>
         </PageTitleProvider>

@@ -50,6 +50,9 @@ export function useDeviceSigning() {
   // Dispositivo consegue assinar (Ed25519 ok) mas ainda não tem chave registrada
   // e a sessão não é AAL2 → o auto-registro no create falha. Precisa subir p/ 2FA.
   const needsStepUp = supportedVal !== false && statusVal === "unregistered" && aalVal === "aal1";
+  const canSignTrusted =
+    supportedVal !== false &&
+    (statusVal === "trusted" || (statusVal === "unregistered" && aalVal === "aal2"));
 
   return {
     supported: supportedVal,
@@ -58,6 +61,9 @@ export function useDeviceSigning() {
     noSupport: supportedVal === false,
     wouldSignUntrusted,
     needsStepUp,
+    // Uma sessão AAL2 consegue registrar a chave no próprio fluxo de criação,
+    // sem exigir acesso à seção técnica de chaves.
+    canSignTrusted,
     // Dispositivo não consegue produzir assinatura CONFIÁVEL agora.
     // (unregistered ainda pode virar trusted no create via auto-registro.)
     isTrusted: statusVal === "trusted",

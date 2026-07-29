@@ -8,6 +8,7 @@
 // Idempotente por (task_id, X-GitHub-Delivery) em task_events.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { sendTaskCompletionNotification } from "../_shared/task-notifications.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -231,7 +232,9 @@ Deno.serve(async (req) => {
   }
   const { data: tasks, error: tasksErr } = await sb
     .from("tasks")
-    .select("id, status")
+    .select(
+      "id, title, user_id, started_at, pr_url, status, notify_on_completion, completion_notification_mode",
+    )
     .eq("org_id", orgId)
     .in("pr_url", urls);
   if (tasksErr) return json({ error: tasksErr.message }, 500);
@@ -263,8 +266,31 @@ Deno.serve(async (req) => {
       .eq("org_id", orgId)
       .in("id", ids)
       .eq("status", "in_review")
-      .select("id");
-    return json({ ok: true, transition: "completed", tasks: done?.length ?? 0, duplicate });
+      .select(
+        "id, title, user_id, started_at, pr_url, notify_on_completion, completion_notification_mode",
+      );
+
+    const notifications = await Promise.all(
+      (done ?? [])
+        .filter(
+          (task) =>
+            task.notify_on_completion === true && task.completion_notification_mode === "merged",
+        )
+        .map((task) => sendTaskCompletionNotification(sb, task, "completed")),
+    );
+    for (const notification of notifications) {
+      if (!notification.sent) {
+        console.error("task merge email failed", { reason: notification.reason });
+      }
+    }
+
+    return json({
+      ok: true,
+      transition: "completed",
+      tasks: done?.length ?? 0,
+      notifications_sent: notifications.filter((notification) => notification.sent).length,
+      duplicate,
+    });
   }
 
   if (action === "closed" && !pr.merged) {

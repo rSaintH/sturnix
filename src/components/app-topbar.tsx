@@ -17,7 +17,14 @@ import type { TaskStatus } from "@/components/status-badge";
 
 type SystemOption = { id: string; name: string; slug: string };
 
-const TASK_STATUSES: TaskStatus[] = ["pending", "in_progress", "in_review", "completed", "failed"];
+const TASK_STATUSES: TaskStatus[] = [
+  "awaiting_approval",
+  "pending",
+  "in_progress",
+  "in_review",
+  "completed",
+  "failed",
+];
 
 type Row = {
   key: string;
@@ -30,7 +37,7 @@ type Row = {
 export function AppTopbar() {
   const t = useT("topbar");
   const navigate = useNavigate();
-  const { activeOrg } = useOrg();
+  const { activeOrg, activeRole } = useOrg();
   const { systemFilter, setSystemFilter } = useSystemFilter();
   const params = useParams({ strict: false });
   const search = useSearch({ strict: false });
@@ -120,18 +127,21 @@ export function AppTopbar() {
   ];
 
   // "Criar sistema" fixo no rodapé — sempre presente, mesmo com filtro.
-  const allRows: Row[] = [
-    ...rows,
-    {
-      key: "__create__",
-      label: t("createSystem"),
-      leading: <Plus className="h-4 w-4 shrink-0" />,
-      onSelect: () => {
-        navigate({ to: "/new-system" });
-        close();
-      },
-    },
-  ];
+  const allRows: Row[] =
+    activeRole === "requester"
+      ? rows
+      : [
+          ...rows,
+          {
+            key: "__create__",
+            label: t("createSystem"),
+            leading: <Plus className="h-4 w-4 shrink-0" />,
+            onSelect: () => {
+              navigate({ to: "/new-system" });
+              close();
+            },
+          },
+        ];
 
   // Reposiciona a barra de destaque no item ativo.
   useLayoutEffect(() => {
