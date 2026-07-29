@@ -24,7 +24,7 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/lib/supabase-browser";
 import { getSigningKeyInfo } from "@/lib/signing";
 import { cn } from "@/lib/utils";
-import { getStoredTheme, setStoredTheme, type Theme } from "@/lib/theme";
+import { applyTheme, getStoredTheme, setStoredTheme, THEME_KEY, type Theme } from "@/lib/theme";
 import { toast } from "sonner";
 import { useOrg } from "@/hooks/use-org";
 import { useT, useLocale } from "@/lib/i18n";
@@ -74,10 +74,17 @@ export function AppSidebar() {
     },
   });
   const { locale, setLocale } = useLocale();
-  const [theme, setTheme] = useState<Theme>("dark");
+  const [theme, setTheme] = useState<Theme>(() => getStoredTheme());
 
   useEffect(() => {
-    setTheme(getStoredTheme());
+    const syncTheme = (event: StorageEvent) => {
+      if (event.key !== null && event.key !== THEME_KEY) return;
+      const stored = getStoredTheme();
+      applyTheme(stored);
+      setTheme(stored);
+    };
+    window.addEventListener("storage", syncTheme);
+    return () => window.removeEventListener("storage", syncTheme);
   }, []);
 
   const toggle = () => {

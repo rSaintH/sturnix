@@ -53,14 +53,14 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   component: RootComponent,
 });
 
-const themeInit = `(function(){try{var t=localStorage.getItem('aq-theme');if(t!== 'light'){document.documentElement.classList.add('dark');}}catch(e){document.documentElement.classList.add('dark');}})();`;
+const preferencesInit = `(function(){var d=document.documentElement;try{var t=localStorage.getItem('aq-theme');var dark=t!=='light';d.classList.toggle('dark',dark);d.style.colorScheme=dark?'dark':'light';var l=localStorage.getItem('aq-locale');if(l!=='pt'&&l!=='en'){var n=(navigator.languages&&navigator.languages[0])||navigator.language||'en';l=String(n).toLowerCase().split('-')[0]==='pt'?'pt':'en';}d.lang=l==='pt'?'pt-BR':'en';}catch(e){d.classList.add('dark');d.style.colorScheme='dark';}})();`;
 
 function RootShell({ children }: { children: ReactNode }) {
   return (
-    <html lang="pt-BR" className="dark">
+    <html lang="pt-BR" className="dark" suppressHydrationWarning>
       <head>
         <HeadContent />
-        <script dangerouslySetInnerHTML={{ __html: themeInit }} />
+        <script dangerouslySetInnerHTML={{ __html: preferencesInit }} />
       </head>
       <body>
         {children}

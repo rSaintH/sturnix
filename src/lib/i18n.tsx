@@ -1,4 +1,12 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { messages, type Locale, type Namespace } from "@/locales";
 
 const STORAGE_KEY = "aq-locale";
@@ -6,7 +14,12 @@ const SUPPORTED: Locale[] = ["pt", "en"];
 
 export function detectLocale(): Locale {
   if (typeof window === "undefined") return "pt";
-  const stored = window.localStorage.getItem(STORAGE_KEY) as Locale | null;
+  let stored: Locale | null = null;
+  try {
+    stored = window.localStorage.getItem(STORAGE_KEY) as Locale | null;
+  } catch {
+    // Continua pela preferência do navegador quando storage não está disponível.
+  }
   if (stored && SUPPORTED.includes(stored)) return stored;
   const langs = navigator.languages?.length ? navigator.languages : [navigator.language];
   for (const raw of langs) {
@@ -33,17 +46,40 @@ const I18nContext = createContext<I18nContextValue | null>(null);
 
 export function I18nProvider({ children }: { children: React.ReactNode }) {
   const [locale, setLocaleState] = useState<Locale>("pt");
+  const bootLocaleRef = useRef<Locale | null>(null);
 
   useEffect(() => {
-    setLocaleState(detectLocale());
+    const detected = detectLocale();
+    bootLocaleRef.current = detected;
+    document.documentElement.lang = detected === "pt" ? "pt-BR" : detected;
+    setLocaleState(detected);
   }, []);
 
   useEffect(() => {
+    if (bootLocaleRef.current) {
+      if (locale !== bootLocaleRef.current) return;
+      bootLocaleRef.current = null;
+    }
     document.documentElement.lang = locale === "pt" ? "pt-BR" : locale;
   }, [locale]);
 
+  useEffect(() => {
+    const syncLocale = (event: StorageEvent) => {
+      if (event.key === null || event.key === STORAGE_KEY) {
+        setLocaleState(detectLocale());
+      }
+    };
+    window.addEventListener("storage", syncLocale);
+    return () => window.removeEventListener("storage", syncLocale);
+  }, []);
+
   const setLocale = useCallback((l: Locale) => {
-    window.localStorage.setItem(STORAGE_KEY, l);
+    try {
+      window.localStorage.setItem(STORAGE_KEY, l);
+    } catch {
+      // Mantém a escolha durante a sessão mesmo sem storage persistente.
+    }
+    document.documentElement.lang = l === "pt" ? "pt-BR" : l;
     setLocaleState(l);
   }, []);
 
