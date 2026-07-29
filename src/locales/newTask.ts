@@ -8,6 +8,7 @@ export const newTask = {
     selectedAttachments: "Anexos selecionados",
     removeAttachment: "Remover {{name}}",
     taskCreated: "Tarefa criada",
+    taskAwaitingApproval: "Tarefa criada e enviada para aprovação",
     deviceKeyRegistered: "Chave de assinatura deste dispositivo registrada",
     title: "Nova tarefa",
     subtitle: "Descreva a tarefa que o agente vai executar. Anexe imagens ou arquivos se ajudar.",
@@ -24,6 +25,11 @@ export const newTask = {
     cancel: "Cancelar",
     creating: "Criando…",
     submit: "Criar tarefa",
+    notifyLabel: "Receber email sobre a conclusão",
+    notifyHelpRequester:
+      "Você será avisado quando o PR for mergeado ou quando a tarefa for concluída diretamente.",
+    notifyHelpDefault:
+      "Você será avisado quando o PR for aberto ou quando a tarefa for concluída diretamente.",
     signRequiredTitle: "Este sistema exige tarefas assinadas",
     signNoSupport:
       "Este navegador não suporta assinatura Ed25519. Use um navegador moderno (Chrome, Edge, Firefox recentes) para criar tarefas neste sistema.",
@@ -49,6 +55,7 @@ export const newTask = {
     selectedAttachments: "Selected attachments",
     removeAttachment: "Remove {{name}}",
     taskCreated: "Task created",
+    taskAwaitingApproval: "Task created and sent for approval",
     deviceKeyRegistered: "This device's signing key registered",
     title: "New task",
     subtitle: "Describe the task the agent will run. Attach images or files if it helps.",
@@ -65,6 +72,11 @@ export const newTask = {
     cancel: "Cancel",
     creating: "Creating…",
     submit: "Create task",
+    notifyLabel: "Email me when the work is done",
+    notifyHelpRequester:
+      "You will be notified when the PR is merged or when the task completes directly.",
+    notifyHelpDefault:
+      "You will be notified when the PR is opened or when the task completes directly.",
     signRequiredTitle: "This system requires signed tasks",
     signNoSupport:
       "This browser does not support Ed25519 signing. Use a modern browser (recent Chrome, Edge, Firefox) to create tasks in this system.",

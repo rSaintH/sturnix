@@ -2,9 +2,11 @@ import { useCallback } from "react";
 import { cn } from "@/lib/utils";
 import { useT } from "@/lib/i18n";
 
-export type TaskStatus = "pending" | "in_progress" | "in_review" | "completed" | "failed";
+export type TaskStatus =
+  "awaiting_approval" | "pending" | "in_progress" | "in_review" | "completed" | "failed";
 
 const labelKeys = {
+  awaiting_approval: "statusAwaitingApproval",
   pending: "statusPending",
   in_progress: "statusInProgress",
   in_review: "statusInReview",
@@ -13,6 +15,7 @@ const labelKeys = {
 } as const;
 
 const dots: Record<TaskStatus, string> = {
+  awaiting_approval: "bg-status-awaiting-approval",
   pending: "bg-status-pending",
   in_progress: "bg-status-in-progress",
   in_review: "bg-status-in-review",

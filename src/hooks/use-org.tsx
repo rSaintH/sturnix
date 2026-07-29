@@ -11,7 +11,7 @@ import {
 } from "react";
 import { supabase } from "@/lib/supabase-browser";
 
-export type OrgRole = "owner" | "admin" | "member";
+export type OrgRole = "owner" | "admin" | "member" | "requester";
 export type TrustedKeysSyncMode = "direct" | "pull_request";
 
 export type Org = {

@@ -35,7 +35,7 @@ export function CommandPalette() {
   const t = useT("palette");
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const { orgs, activeOrg, setActiveOrg } = useOrg();
+  const { orgs, activeOrg, activeRole, setActiveOrg } = useOrg();
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
@@ -81,7 +81,9 @@ export function CommandPalette() {
     { key: "security", icon: ShieldCheck, to: "/security" as const },
     { key: "integrations", icon: Plug, to: "/integrations" as const },
     { key: "docs", icon: BookOpen, to: "/docs" as const },
-  ];
+  ].filter(
+    (item) => activeRole !== "requester" || item.to === "/dashboard" || item.to === "/security",
+  );
 
   return (
     <CommandDialog open={open} onOpenChange={setOpen}>
@@ -93,9 +95,11 @@ export function CommandPalette() {
           <CommandItem onSelect={() => run(() => navigate({ to: "/new-task" }))}>
             <Plus /> {t("newTask")}
           </CommandItem>
-          <CommandItem onSelect={() => run(() => navigate({ to: "/new-system" }))}>
-            <Plus /> {t("newSystem")}
-          </CommandItem>
+          {activeRole !== "requester" && (
+            <CommandItem onSelect={() => run(() => navigate({ to: "/new-system" }))}>
+              <Plus /> {t("newSystem")}
+            </CommandItem>
+          )}
         </CommandGroup>
 
         <CommandGroup heading={t("groupNav")}>

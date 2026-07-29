@@ -30,9 +30,17 @@ export const Route = createFileRoute("/_authenticated/insights")({
   component: InsightsPage,
 });
 
-const STATUS_ORDER: TaskStatus[] = ["pending", "in_progress", "in_review", "completed", "failed"];
+const STATUS_ORDER: TaskStatus[] = [
+  "awaiting_approval",
+  "pending",
+  "in_progress",
+  "in_review",
+  "completed",
+  "failed",
+];
 
 const STATUS_VAR: Record<TaskStatus, string> = {
+  awaiting_approval: "var(--status-awaiting-approval)",
   pending: "var(--status-pending)",
   in_progress: "var(--status-in-progress)",
   in_review: "var(--status-in-review)",

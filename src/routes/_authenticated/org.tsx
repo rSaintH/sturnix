@@ -32,7 +32,7 @@ import { useT } from "@/lib/i18n";
 
 export const Route = createFileRoute("/_authenticated/org")({ component: OrgSettingsPage });
 
-type InviteRole = "admin" | "member";
+type InviteRole = "admin" | "member" | "requester";
 
 // Mesmo conjunto aceito pela edge function org-domain (RFC 2142).
 const ROLE_MAILBOXES = ["admin", "administrator", "hostmaster", "postmaster", "webmaster"] as const;
@@ -224,6 +224,23 @@ function OrgAdminSettings({
       toast.success(t("roleUpdated"));
       void queryClient.invalidateQueries({ queryKey: ["org-members", org.id] });
       void queryClient.invalidateQueries({ queryKey: ["org-memberships"] });
+    },
+    onError: (error) => toast.error(error.message),
+  });
+
+  const setAutoApproveTasks = useMutation({
+    mutationFn: async ({ userId, enabled }: { userId: string; enabled: boolean }) => {
+      const { error } = await supabase
+        .from("org_members")
+        .update({ auto_approve_tasks: enabled })
+        .eq("org_id", org.id)
+        .eq("user_id", userId)
+        .eq("role", "requester");
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success(t("autoApprovalUpdated"));
+      void queryClient.invalidateQueries({ queryKey: ["org-members", org.id] });
     },
     onError: (error) => toast.error(error.message),
   });
@@ -486,19 +503,38 @@ function OrgAdminSettings({
                     {t("since", { date: new Date(member.created_at).toLocaleDateString("pt-BR") })}
                   </p>
                 </div>
+                {member.role === "requester" && (
+                  <div className="flex items-center gap-2 rounded-md border bg-muted/20 px-3 py-2">
+                    <Switch
+                      id={`auto-approve-${member.user_id}`}
+                      checked={member.auto_approve_tasks}
+                      disabled={setAutoApproveTasks.isPending}
+                      onCheckedChange={(enabled) =>
+                        setAutoApproveTasks.mutate({ userId: member.user_id, enabled })
+                      }
+                    />
+                    <Label
+                      htmlFor={`auto-approve-${member.user_id}`}
+                      className="cursor-pointer text-xs font-normal"
+                    >
+                      {t("autoApproveTasks")}
+                    </Label>
+                  </div>
+                )}
                 <Select
                   value={member.role}
                   onValueChange={(role) =>
                     updateRole.mutate({ userId: member.user_id, role: role as OrgRole })
                   }
                 >
-                  <SelectTrigger className="w-32">
+                  <SelectTrigger className="w-36">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="owner">{t("roleOwner")}</SelectItem>
                     <SelectItem value="admin">{t("roleAdmin")}</SelectItem>
                     <SelectItem value="member">{t("roleMember")}</SelectItem>
+                    <SelectItem value="requester">{t("roleRequester")}</SelectItem>
                   </SelectContent>
                 </Select>
                 <Button
@@ -651,11 +687,12 @@ function RoleSelect({
   const t = useT("org");
   return (
     <Select value={value} onValueChange={(role) => onChange(role as InviteRole)}>
-      <SelectTrigger className="w-full sm:w-32">
+      <SelectTrigger className="w-full sm:w-36">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
         <SelectItem value="member">{t("roleMember")}</SelectItem>
+        <SelectItem value="requester">{t("roleRequester")}</SelectItem>
         <SelectItem value="admin">{t("roleAdmin")}</SelectItem>
       </SelectContent>
     </Select>

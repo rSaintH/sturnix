@@ -26,7 +26,14 @@ import { toast } from "sonner";
 import { useOrg } from "@/hooks/use-org";
 import { useT, useLocale } from "@/lib/i18n";
 
-const TAB_VALUES: TaskStatus[] = ["pending", "in_progress", "in_review", "completed", "failed"];
+const TAB_VALUES: TaskStatus[] = [
+  "awaiting_approval",
+  "pending",
+  "in_progress",
+  "in_review",
+  "completed",
+  "failed",
+];
 
 export const Route = createFileRoute("/_authenticated/system/$slug")({
   validateSearch: (search: Record<string, unknown>): { tab: TaskStatus } => ({
@@ -208,7 +215,8 @@ function SystemPage() {
         }
       >
         <Tabs value={tab} onValueChange={(v) => setTab(v as TaskStatus)}>
-          <TabsList>
+          <TabsList className="h-auto flex-wrap justify-start">
+            <TabsTrigger value="awaiting_approval">{t("tabAwaitingApproval")}</TabsTrigger>
             <TabsTrigger value="pending">{t("tabPending")}</TabsTrigger>
             <TabsTrigger value="in_progress">{t("tabInProgress")}</TabsTrigger>
             <TabsTrigger value="in_review">{t("tabInReview")}</TabsTrigger>
@@ -223,15 +231,17 @@ function SystemPage() {
               </div>
             ) : filtered.length === 0 ? (
               <div className="rounded-lg border border-dashed p-10 text-center text-sm text-muted-foreground">
-                {tab === "pending"
-                  ? t("emptyPending")
-                  : tab === "in_progress"
-                    ? t("emptyInProgress")
-                    : tab === "in_review"
-                      ? t("emptyInReview")
-                      : tab === "completed"
-                        ? t("emptyCompleted")
-                        : t("emptyFailed")}
+                {tab === "awaiting_approval"
+                  ? t("emptyAwaitingApproval")
+                  : tab === "pending"
+                    ? t("emptyPending")
+                    : tab === "in_progress"
+                      ? t("emptyInProgress")
+                      : tab === "in_review"
+                        ? t("emptyInReview")
+                        : tab === "completed"
+                          ? t("emptyCompleted")
+                          : t("emptyFailed")}
               </div>
             ) : (
               <ul className="divide-y rounded-lg border bg-card">

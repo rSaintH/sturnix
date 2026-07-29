@@ -85,7 +85,9 @@ npx sturnix init    # wires the repo into the queue`}</CodeBlock>
 
       <section className="space-y-2">
         <h2 className="text-lg font-semibold">{t("lifecycleHeading")}</h2>
-        <CodeBlock>{`pending ──claim──▶ in_progress ──complete──▶ completed
+        <CodeBlock>{`awaiting_approval ──admin approval──▶ pending
+
+pending ──claim──▶ in_progress ──complete──▶ completed
                      │                (no require_pr)
                      │
                      └─complete w/ pr_url─▶ in_review ──PR merged──▶ completed

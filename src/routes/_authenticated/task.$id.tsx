@@ -238,6 +238,21 @@ function TaskDetail() {
       toast.success(t("taskReopened"));
       qc.invalidateQueries({ queryKey: ["task", activeOrg?.id, id] });
     },
+    onError: (error) => toast.error((error as Error).message),
+  });
+
+  const approve = useMutation({
+    mutationFn: async () => {
+      const { error } = await supabase.rpc("approve_task", { p_task: id });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success(t("taskApproved"));
+      void qc.invalidateQueries({ queryKey: ["task", activeOrg?.id, id] });
+      void qc.invalidateQueries({ queryKey: ["tasks"] });
+      void qc.invalidateQueries({ queryKey: ["dashboard"] });
+    },
+    onError: (error) => toast.error((error as Error).message),
   });
 
   const del = useMutation({
@@ -302,7 +317,10 @@ function TaskDetail() {
   // habilitado apenas com chave confiável (badge verde) neste dispositivo.
   const canManageTask =
     user?.id === task.user_id || activeRole === "admin" || activeRole === "owner";
-  const canResign = task.status === "pending" && canManageTask;
+  const canResign =
+    (task.status === "pending" || task.status === "awaiting_approval") && canManageTask;
+  const canApprove =
+    task.status === "awaiting_approval" && (activeRole === "admin" || activeRole === "owner");
 
   const download = async (path: string, fileName: string) => {
     const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(path, 60);
@@ -701,11 +719,24 @@ function TaskDetail() {
           <div className="rounded-lg border bg-card p-4">
             <h2 className="mb-3 text-sm font-semibold">{t("actions")}</h2>
             <div className="space-y-2">
+              {canApprove && (
+                <Button
+                  className="w-full"
+                  onClick={() => approve.mutate()}
+                  disabled={approve.isPending}
+                >
+                  <CheckCircle2 className="mr-1 h-4 w-4" /> {t("approve")}
+                </Button>
+              )}
               <Button
                 variant="outline"
                 className="w-full"
                 onClick={() => reopen.mutate()}
-                disabled={reopen.isPending || task.status === "pending"}
+                disabled={
+                  reopen.isPending ||
+                  task.status === "pending" ||
+                  task.status === "awaiting_approval"
+                }
               >
                 <RotateCcw className="mr-1 h-4 w-4" /> {t("reopen")}
               </Button>

@@ -7,6 +7,7 @@ import { supabase } from "@/lib/supabase-browser";
 import { getSigningKeyInfo, signTask, type TaskSignature } from "@/lib/signing";
 import { useDeviceSigning } from "@/hooks/use-device-signing";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
@@ -28,19 +29,20 @@ export function TaskComposerPanel({
   onClose: () => void;
 }) {
   const t = useT("newTask");
-  const { activeOrg } = useOrg();
+  const { activeOrg, activeRole } = useOrg();
   const qc = useQueryClient();
 
   const [title, setTitle] = useState("");
   const [prompt, setPrompt] = useState("");
   const [priority, setPriority] = useState(0);
+  const [notifyOnCompletion, setNotifyOnCompletion] = useState(true);
   const { files, addFiles, removeFile, clearFiles } = useTaskAttachments();
   const [dragging, setDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   // Estado da chave de assinatura deste dispositivo.
-  const { noSupport, wouldSignUntrusted, isTrusted, needsStepUp } = useDeviceSigning();
-  const blockRequire = system.require_signed_task && (noSupport || !isTrusted);
+  const { noSupport, wouldSignUntrusted, canSignTrusted, needsStepUp } = useDeviceSigning();
+  const blockRequire = system.require_signed_task && !canSignTrusted;
   const signBlocked = wouldSignUntrusted || blockRequire;
 
   const create = useMutation({
@@ -87,11 +89,12 @@ export function TaskComposerPanel({
           title,
           prompt,
           priority,
+          notify_on_completion: notifyOnCompletion,
           prompt_sig: sig.prompt_sig ?? null,
           signer_key_id: sig.signer_key_id ?? null,
           sig_nonce: sig.sig_nonce ?? null,
         })
-        .select("id")
+        .select("id, status")
         .single();
       if (error) throw error;
 
@@ -112,16 +115,19 @@ export function TaskComposerPanel({
         });
         if (attErr) throw attErr;
       }
-      return task.id;
+      return task;
     },
-    onSuccess: () => {
-      toast.success(t("taskCreated"));
+    onSuccess: (task) => {
+      toast.success(
+        task.status === "awaiting_approval" ? t("taskAwaitingApproval") : t("taskCreated"),
+      );
       // Sem navegar: a lista atualiza via realtime. Não mexe na aba/filtro.
       qc.invalidateQueries({ queryKey: ["dashboard"] });
       qc.invalidateQueries({ queryKey: ["tasks"] });
       setTitle("");
       setPrompt("");
       setPriority(0);
+      setNotifyOnCompletion(true);
       clearFiles();
     },
     onError: (e) => toast.error((e as Error).message),
@@ -249,6 +255,22 @@ export function TaskComposerPanel({
             </div>
           </div>
         )}
+
+        <div className="flex items-start gap-2.5 rounded-lg border bg-muted/20 p-3">
+          <Checkbox
+            id="composer-notify-on-completion"
+            checked={notifyOnCompletion}
+            onCheckedChange={(checked) => setNotifyOnCompletion(checked === true)}
+          />
+          <div className="space-y-0.5">
+            <Label htmlFor="composer-notify-on-completion" className="cursor-pointer text-xs">
+              {t("notifyLabel")}
+            </Label>
+            <p className="text-xs text-muted-foreground">
+              {activeRole === "requester" ? t("notifyHelpRequester") : t("notifyHelpDefault")}
+            </p>
+          </div>
+        </div>
 
         <Button type="submit" className="w-full" disabled={create.isPending || signBlocked}>
           {create.isPending ? t("creating") : t("submit")}

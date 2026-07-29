@@ -31,6 +31,7 @@ type SystemRow = {
 };
 
 type Counts = {
+  awaiting_approval: number;
   pending: number;
   in_progress: number;
   in_review: number;
@@ -39,6 +40,7 @@ type Counts = {
 };
 
 const emptyCounts = (): Counts => ({
+  awaiting_approval: 0,
   pending: 0,
   in_progress: 0,
   in_review: 0,
@@ -112,7 +114,11 @@ function Dashboard() {
         <>
           <AllTasksCard counts={data!.global} />
           {data!.systems.length === 0 ? (
-            <GettingStarted apiKeysCount={data!.apiKeysCount} tasksTotal={data!.tasksTotal} />
+            activeRole === "requester" ? (
+              <RequesterEmptyState />
+            ) : (
+              <GettingStarted apiKeysCount={data!.apiKeysCount} tasksTotal={data!.tasksTotal} />
+            )
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {data!.systems.map((s) => (
@@ -137,9 +143,10 @@ function StatChip({
 }: {
   label: string;
   value: number;
-  tone: "pending" | "in-progress" | "in-review" | "completed" | "failed";
+  tone: "awaiting-approval" | "pending" | "in-progress" | "in-review" | "completed" | "failed";
 }) {
   const dotClass = {
+    "awaiting-approval": "bg-status-awaiting-approval",
     pending: "bg-status-pending",
     "in-progress": "bg-status-in-progress",
     "in-review": "bg-status-in-review",
@@ -158,7 +165,12 @@ function StatChip({
 function AllTasksCard({ counts }: { counts: Counts }) {
   const t = useT("dashboard");
   const total =
-    counts.pending + counts.in_progress + counts.in_review + counts.completed + counts.failed;
+    counts.awaiting_approval +
+    counts.pending +
+    counts.in_progress +
+    counts.in_review +
+    counts.completed +
+    counts.failed;
   return (
     <div className="rounded-lg border bg-card p-5 shadow-sm dark:shadow-none">
       <div className="flex items-center justify-between">
@@ -176,6 +188,13 @@ function AllTasksCard({ counts }: { counts: Counts }) {
         </Link>
       </div>
       <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1.5">
+        {counts.awaiting_approval > 0 && (
+          <StatChip
+            label={t("statAwaitingApproval")}
+            value={counts.awaiting_approval}
+            tone="awaiting-approval"
+          />
+        )}
         <StatChip label={t("statPending")} value={counts.pending} tone="pending" />
         <StatChip label={t("statInProgress")} value={counts.in_progress} tone="in-progress" />
         <StatChip label={t("statInReview")} value={counts.in_review} tone="in-review" />
@@ -222,6 +241,13 @@ function SystemCard({ system, counts }: { system: SystemRow; counts: Counts }) {
         </div>
       )}
       <div className="mt-4 flex flex-wrap gap-x-3 gap-y-1.5">
+        {counts.awaiting_approval > 0 && (
+          <StatChip
+            label={t("statAwaitingApprovalShort")}
+            value={counts.awaiting_approval}
+            tone="awaiting-approval"
+          />
+        )}
         <StatChip label={t("statPendingShort")} value={counts.pending} tone="pending" />
         <StatChip label={t("statInProgressShort")} value={counts.in_progress} tone="in-progress" />
         {counts.in_review > 0 && (
@@ -233,6 +259,19 @@ function SystemCard({ system, counts }: { system: SystemRow; counts: Counts }) {
         )}
       </div>
     </Link>
+  );
+}
+
+function RequesterEmptyState() {
+  const t = useT("dashboard");
+  return (
+    <div className="rounded-lg border border-dashed bg-card/50 p-8 text-center">
+      <LayoutGrid className="mx-auto h-8 w-8 text-muted-foreground/60" />
+      <h2 className="mt-3 font-semibold">{t("requesterEmptyTitle")}</h2>
+      <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">
+        {t("requesterEmptyDescription")}
+      </p>
+    </div>
   );
 }
 

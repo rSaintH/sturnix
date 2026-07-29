@@ -31,6 +31,8 @@
 
   --color-status-pending: var(--status-pending);
   --color-status-pending-foreground: var(--status-pending-foreground);
+  --color-status-awaiting-approval: var(--status-awaiting-approval);
+  --color-status-awaiting-approval-foreground: var(--status-awaiting-approval-foreground);
   --color-status-in-progress: var(--status-in-progress);
   --color-status-in-progress-foreground: var(--status-in-progress-foreground);
   --color-status-completed: var(--status-completed);
@@ -40,7 +42,8 @@
   --color-status-in-review: var(--status-in-review);
   --color-status-in-review-foreground: var(--status-in-review-foreground);
 
-  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --font-mono:
+    ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-display: "Space Grotesk", "Inter", ui-sans-serif, system-ui, sans-serif;
 }
@@ -69,6 +72,8 @@
 
   --status-pending: oklch(0.62 0.13 75);
   --status-pending-foreground: oklch(0.99 0 0);
+  --status-awaiting-approval: oklch(0.61 0.16 48);
+  --status-awaiting-approval-foreground: oklch(0.99 0 0);
   --status-in-progress: oklch(0.55 0.17 255);
   --status-in-progress-foreground: oklch(0.99 0 0);
   --status-completed: oklch(0.55 0.15 150);
@@ -102,6 +107,8 @@
 
   --status-pending: oklch(0.76 0.13 80);
   --status-pending-foreground: oklch(0.15 0 0);
+  --status-awaiting-approval: oklch(0.72 0.16 55);
+  --status-awaiting-approval-foreground: oklch(0.15 0 0);
   --status-in-progress: oklch(0.7 0.14 255);
   --status-in-progress-foreground: oklch(0.15 0 0);
   --status-completed: oklch(0.73 0.17 150);

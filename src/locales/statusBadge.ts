@@ -1,5 +1,6 @@
 export const statusBadge = {
   pt: {
+    statusAwaitingApproval: "Aguardando aprovação",
     statusPending: "Pendente",
     statusInProgress: "Em andamento",
     statusInReview: "Em revisão",
@@ -7,6 +8,7 @@ export const statusBadge = {
     statusFailed: "Falhou",
   },
   en: {
+    statusAwaitingApproval: "Awaiting approval",
     statusPending: "Pending",
     statusInProgress: "In progress",
     statusInReview: "In review",

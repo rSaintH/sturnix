@@ -5,14 +5,12 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import jwt from "npm:jsonwebtoken@9.0.2";
 import { claudeRef, sturnixMd } from "../_shared/sturnix-templates.ts";
+import { sendTaskCompletionNotification } from "../_shared/task-notifications.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const BUCKET = "task-attachments";
 const API_BASE = `${SUPABASE_URL}/functions/v1/agent-api`;
-const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY") ?? "";
-const RESEND_FROM = Deno.env.get("RESEND_FROM") ?? "";
-const SITE_ORIGIN = (Deno.env.get("SITE_ORIGIN") ?? "https://sturnix.run").replace(/\/+$/, "");
 const TRUSTED_KEYS_FILE = "sturnix.trusted-keys.json";
 
 const corsHeaders = {
@@ -292,122 +290,6 @@ async function emailForUser(sb: ReturnType<typeof admin>, userId: string | null 
   if (!userId) return null;
   const { data } = await sb.auth.admin.getUserById(userId);
   return data.user?.email ?? null;
-}
-
-function escapeHtml(value: string) {
-  return value.replace(
-    /[&<>"']/g,
-    (char) =>
-      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char] as string,
-  );
-}
-
-type CompletionNotification = {
-  sent: boolean;
-  reason?: string;
-  email_id?: string;
-};
-
-async function sendCompletionNotification(
-  sb: ReturnType<typeof admin>,
-  task: {
-    id: string;
-    title: string;
-    user_id: string;
-    started_at: string | null;
-    pr_url: string | null;
-    status: "in_review" | "completed";
-  },
-): Promise<CompletionNotification> {
-  if (!RESEND_API_KEY || !RESEND_FROM) {
-    return { sent: false, reason: "resend_not_configured" };
-  }
-
-  const recipient = await emailForUser(sb, task.user_id);
-  if (!recipient) return { sent: false, reason: "creator_email_not_found" };
-
-  const taskUrl = `${SITE_ORIGIN}/task/${task.id}`;
-  const title = escapeHtml(task.title);
-  const message = task.pr_url
-    ? "O agente terminou o trabalho e abriu o pull request. A task está pronta para sua revisão."
-    : "O agente terminou o trabalho e concluiu a task.";
-  const subjectTitle = task.title.replace(/\s+/g, " ").trim().slice(0, 120);
-  const subject = `A task "${subjectTitle}" acabou`;
-  const html = `<!doctype html>
-<html lang="pt-BR">
-  <body style="margin:0;background:#f5f5f5;font-family:Inter,Arial,sans-serif;color:#18181b">
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:32px 16px">
-      <tr>
-        <td align="center">
-          <table role="presentation" width="100%" cellspacing="0" cellpadding="0"
-            style="max-width:560px;background:#ffffff;border:1px solid #e4e4e7;border-radius:16px">
-            <tr>
-              <td style="padding:32px">
-                <p style="margin:0 0 20px;font-size:14px;font-weight:700;letter-spacing:.08em;color:#71717a">
-                  STURNIX
-                </p>
-                <h1 style="margin:0 0 12px;font-size:24px;line-height:1.25;color:#09090b">
-                  A task acabou
-                </h1>
-                <p style="margin:0 0 8px;font-size:17px;font-weight:600;line-height:1.5;color:#27272a">
-                  ${title}
-                </p>
-                <p style="margin:0 0 28px;font-size:15px;line-height:1.65;color:#52525b">
-                  ${message}
-                </p>
-                <a href="${escapeHtml(taskUrl)}"
-                  style="display:inline-block;background:#18181b;color:#ffffff;text-decoration:none;
-                    font-size:15px;font-weight:600;padding:12px 20px;border-radius:9px">
-                  Ver task
-                </a>
-              </td>
-            </tr>
-          </table>
-        </td>
-      </tr>
-    </table>
-  </body>
-</html>`;
-
-  const idempotencyKey = `task-finished-${await sha256Hex(
-    `${task.id}:${task.started_at ?? "unknown"}`,
-  )}`;
-  const payload = JSON.stringify({
-    from: RESEND_FROM,
-    to: [recipient],
-    subject,
-    html,
-    tags: [
-      { name: "event", value: "task_finished" },
-      { name: "status", value: task.status },
-    ],
-  });
-
-  let lastReason = "resend_unknown_error";
-  for (let attempt = 0; attempt < 3; attempt++) {
-    if (attempt > 0) {
-      await new Promise((resolve) => setTimeout(resolve, attempt === 1 ? 250 : 750));
-    }
-    const response = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${RESEND_API_KEY}`,
-        "Content-Type": "application/json",
-        "Idempotency-Key": idempotencyKey,
-      },
-      body: payload,
-    });
-
-    if (response.ok) {
-      const result = (await response.json()) as { id?: string };
-      return { sent: true, email_id: result.id };
-    }
-
-    const detail = await response.text();
-    lastReason = `resend_error:${response.status}:${detail.slice(0, 200)}`;
-    if (response.status !== 429 && response.status < 500) break;
-  }
-  return { sent: false, reason: lastReason };
 }
 
 async function attachmentsFor(sb: ReturnType<typeof admin>, taskId: string, orgId: string) {
@@ -785,7 +667,9 @@ Deno.serve(async (req) => {
 
         const { data: current, error: fetchErr } = await sb
           .from("tasks")
-          .select("id, title, user_id, started_at, status, systems(require_pr, repo)")
+          .select(
+            "id, title, user_id, started_at, status, notify_on_completion, completion_notification_mode, systems(require_pr, repo)",
+          )
           .eq("id", taskId)
           .eq("org_id", orgId)
           .maybeSingle();
@@ -868,15 +752,34 @@ Deno.serve(async (req) => {
             },
           });
         }
-        const notification = await sendCompletionNotification(sb, {
-          id: taskId,
-          title: current.title as string,
-          user_id: current.user_id as string,
-          started_at: (current.started_at as string | null) ?? null,
-          pr_url: prUrl,
-          status: updated.status as "in_review" | "completed",
-        });
-        if (!notification.sent) {
+        const shouldNotify =
+          current.notify_on_completion === true &&
+          (!goesToReview || current.completion_notification_mode === "pr_opened");
+        const notification = shouldNotify
+          ? await sendTaskCompletionNotification(
+              sb,
+              {
+                id: taskId,
+                title: current.title as string,
+                user_id: current.user_id as string,
+                started_at: (current.started_at as string | null) ?? null,
+                pr_url: prUrl,
+              },
+              goesToReview ? "pr_opened" : "completed",
+            )
+          : {
+              sent: false,
+              reason:
+                current.notify_on_completion === true
+                  ? "notification_deferred_until_merge"
+                  : "notification_disabled",
+            };
+        if (
+          !notification.sent &&
+          !["notification_deferred_until_merge", "notification_disabled"].includes(
+            notification.reason ?? "",
+          )
+        ) {
           console.error("task completion email failed", {
             task_id: taskId,
             reason: notification.reason,
