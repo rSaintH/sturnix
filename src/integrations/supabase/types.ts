@@ -703,6 +703,27 @@ export type Database = {
         Args: { p_org: string; p_key_id: string };
         Returns: string;
       };
+      task_creator_profile: {
+        Args: { p_task: string };
+        Returns: {
+          creator_account_created_at: string;
+          creator_email: string | null;
+          creator_member_since: string | null;
+          creator_role: string | null;
+          creator_user_id: string;
+          signer_email: string | null;
+          signer_key_compromised_at: string | null;
+          signer_key_created_at: string | null;
+          signer_key_distrust_pr_opened_at: string | null;
+          signer_key_id: string | null;
+          signer_key_label: string | null;
+          signer_key_revoked_at: string | null;
+          signer_key_status: string;
+          signer_public_key: string | null;
+          signer_role: string | null;
+          signer_user_id: string | null;
+        }[];
+      };
       org_role: { Args: { p_org: string }; Returns: string };
       org_domain_policy: { Args: { p_org: string }; Returns: string[] | null };
       remove_org_member: { Args: { p_org: string; p_user: string }; Returns: undefined };

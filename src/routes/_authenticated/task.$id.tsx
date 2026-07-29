@@ -35,6 +35,8 @@ import {
   ShieldOff,
   ShieldAlert,
   PenLine,
+  UserRound,
+  KeyRound,
 } from "lucide-react";
 import { toast } from "sonner";
 import { format, formatDistanceToNow, type Locale } from "date-fns";
@@ -57,6 +59,7 @@ import { useDeviceSigning } from "@/hooks/use-device-signing";
 import { signTask } from "@/lib/signing";
 import { useSystemDeployments } from "@/hooks/use-system-deployments";
 import { DeploymentState, SystemFavicon } from "@/components/system-deployments";
+import type { Database } from "@/integrations/supabase/types";
 
 export const Route = createFileRoute("/_authenticated/task/$id")({
   component: TaskDetail,
@@ -92,6 +95,10 @@ type TaskEvent = {
   created_at: string;
 };
 
+type TaskCreatorProfile =
+  Database["public"]["Functions"]["task_creator_profile"]["Returns"][number];
+type TaskTranslator = ReturnType<typeof useT<"task">>;
+
 function TaskDetail() {
   const { id } = useParams({ from: "/_authenticated/task/$id" });
   const navigate = useNavigate();
@@ -110,7 +117,7 @@ function TaskDetail() {
       const { data, error } = await supabase
         .from("tasks")
         .select(
-          "id, title, prompt, status, priority, agent_name, result_notes, error_message, pr_url, branch, base_commit_sha, commit_sha, git_diff_stat, tokens_used, duration_seconds, files_touched, model, reasoning_effort, created_at, started_at, completed_at, system_id, org_id, user_id, prompt_sig, signer_key_id, systems(slug, name, repo)",
+          "id, title, prompt, status, priority, agent_name, result_notes, error_message, pr_url, branch, base_commit_sha, commit_sha, git_diff_stat, tokens_used, duration_seconds, files_touched, model, reasoning_effort, created_at, started_at, completed_at, system_id, org_id, user_id, prompt_sig, signer_key_id, sig_nonce, systems(slug, name, repo)",
         )
         .eq("id", id)
         .eq("org_id", activeOrg!.id)
@@ -120,8 +127,24 @@ function TaskDetail() {
     },
   });
 
-  // Confiança da assinatura: 'trusted' | 'revoked' | 'compromised' | 'unknown'.
-  // A badge "Assinada" só é confiável quando trusted; senão vira alerta.
+  const {
+    data: creatorProfile,
+    isLoading: isCreatorProfileLoading,
+    isError: isCreatorProfileError,
+  } = useQuery({
+    queryKey: ["task-creator-profile", activeOrg?.id, task?.id],
+    enabled: !!activeOrg && !!task,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .rpc("task_creator_profile", { p_task: task!.id })
+        .maybeSingle();
+      if (error) throw error;
+      return data;
+    },
+  });
+
+  // Mantém a verificação de confiança independente do card de proveniência:
+  // uma falha ao carregar o perfil nunca pode transformar um alerta em verde.
   const { data: sigStatus } = useQuery({
     queryKey: ["sig-status", task?.org_id, task?.signer_key_id],
     enabled: !!task?.prompt_sig && !!task?.signer_key_id && !!task?.org_id,
@@ -763,8 +786,243 @@ function TaskDetail() {
           </div>
         </aside>
       </div>
+
+      <TaskCreatorCard
+        profile={creatorProfile ?? null}
+        promptSignature={task.prompt_sig}
+        signatureNonce={task.sig_nonce}
+        isLoading={isCreatorProfileLoading}
+        isError={isCreatorProfileError}
+      />
     </div>
   );
+}
+
+function TaskCreatorCard({
+  profile,
+  promptSignature,
+  signatureNonce,
+  isLoading,
+  isError,
+}: {
+  profile: TaskCreatorProfile | null;
+  promptSignature: string | null;
+  signatureNonce: string | null;
+  isLoading: boolean;
+  isError: boolean;
+}) {
+  const t = useT("task");
+  const { locale } = useLocale();
+
+  const formatDate = (value: string) =>
+    format(new Date(value), "dd/MM/yyyy HH:mm", { locale: locale === "pt" ? ptBR : enUS });
+
+  const status = profile?.signer_key_status ?? (promptSignature ? "unknown" : "unsigned");
+  const statusTone =
+    status === "trusted"
+      ? "bg-status-completed/10 text-status-completed"
+      : status === "unsigned"
+        ? "bg-muted text-muted-foreground"
+        : "bg-destructive/10 text-destructive";
+
+  return (
+    <section className="overflow-hidden rounded-lg border bg-card">
+      <header className="flex flex-wrap items-start justify-between gap-3 border-b p-4">
+        <div>
+          <h2 className="flex items-center gap-2 text-sm font-semibold">
+            <UserRound className="h-4 w-4 text-muted-foreground" />
+            {t("creatorAndSignature")}
+          </h2>
+          <p className="mt-1 text-xs text-muted-foreground">{t("creatorAndSignatureDesc")}</p>
+        </div>
+        {!isLoading && !isError && (
+          <span
+            className={`rounded px-2 py-1 text-xs font-medium ${statusTone}`}
+            data-testid="task-signature-status"
+          >
+            {signatureStatusLabel(status, t)}
+          </span>
+        )}
+      </header>
+
+      {isLoading ? (
+        <div className="grid gap-6 p-4 md:grid-cols-2">
+          <div className="space-y-3">
+            <Skeleton className="h-5 w-48" />
+            <Skeleton className="h-4 w-full" />
+            <Skeleton className="h-4 w-4/5" />
+          </div>
+          <div className="space-y-3">
+            <Skeleton className="h-5 w-40" />
+            <Skeleton className="h-4 w-full" />
+            <Skeleton className="h-4 w-3/4" />
+          </div>
+        </div>
+      ) : isError || !profile ? (
+        <p className="p-4 text-sm text-muted-foreground">{t("creatorProfileUnavailable")}</p>
+      ) : (
+        <div className="grid md:grid-cols-2">
+          <div className="p-4 md:border-r">
+            <div className="mb-4">
+              <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                {t("taskCreator")}
+              </p>
+              <p className="mt-1 break-all text-sm font-semibold">
+                {profile.creator_email ?? t("emailUnavailable")}
+              </p>
+            </div>
+            <dl className="grid gap-3 text-sm sm:grid-cols-2">
+              <ProfileFact label={t("userId")} value={profile.creator_user_id} mono />
+              <ProfileFact label={t("orgRole")} value={userRoleLabel(profile.creator_role, t)} />
+              <ProfileFact
+                label={t("memberSince")}
+                value={
+                  profile.creator_member_since
+                    ? formatDate(profile.creator_member_since)
+                    : t("notAnOrgMember")
+                }
+              />
+              <ProfileFact
+                label={t("accountCreated")}
+                value={formatDate(profile.creator_account_created_at)}
+              />
+            </dl>
+          </div>
+
+          <div className="border-t p-4 md:border-t-0">
+            <div className="mb-4 flex items-start gap-2">
+              <KeyRound className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+              <div className="min-w-0">
+                <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                  {t("taskSignature")}
+                </p>
+                <p className="mt-1 break-all text-sm font-semibold">
+                  {profile.signer_email ?? t("noSigner")}
+                </p>
+              </div>
+            </div>
+
+            {profile.signer_key_id ? (
+              <>
+                <dl className="grid gap-3 text-sm sm:grid-cols-2">
+                  <ProfileFact label={t("keyId")} value={profile.signer_key_id} mono />
+                  <ProfileFact
+                    label={t("keyLabel")}
+                    value={profile.signer_key_label ?? t("noLabel")}
+                  />
+                  {profile.signer_user_id && (
+                    <ProfileFact label={t("signerUserId")} value={profile.signer_user_id} mono />
+                  )}
+                  <ProfileFact
+                    label={t("signerOrgRole")}
+                    value={userRoleLabel(profile.signer_role, t)}
+                  />
+                  {profile.signer_key_created_at && (
+                    <ProfileFact
+                      label={t("keyCreated")}
+                      value={formatDate(profile.signer_key_created_at)}
+                    />
+                  )}
+                  {profile.signer_key_revoked_at && (
+                    <ProfileFact
+                      label={t("keyRevoked")}
+                      value={formatDate(profile.signer_key_revoked_at)}
+                    />
+                  )}
+                  {profile.signer_key_compromised_at && (
+                    <ProfileFact
+                      label={t("keyCompromised")}
+                      value={formatDate(profile.signer_key_compromised_at)}
+                    />
+                  )}
+                  {profile.signer_key_distrust_pr_opened_at && (
+                    <ProfileFact
+                      label={t("distrustPrOpened")}
+                      value={formatDate(profile.signer_key_distrust_pr_opened_at)}
+                    />
+                  )}
+                </dl>
+
+                {(profile.signer_public_key || promptSignature || signatureNonce) && (
+                  <details className="mt-4 rounded-md bg-muted">
+                    <summary className="cursor-pointer px-3 py-2 text-xs font-medium">
+                      {t("cryptographicDetails")}
+                    </summary>
+                    <dl className="space-y-3 border-t px-3 py-3">
+                      {profile.signer_public_key && (
+                        <ProfileFact
+                          label={t("publicKey")}
+                          value={profile.signer_public_key}
+                          mono
+                        />
+                      )}
+                      {promptSignature && (
+                        <ProfileFact label={t("promptSignature")} value={promptSignature} mono />
+                      )}
+                      {signatureNonce && (
+                        <ProfileFact label={t("signatureNonce")} value={signatureNonce} mono />
+                      )}
+                    </dl>
+                  </details>
+                )}
+              </>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                {promptSignature ? t("signingKeyUnknown") : t("taskNotSigned")}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function ProfileFact({
+  label,
+  value,
+  mono = false,
+}: {
+  label: string;
+  value: string;
+  mono?: boolean;
+}) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className={`mt-0.5 break-all ${mono ? "font-mono text-xs" : "font-medium"}`}>{value}</dd>
+    </div>
+  );
+}
+
+function userRoleLabel(role: string | null, t: TaskTranslator) {
+  switch (role) {
+    case "owner":
+      return t("roleOwner");
+    case "admin":
+      return t("roleAdmin");
+    case "member":
+      return t("roleMember");
+    case "requester":
+      return t("roleRequester");
+    default:
+      return t("notAnOrgMember");
+  }
+}
+
+function signatureStatusLabel(status: string, t: TaskTranslator) {
+  switch (status) {
+    case "trusted":
+      return t("signatureTrusted");
+    case "revoked":
+      return t("signatureRevoked");
+    case "compromised":
+      return t("signatureCompromised");
+    case "unsigned":
+      return t("unsigned");
+    default:
+      return t("signatureUnknown");
+  }
 }
 
 type AttachmentRow = {
