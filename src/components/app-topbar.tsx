@@ -39,14 +39,14 @@ export function AppTopbar() {
   const navigate = useNavigate();
   const { activeOrg, activeRole } = useOrg();
   const { systemFilter, setSystemFilter } = useSystemFilter();
-  const params = useParams({ strict: false });
+  const params = useParams({ strict: false }) as { slug?: string } | null;
   const search = useSearch({ strict: false });
   const location = useLocation();
   const showSystemSelector = location.pathname !== "/org";
   // Páginas de escopo de sistema filtradas pelo seletor (sem navegar).
   const FILTERABLE = ["/activity", "/insights", "/deployments"];
   const onFilterablePage = FILTERABLE.some((p) => location.pathname.startsWith(p));
-  const slugParam = (params as { slug?: string }).slug;
+  const slugParam = params?.slug;
   // Sistema exibido no seletor: o da rota /system/$slug, senão o filtro global.
   const activeSlug = slugParam ?? systemFilter ?? undefined;
   const currentTab =

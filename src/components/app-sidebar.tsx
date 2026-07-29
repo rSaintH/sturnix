@@ -57,8 +57,8 @@ export function AppSidebar() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { orgs, activeOrg, activeRole, setActiveOrg, loading } = useOrg();
-  const params = useParams({ strict: false });
-  const activeSlug = (params as { slug?: string }).slug;
+  const params = useParams({ strict: false }) as { slug?: string } | null;
+  const activeSlug = params?.slug;
   // Sistema ativo (pelo slug da rota) só para exibir o favicon no link "overview".
   const { data: activeSystem } = useQuery({
     queryKey: ["sidebar-active-system", activeOrg?.id, activeSlug],
