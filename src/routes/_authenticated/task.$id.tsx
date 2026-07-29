@@ -824,97 +824,75 @@ function TaskCreatorCard({
       : status === "unsigned"
         ? "bg-muted text-muted-foreground"
         : "bg-destructive/10 text-destructive";
+  const StatusIcon =
+    status === "trusted" ? ShieldCheck : status === "unsigned" ? ShieldOff : ShieldAlert;
   const signerIsCreator =
     !!profile?.signer_user_id && profile.signer_user_id === profile.creator_user_id;
 
   return (
-    <section className="overflow-hidden rounded-lg border bg-card">
-      <header className="flex flex-wrap items-start justify-between gap-3 border-b p-4">
-        <div>
-          <h2 className="flex items-center gap-2 text-sm font-semibold">
-            <UserRound className="h-4 w-4 text-muted-foreground" />
-            {t("creatorAndSignature")}
-          </h2>
-          <p className="mt-1 text-xs text-muted-foreground">{t("creatorAndSignatureDesc")}</p>
-        </div>
+    <section className="rounded-lg border bg-card p-4">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="flex items-center gap-1.5 text-sm font-semibold">
+          <UserRound className="h-4 w-4 text-muted-foreground" />
+          {t("creatorAndSignature")}
+        </h2>
         {!isLoading && !isError && (
           <span
-            className={`rounded px-2 py-1 text-xs font-medium ${statusTone}`}
+            className={`flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium ${statusTone}`}
             data-testid="task-signature-status"
           >
-            {signatureStatusLabel(status, t)}
+            <StatusIcon className="h-3 w-3" /> {signatureStatusLabel(status, t)}
           </span>
         )}
-      </header>
+      </div>
+      <p className="mb-3 text-xs text-muted-foreground">{t("creatorAndSignatureDesc")}</p>
 
       {isLoading ? (
-        <div className="grid gap-6 p-4 md:grid-cols-2">
-          <div className="space-y-3">
-            <Skeleton className="h-5 w-48" />
-            <Skeleton className="h-4 w-full" />
-            <Skeleton className="h-4 w-4/5" />
-          </div>
-          <div className="space-y-3">
-            <Skeleton className="h-5 w-40" />
-            <Skeleton className="h-4 w-full" />
-            <Skeleton className="h-4 w-3/4" />
-          </div>
+        <div className="space-y-2">
+          <Skeleton className="h-4 w-56" />
+          <Skeleton className="h-4 w-full" />
+          <Skeleton className="h-4 w-4/5" />
         </div>
       ) : isError || !profile ? (
-        <p className="p-4 text-sm text-muted-foreground">{t("creatorProfileUnavailable")}</p>
+        <p className="text-sm text-muted-foreground">{t("creatorProfileUnavailable")}</p>
       ) : (
-        <div className={signerIsCreator ? "" : "grid md:grid-cols-2"}>
-          <div className={signerIsCreator ? "p-4" : "p-4 md:border-r"}>
-            <div className="mb-4">
-              <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                {signerIsCreator ? t("taskCreatorAndSigner") : t("taskCreator")}
-              </p>
-              <p className="mt-1 break-all text-sm font-semibold">
-                {profile.creator_email ?? t("emailUnavailable")}
-              </p>
-            </div>
-            <dl className="grid gap-3 text-sm sm:grid-cols-2">
-              <ProfileFact label={t("userId")} value={profile.creator_user_id} mono />
-              <ProfileFact label={t("orgRole")} value={userRoleLabel(profile.creator_role, t)} />
-              <ProfileFact
-                label={t("memberSince")}
-                value={
-                  profile.creator_member_since
-                    ? formatDate(profile.creator_member_since)
-                    : t("notAnOrgMember")
-                }
-              />
-              <ProfileFact
-                label={t("accountCreated")}
-                value={formatDate(profile.creator_account_created_at)}
-              />
-            </dl>
-
-            {signerIsCreator && (
-              <div className="mt-5 border-t pt-4">
-                <TaskSignatureDetails
-                  profile={profile}
-                  promptSignature={promptSignature}
-                  signatureNonce={signatureNonce}
-                  formatDate={formatDate}
-                  showSignerIdentity={false}
-                />
-              </div>
-            )}
+        <>
+          <div className="mb-3 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm">
+            <span className="text-muted-foreground">
+              {signerIsCreator ? t("taskCreatorAndSigner") : t("taskCreator")}
+            </span>
+            <span className="break-all font-medium">
+              {profile.creator_email ?? t("emailUnavailable")}
+            </span>
           </div>
 
-          {!signerIsCreator && (
-            <div className="border-t p-4 md:border-t-0">
-              <TaskSignatureDetails
-                profile={profile}
-                promptSignature={promptSignature}
-                signatureNonce={signatureNonce}
-                formatDate={formatDate}
-                showSignerIdentity
-              />
-            </div>
-          )}
-        </div>
+          <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-4">
+            <ProfileFact label={t("userId")} value={profile.creator_user_id} mono />
+            <ProfileFact label={t("orgRole")} value={userRoleLabel(profile.creator_role, t)} />
+            <ProfileFact
+              label={t("memberSince")}
+              value={
+                profile.creator_member_since
+                  ? formatDate(profile.creator_member_since)
+                  : t("notAnOrgMember")
+              }
+            />
+            <ProfileFact
+              label={t("accountCreated")}
+              value={formatDate(profile.creator_account_created_at)}
+            />
+          </dl>
+
+          <div className="mt-4 border-t pt-3">
+            <TaskSignatureDetails
+              profile={profile}
+              promptSignature={promptSignature}
+              signatureNonce={signatureNonce}
+              formatDate={formatDate}
+              showSignerIdentity={!signerIsCreator}
+            />
+          </div>
+        </>
       )}
     </section>
   );
@@ -937,23 +915,19 @@ function TaskSignatureDetails({
 
   return (
     <>
-      <div className="mb-4 flex items-start gap-2">
-        <KeyRound className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-        <div className="min-w-0">
-          <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-            {t("taskSignature")}
-          </p>
-          {showSignerIdentity && (
-            <p className="mt-1 break-all text-sm font-semibold">
-              {profile.signer_email ?? t("noSigner")}
-            </p>
-          )}
-        </div>
+      <div className="mb-3 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm">
+        <span className="flex items-center gap-1.5 text-muted-foreground">
+          <KeyRound className="h-4 w-4 shrink-0" />
+          {t("taskSignature")}
+        </span>
+        {showSignerIdentity && (
+          <span className="break-all font-medium">{profile.signer_email ?? t("noSigner")}</span>
+        )}
       </div>
 
       {profile.signer_key_id ? (
         <>
-          <dl className="grid gap-3 text-sm sm:grid-cols-2">
+          <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-4">
             <ProfileFact label={t("keyId")} value={profile.signer_key_id} mono />
             <ProfileFact label={t("keyLabel")} value={profile.signer_key_label ?? t("noLabel")} />
             {showSignerIdentity && profile.signer_user_id && (
@@ -992,11 +966,12 @@ function TaskSignatureDetails({
           </dl>
 
           {(profile.signer_public_key || promptSignature || signatureNonce) && (
-            <details className="mt-4 rounded-md bg-muted">
-              <summary className="cursor-pointer px-3 py-2 text-xs font-medium">
+            <details className="group mt-3 rounded-lg border">
+              <summary className="flex cursor-pointer list-none items-center gap-1.5 px-3 py-2 text-xs font-medium marker:content-none">
+                <ChevronRight className="h-3.5 w-3.5 text-muted-foreground transition-transform group-open:rotate-90" />
                 {t("cryptographicDetails")}
               </summary>
-              <dl className="space-y-3 border-t px-3 py-3">
+              <dl className="space-y-2 border-t px-3 py-2.5">
                 {profile.signer_public_key && (
                   <ProfileFact label={t("publicKey")} value={profile.signer_public_key} mono />
                 )}
