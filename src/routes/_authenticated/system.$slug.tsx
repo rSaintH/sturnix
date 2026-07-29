@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { supabase } from "@/lib/supabase-browser";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
@@ -52,8 +52,9 @@ function SystemPage() {
   const { locale } = useLocale();
 
   // Painel acoplado (docked) de nova task. Persistente: fecha só no X ou ao
-  // trocar de aba/sistema. Fora do Cmd+K.
+  // clicar em uma área vazia fora dele. Fora do Cmd+K.
   const [composerOpen, setComposerOpen] = useState(false);
+  const composerRef = useRef<HTMLElement>(null);
 
   const setTab = (value: TaskStatus) => {
     // replace: mantém um único registro no histórico, então o "Voltar" do
@@ -61,10 +62,29 @@ function SystemPage() {
     navigate({ search: { tab: value }, replace: true });
   };
 
-  // Fecha o painel ao trocar de sistema ou de aba.
+  // Trocar o sistema invalida o destino do formulário; filtros de status não.
   useEffect(() => {
     setComposerOpen(false);
-  }, [slug, tab]);
+  }, [slug]);
+
+  // O painel é acoplado, não modal: um clique em espaço vazio o dispensa, mas
+  // controles, links e overlays interativos não podem apagar um rascunho.
+  useEffect(() => {
+    if (!composerOpen) return;
+
+    const closeOnBlankPointer = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Element) || composerRef.current?.contains(target)) return;
+
+      const interactive = target.closest(
+        "button, a, input, textarea, select, label, [role='button'], [role='dialog'], [role='menu'], [role='menuitem'], [role='listbox'], [contenteditable='true']",
+      );
+      if (!interactive) setComposerOpen(false);
+    };
+
+    document.addEventListener("pointerdown", closeOnBlankPointer);
+    return () => document.removeEventListener("pointerdown", closeOnBlankPointer);
+  }, [composerOpen]);
 
   const { data: system, isLoading: systemLoading } = useQuery({
     queryKey: ["system", activeOrg?.id, slug],
@@ -200,7 +220,7 @@ function SystemPage() {
               }}
             />
           )}
-          <Button onClick={() => setComposerOpen((v) => !v)}>
+          <Button onClick={() => setComposerOpen(true)}>
             <Plus className="mr-1 h-4 w-4" /> {t("newTask")}
           </Button>
         </div>
@@ -292,15 +312,17 @@ function SystemPage() {
         </Tabs>
 
         {composerOpen && (
-          <TaskComposerPanel
-            system={{
-              id: system.id,
-              slug: system.slug,
-              name: system.name,
-              require_signed_task: system.require_signed_task,
-            }}
-            onClose={() => setComposerOpen(false)}
-          />
+          <div ref={composerRef} className="min-w-0">
+            <TaskComposerPanel
+              system={{
+                id: system.id,
+                slug: system.slug,
+                name: system.name,
+                require_signed_task: system.require_signed_task,
+              }}
+              onClose={() => setComposerOpen(false)}
+            />
+          </div>
         )}
       </div>
     </div>
