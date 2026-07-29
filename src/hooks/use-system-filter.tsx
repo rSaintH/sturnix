@@ -1,40 +1,66 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { useOrg } from "@/hooks/use-org";
 
 // Filtro global de sistema, dirigido pelo seletor da topbar. Vale para as
 // páginas de escopo de sistema (activity, insights, deployments). `null` = todos.
-// Persistido em localStorage e resetado ao trocar de org.
+// Persistido por organização em localStorage. Cada org recupera seu último
+// filtro sem reaproveitar um slug que pertença a outra.
 
 type SystemFilterValue = {
   systemFilter: string | null; // slug do sistema, ou null p/ "todos"
   setSystemFilter: (slug: string | null) => void;
 };
 
-const STORAGE_KEY = "agentqueue.system_filter";
+const LEGACY_STORAGE_KEY = "agentqueue.system_filter";
+const storageKey = (orgId: string) => `${LEGACY_STORAGE_KEY}:${orgId}`;
 const SystemFilterContext = createContext<SystemFilterValue | null>(null);
 
 export function SystemFilterProvider({ children }: { children: React.ReactNode }) {
   const { activeOrg } = useOrg();
-  const [systemFilter, setFilter] = useState<string | null>(() => {
-    if (typeof window === "undefined") return null;
-    return window.localStorage.getItem(STORAGE_KEY);
-  });
+  const [filterState, setFilterState] = useState<{
+    orgId: string;
+    slug: string | null;
+  } | null>(null);
+  const activeOrgId = activeOrg?.id;
+  const systemFilter = filterState?.orgId === activeOrgId ? filterState.slug : null;
 
-  // Reseta o filtro ao trocar de organização (o slug é escopado à org).
-  const orgRef = useRef<string | undefined>(activeOrg?.id);
+  // A org é carregada assincronamente. Só lemos o cache depois de conhecê-la;
+  // assim a primeira transição undefined → org não apaga a preferência salva.
   useEffect(() => {
-    if (orgRef.current !== activeOrg?.id) {
-      orgRef.current = activeOrg?.id;
-      setFilter(null);
-      window.localStorage.removeItem(STORAGE_KEY);
+    if (!activeOrgId) {
+      setFilterState(null);
+      return;
     }
-  }, [activeOrg?.id]);
 
-  const setSystemFilter = useCallback((slug: string | null) => {
-    setFilter(slug);
-    if (slug) window.localStorage.setItem(STORAGE_KEY, slug);
-    else window.localStorage.removeItem(STORAGE_KEY);
-  }, []);
+    let stored: string | null = null;
+    try {
+      const scopedKey = storageKey(activeOrgId);
+      stored = window.localStorage.getItem(scopedKey);
+      const legacy = window.localStorage.getItem(LEGACY_STORAGE_KEY);
+      if (!stored && legacy) {
+        stored = legacy;
+        window.localStorage.setItem(scopedKey, legacy);
+      }
+      window.localStorage.removeItem(LEGACY_STORAGE_KEY);
+    } catch {
+      // Sem storage, o filtro segue válido apenas para a sessão atual.
+    }
+    setFilterState({ orgId: activeOrgId, slug: stored });
+  }, [activeOrgId]);
+
+  const setSystemFilter = useCallback(
+    (slug: string | null) => {
+      if (!activeOrgId) return;
+      setFilterState({ orgId: activeOrgId, slug });
+      try {
+        if (slug) window.localStorage.setItem(storageKey(activeOrgId), slug);
+        else window.localStorage.removeItem(storageKey(activeOrgId));
+      } catch {
+        // O estado React continua funcional quando storage está indisponível.
+      }
+    },
+    [activeOrgId],
+  );
 
   return (
     <SystemFilterContext.Provider value={{ systemFilter, setSystemFilter }}>
