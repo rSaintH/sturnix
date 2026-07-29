@@ -22,7 +22,8 @@ export function SystemFilterProvider({ children }: { children: React.ReactNode }
     slug: string | null;
   } | null>(null);
   const activeOrgId = activeOrg?.id;
-  const systemFilter = filterState?.orgId === activeOrgId ? filterState.slug : null;
+  const systemFilter =
+    filterState !== null && filterState.orgId === activeOrgId ? filterState.slug : null;
 
   // A org é carregada assincronamente. Só lemos o cache depois de conhecê-la;
   // assim a primeira transição undefined → org não apaga a preferência salva.
