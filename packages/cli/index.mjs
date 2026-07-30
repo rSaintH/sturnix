@@ -17,7 +17,7 @@ import { createInterface } from "node:readline/promises";
 import { Writable } from "node:stream";
 import { stdin, stdout } from "node:process";
 
-const DEFAULT_API_BASE = "https://udljbavgkwtikshrejei.supabase.co/functions/v1/agent-api";
+const DEFAULT_API_BASE = "https://sturnix.run/api";
 
 // ---------- style ----------
 const c = {

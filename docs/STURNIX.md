@@ -16,7 +16,7 @@ organization key from your global keyring and the project context from
 - Project context: `STURNIX_ORG_ID` and `STURNIX_SYSTEM_SLUG` in `.env.local`.
 - Every queue command prints JSON to stdout. Exit codes: 0 ok · 1 error ·
   3 conflict (409) · 4 not found (404).
-- Raw API (fallback): API_BASE https://udljbavgkwtikshrejei.supabase.co/functions/v1/agent-api, header X-API-Key: {QUEUE_KEY}.
+- Raw API (fallback): API_BASE https://sturnix.run/api, header X-API-Key: {QUEUE_KEY}.
 
 ### Workflow (mandatory, in this order)
 
