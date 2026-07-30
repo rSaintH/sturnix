@@ -15,6 +15,7 @@ export const activity = {
     prMerged: "teve o PR mergeado",
     prClosed: "teve o PR fechado sem merge",
     prOpened: "abriu o PR",
+    triggerFired: "deploy com falha criou a tarefa",
     event: "evento na tarefa",
   },
   en: {
@@ -32,6 +33,7 @@ export const activity = {
     prMerged: "got the PR merged",
     prClosed: "had the PR closed without merge",
     prOpened: "opened the PR",
+    triggerFired: "a failed deployment created the task",
     event: "task event",
   },
 } as const;

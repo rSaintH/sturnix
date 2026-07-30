@@ -9,6 +9,7 @@ import {
   GitPullRequest,
   RotateCcw,
   XCircle,
+  Zap,
 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { ptBR, enUS } from "date-fns/locale";
@@ -47,6 +48,7 @@ const MILESTONE_EVENTS = [
   "pr_merged",
   "pr_closed",
   "pr_opened",
+  "trigger_fired",
 ];
 
 function ActivityPage() {
@@ -187,6 +189,8 @@ function describe(
       return { icon: <GitMerge className="h-4 w-4 text-status-completed" />, label: t("prMerged") };
     case "pr_closed":
       return { icon: <XCircle className="h-4 w-4 text-muted-foreground" />, label: t("prClosed") };
+    case "trigger_fired":
+      return { icon: <Zap className="h-4 w-4 text-status-failed" />, label: t("triggerFired") };
     default:
       return { icon: <Bot className="h-4 w-4 text-muted-foreground" />, label: t("event") };
   }

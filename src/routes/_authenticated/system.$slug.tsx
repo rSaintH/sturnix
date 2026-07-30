@@ -9,6 +9,7 @@ import { Switch } from "@/components/ui/switch";
 import { RepoPicker } from "@/components/repo-picker";
 import { SystemFavicon } from "@/components/system-deployments";
 import { TaskComposerPanel } from "@/components/task-composer-panel";
+import { DeployFailureTriggerDialog } from "@/components/deploy-failure-trigger-dialog";
 import {
   Dialog,
   DialogContent,
@@ -19,7 +20,7 @@ import {
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusBadge, type TaskStatus } from "@/components/status-badge";
-import { Plus, Bot, Clock, Settings2, GitBranch } from "lucide-react";
+import { Plus, Bot, Clock, Settings2, GitBranch, Zap } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { ptBR, enUS } from "date-fns/locale";
 import { toast } from "sonner";
@@ -116,7 +117,7 @@ function SystemPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("tasks")
-        .select("id, title, status, priority, agent_name, created_at, pr_url")
+        .select("id, title, status, priority, agent_name, created_at, pr_url, trigger_id")
         .eq("org_id", activeOrg!.id)
         .eq("system_id", system!.id)
         .order("priority", { ascending: false })
@@ -182,6 +183,8 @@ function SystemPage() {
   }
 
   const filtered = (tasks ?? []).filter((t) => t.status === tab);
+  // A lista sombreia `t` com a tarefa do map; o rótulo é resolvido antes.
+  const autoLabel = t("triggerBadge");
 
   return (
     <div className="space-y-6">
@@ -211,6 +214,17 @@ function SystemPage() {
           )}
         </div>
         <div className="flex items-center gap-2">
+          {(activeRole === "admin" || activeRole === "owner") && (
+            <DeployFailureTriggerDialog
+              system={{
+                id: system.id,
+                name: system.name,
+                repo: system.repo,
+                require_signed_task: system.require_signed_task,
+              }}
+              orgId={activeOrg!.id}
+            />
+          )}
           {(activeRole === "admin" || activeRole === "owner") && (
             <SystemSettingsDialog
               system={system}
@@ -278,6 +292,12 @@ function SystemPage() {
                           {t.priority > 0 && (
                             <span className="rounded bg-muted px-1.5 py-0.5 text-xs font-medium">
                               P{t.priority}
+                            </span>
+                          )}
+                          {t.trigger_id && (
+                            <span className="flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">
+                              <Zap className="h-3 w-3" />
+                              {autoLabel}
                             </span>
                           )}
                           {t.pr_url && batchByPrUrl.has(t.pr_url) && (
