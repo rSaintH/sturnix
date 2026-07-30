@@ -10,7 +10,7 @@ import { sendTaskCompletionNotification } from "../_shared/task-notifications.ts
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const BUCKET = "task-attachments";
-const API_BASE = `${SUPABASE_URL}/functions/v1/agent-api`;
+const API_BASE = (Deno.env.get("PUBLIC_API_BASE") ?? "https://sturnix.run/api").replace(/\/+$/, "");
 const TRUSTED_KEYS_FILE = "sturnix.trusted-keys.json";
 
 const corsHeaders = {
