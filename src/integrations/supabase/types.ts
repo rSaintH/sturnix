@@ -456,6 +456,127 @@ export type Database = {
           },
         ];
       };
+      system_triggers: {
+        Row: {
+          created_at: string;
+          created_by: string;
+          enabled: boolean;
+          environments: string[] | null;
+          id: string;
+          kind: string;
+          org_id: string;
+          priority: number;
+          prompt_template: string;
+          requires_approval: boolean;
+          system_id: string;
+          title_template: string;
+          updated_at: string;
+        };
+        Insert: {
+          created_at?: string;
+          created_by: string;
+          enabled?: boolean;
+          environments?: string[] | null;
+          id?: string;
+          kind: string;
+          org_id: string;
+          priority?: number;
+          prompt_template: string;
+          requires_approval?: boolean;
+          system_id: string;
+          title_template: string;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          created_by?: string;
+          enabled?: boolean;
+          environments?: string[] | null;
+          id?: string;
+          kind?: string;
+          org_id?: string;
+          priority?: number;
+          prompt_template?: string;
+          requires_approval?: boolean;
+          system_id?: string;
+          title_template?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "system_triggers_org_id_fkey";
+            columns: ["org_id"];
+            isOneToOne: false;
+            referencedRelation: "orgs";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "system_triggers_system_id_fkey";
+            columns: ["system_id"];
+            isOneToOne: false;
+            referencedRelation: "systems";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      trigger_firings: {
+        Row: {
+          created_at: string;
+          dedupe_key: string;
+          detail: Json | null;
+          id: string;
+          org_id: string;
+          reason: string | null;
+          status: string;
+          task_id: string | null;
+          trigger_id: string;
+        };
+        Insert: {
+          created_at?: string;
+          dedupe_key: string;
+          detail?: Json | null;
+          id?: string;
+          org_id: string;
+          reason?: string | null;
+          status: string;
+          task_id?: string | null;
+          trigger_id: string;
+        };
+        Update: {
+          created_at?: string;
+          dedupe_key?: string;
+          detail?: Json | null;
+          id?: string;
+          org_id?: string;
+          reason?: string | null;
+          status?: string;
+          task_id?: string | null;
+          trigger_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "trigger_firings_org_id_fkey";
+            columns: ["org_id"];
+            isOneToOne: false;
+            referencedRelation: "orgs";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "trigger_firings_task_id_fkey";
+            columns: ["task_id"];
+            isOneToOne: false;
+            referencedRelation: "tasks";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "trigger_firings_trigger_id_fkey";
+            columns: ["trigger_id"];
+            isOneToOne: false;
+            referencedRelation: "system_triggers";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       task_attachments: {
         Row: {
           created_at: string;
@@ -575,6 +696,7 @@ export type Database = {
           system_id: string;
           title: string;
           tokens_used: number | null;
+          trigger_id: string | null;
           user_id: string;
         };
         Insert: {
@@ -606,6 +728,7 @@ export type Database = {
           system_id: string;
           title: string;
           tokens_used?: number | null;
+          trigger_id?: string | null;
           user_id: string;
         };
         Update: {
@@ -637,9 +760,17 @@ export type Database = {
           system_id?: string;
           title?: string;
           tokens_used?: number | null;
+          trigger_id?: string | null;
           user_id?: string;
         };
         Relationships: [
+          {
+            foreignKeyName: "tasks_trigger_id_fkey";
+            columns: ["trigger_id"];
+            isOneToOne: false;
+            referencedRelation: "system_triggers";
+            referencedColumns: ["id"];
+          },
           {
             foreignKeyName: "tasks_org_id_fkey";
             columns: ["org_id"];

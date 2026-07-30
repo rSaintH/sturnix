@@ -30,6 +30,37 @@ export const system = {
     requireSignedHelp:
       "O CLI recusa tarefas sem assinatura válida (verificada contra as chaves fixadas no repo). Protege contra prompt adulterado.",
     save: "Salvar",
+    triggersButton: "Automações",
+    triggerTitle: "Automações — {{name}}",
+    triggerIntro:
+      "Quando a Vercel reporta um deploy com falha neste repositório, o Sturnix cria a tarefa de correção sozinho — ninguém precisa digitar.",
+    triggerBadge: "auto",
+    triggerNoRepoWarn:
+      "Este sistema não tem repositório configurado. O webhook casa o deploy pelo repo, então o trigger nunca dispara até você definir um.",
+    triggerEnabled: "Deploy com falha cria tarefa",
+    triggerEnabledHelp: "Dispara em deployment_status com estado failure ou error.",
+    triggerApproval: "Exigir aprovação",
+    triggerApprovalHelp: 'A tarefa nasce em "Aguardando aprovação"; um admin libera para a fila.',
+    triggerApprovalWarn:
+      "Sem aprovação, a tarefa entra direto na fila e um agente pode claimar antes de qualquer pessoa ler o prompt gerado.",
+    triggerUnsigned:
+      "Tarefa criada por automação nasce sem assinatura: a chave privada nunca sai do browser do autor, então o servidor não pode assinar por ele.",
+    triggerSignedBlocked:
+      "Este sistema exige tarefa assinada. Tarefas de automação nascem sem assinatura, então o claim vai recusar com signature_required — desligue a exigência neste sistema ou não conte com este trigger.",
+    triggerEnvironments: "Ambientes",
+    triggerEnvironmentsHelp: "Separados por vírgula. Vazio = todos os ambientes.",
+    triggerPriority: "Prioridade",
+    triggerPriorityHelp: "0 a 9. Maior sai primeiro da fila.",
+    triggerPriorityError: "Prioridade deve ser um inteiro entre 0 e 9.",
+    triggerTitleTemplate: "Título da tarefa",
+    triggerPromptTemplate: "Prompt da tarefa",
+    triggerVariables: "Variáveis:",
+    triggerHistory: "Últimos disparos",
+    triggerFiringCreated: "Tarefa criada",
+    triggerFiringTask: "Ver tarefa",
+    triggerSaved: "Automação salva",
+    triggerRemove: "Remover automação",
+    triggerRemoved: "Automação removida",
   },
   en: {
     breadcrumbSystems: "Systems",
@@ -62,5 +93,37 @@ export const system = {
     requireSignedHelp:
       "The CLI refuses tasks without a valid signature (verified against the keys pinned in the repo). Protects against a tampered prompt.",
     save: "Save",
+    triggersButton: "Automations",
+    triggerTitle: "Automations — {{name}}",
+    triggerIntro:
+      "When Vercel reports a failed deployment for this repository, Sturnix creates the fix task by itself — nobody has to type it.",
+    triggerBadge: "auto",
+    triggerNoRepoWarn:
+      "This system has no repository configured. The webhook matches deployments by repo, so the trigger never fires until you set one.",
+    triggerEnabled: "Failed deployment creates a task",
+    triggerEnabledHelp: "Fires on deployment_status with state failure or error.",
+    triggerApproval: "Require approval",
+    triggerApprovalHelp:
+      'The task starts as "Awaiting approval"; an admin releases it to the queue.',
+    triggerApprovalWarn:
+      "Without approval the task goes straight to the queue and an agent may claim it before anyone reads the generated prompt.",
+    triggerUnsigned:
+      "Automation-created tasks are unsigned: the signing private key never leaves the author's browser, so the server cannot sign on their behalf.",
+    triggerSignedBlocked:
+      "This system requires signed tasks. Automation tasks are unsigned, so the claim will be refused with signature_required — turn the requirement off for this system or do not rely on this trigger.",
+    triggerEnvironments: "Environments",
+    triggerEnvironmentsHelp: "Comma separated. Empty = every environment.",
+    triggerPriority: "Priority",
+    triggerPriorityHelp: "0 to 9. Higher leaves the queue first.",
+    triggerPriorityError: "Priority must be an integer between 0 and 9.",
+    triggerTitleTemplate: "Task title",
+    triggerPromptTemplate: "Task prompt",
+    triggerVariables: "Variables:",
+    triggerHistory: "Recent firings",
+    triggerFiringCreated: "Task created",
+    triggerFiringTask: "Open task",
+    triggerSaved: "Automation saved",
+    triggerRemove: "Remove automation",
+    triggerRemoved: "Automation removed",
   },
 } as const;

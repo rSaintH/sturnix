@@ -6,6 +6,9 @@
 // pull_request closed sem merge → todas voltam para 'pending' (fila).
 // Uma PR pode fechar várias tarefas (várias tasks, um único commit/PR).
 // Idempotente por (task_id, X-GitHub-Delivery) em task_events.
+// deployment_status failure/error → dispara o trigger 'deployment_failed' do
+// sistema, que cria a tarefa de correção. Idempotente por
+// (trigger_id, dedupe_key) em trigger_firings.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { sendTaskCompletionNotification } from "../_shared/task-notifications.ts";
@@ -71,6 +74,173 @@ async function verifySignature(
     if (timingSafeEqual(await hmacHex(secret, rawBody), signature)) return true;
   }
   return false;
+}
+
+const FAILED_DEPLOYMENT_STATES = new Set(["failure", "error"]);
+
+function renderTemplate(template: string, vars: Record<string, string>) {
+  return template.replace(/\{\{(\w+)\}\}/g, (_, key: string) => vars[key] ?? "");
+}
+
+type DeploymentTriggerContext = {
+  orgId: string;
+  systemIds: string[];
+  repoFullName: string;
+  delivery: string;
+  deploymentId: string;
+  state: string;
+  environment: string | null;
+  commitSha: string | null;
+  gitRef: string | null;
+  description: string | null;
+  logUrl: string | null;
+  environmentUrl: string | null;
+};
+
+// Cria a tarefa de correção para cada sistema do repositório que tenha o trigger
+// ligado. A tarefa nasce SEM assinatura: a chave privada de assinatura nunca sai
+// do browser do autor (docs/PROMPT-SIGNING.md), então o servidor não pode
+// assinar por ele. Em sistemas com require_signed_task o claim recusa, o que é o
+// comportamento correto; a aprovação humana é o controle desse fluxo.
+async function fireDeploymentFailureTriggers(
+  sb: ReturnType<typeof admin>,
+  ctx: DeploymentTriggerContext,
+) {
+  const { data: triggers, error } = await sb
+    .from("system_triggers")
+    .select(
+      "id, system_id, environments, title_template, prompt_template, priority, created_by, systems(name, slug)",
+    )
+    .eq("org_id", ctx.orgId)
+    .eq("kind", "deployment_failed")
+    .eq("enabled", true)
+    .in("system_id", ctx.systemIds);
+  if (error) {
+    console.error("trigger lookup failed", { reason: error.message });
+    return { fired: 0 };
+  }
+  if (!triggers?.length) return { fired: 0 };
+
+  const dedupeKey = `deployment:${ctx.deploymentId}`;
+  let fired = 0;
+
+  for (const trigger of triggers) {
+    const environments = (trigger.environments as string[] | null) ?? null;
+    if (environments?.length) {
+      const current = (ctx.environment ?? "").toLowerCase();
+      if (!environments.some((value) => value.toLowerCase() === current)) continue;
+    }
+
+    // A linha de firing é o lock: a mesma entrega (ou um segundo status do mesmo
+    // deployment) colide na unique e não cria uma segunda tarefa.
+    const { data: firing, error: firingError } = await sb
+      .from("trigger_firings")
+      .insert({
+        org_id: ctx.orgId,
+        trigger_id: trigger.id,
+        dedupe_key: dedupeKey,
+        status: "created",
+        detail: {
+          github_delivery: ctx.delivery,
+          repo: ctx.repoFullName,
+          state: ctx.state,
+          environment: ctx.environment,
+          commit_sha: ctx.commitSha,
+          log_url: ctx.logUrl,
+        },
+      })
+      .select("id")
+      .single();
+    if (firingError) {
+      // 23505 = unique_violation → deployment já processado por este trigger.
+      if (firingError.code !== "23505") {
+        console.error("trigger firing insert failed", { reason: firingError.message });
+      }
+      continue;
+    }
+
+    const failFiring = async (reason: string) => {
+      await sb.from("trigger_firings").update({ status: "skipped", reason }).eq("id", firing.id);
+    };
+
+    // O dono da tarefa recebe o email de conclusão e responde por ela na org.
+    // Se saiu da organização, o trigger para em vez de gerar tarefa órfã.
+    const { data: member } = await sb
+      .from("org_members")
+      .select("user_id")
+      .eq("org_id", ctx.orgId)
+      .eq("user_id", trigger.created_by)
+      .maybeSingle();
+    if (!member) {
+      await failFiring("trigger_owner_not_org_member");
+      continue;
+    }
+
+    const system = trigger.systems as { name?: string; slug?: string } | null;
+    const vars: Record<string, string> = {
+      repo: ctx.repoFullName,
+      system: system?.name ?? system?.slug ?? "",
+      state: ctx.state,
+      environment: ctx.environment ?? "unknown",
+      commit_sha: ctx.commitSha ?? "",
+      short_sha: (ctx.commitSha ?? "").slice(0, 7),
+      git_ref: ctx.gitRef ?? "",
+      description: ctx.description ?? "",
+      log_url: ctx.logUrl ?? "",
+      environment_url: ctx.environmentUrl ?? "",
+    };
+
+    const title = renderTemplate(trigger.title_template, vars).trim().slice(0, 200);
+    const prompt = renderTemplate(trigger.prompt_template, vars).trim();
+    if (!title || !prompt) {
+      await failFiring("empty_rendered_template");
+      continue;
+    }
+
+    // O status inicial vem de system_triggers.requires_approval, aplicado pelo
+    // trigger set_task_initial_access_rules no banco.
+    const { data: task, error: taskError } = await sb
+      .from("tasks")
+      .insert({
+        org_id: ctx.orgId,
+        system_id: trigger.system_id,
+        user_id: trigger.created_by,
+        trigger_id: trigger.id,
+        title,
+        prompt,
+        priority: trigger.priority ?? 0,
+      })
+      .select("id, status")
+      .single();
+    if (taskError) {
+      await sb
+        .from("trigger_firings")
+        .update({ status: "error", reason: taskError.message.slice(0, 300) })
+        .eq("id", firing.id);
+      console.error("trigger task insert failed", { reason: taskError.message });
+      continue;
+    }
+
+    await sb.from("trigger_firings").update({ task_id: task.id }).eq("id", firing.id);
+    await sb.from("task_events").insert({
+      task_id: task.id,
+      event: "trigger_fired",
+      detail: {
+        trigger_id: trigger.id,
+        kind: "deployment_failed",
+        repo: ctx.repoFullName,
+        state: ctx.state,
+        environment: ctx.environment,
+        commit_sha: ctx.commitSha,
+        log_url: ctx.logUrl,
+        initial_status: task.status,
+      },
+      github_delivery: ctx.delivery,
+    });
+    fired += 1;
+  }
+
+  return { fired };
 }
 
 Deno.serve(async (req) => {
@@ -210,7 +380,27 @@ Deno.serve(async (req) => {
       .from("system_deployments")
       .upsert(rows, { onConflict: "system_id,github_deployment_id" });
     if (error) return json({ error: error.message }, 500);
-    return json({ ok: true, deployments_updated: rows.length });
+
+    let triggered = 0;
+    if (FAILED_DEPLOYMENT_STATES.has(status.state)) {
+      const result = await fireDeploymentFailureTriggers(sb, {
+        orgId,
+        systemIds: systems.map((system) => system.id as string),
+        repoFullName,
+        delivery,
+        deploymentId: String(deployment.id),
+        state: status.state,
+        environment: status.environment ?? deployment.environment ?? null,
+        commitSha: deployment.sha ?? null,
+        gitRef: deployment.ref ?? null,
+        description: status.description ?? deployment.description ?? null,
+        logUrl: status.log_url ?? null,
+        environmentUrl: status.environment_url ?? null,
+      });
+      triggered = result.fired;
+    }
+
+    return json({ ok: true, deployments_updated: rows.length, tasks_created: triggered });
   }
 
   if (event !== "pull_request") return json({ ok: true, ignored: event });

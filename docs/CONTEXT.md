@@ -119,6 +119,14 @@ is inherited from its task.
 - `system_deployments` — cache of Vercel deployments discovered through the
   GitHub Deployments API. `systems.repo` determines the link. Clients can only
   read it; `github-app` and `github-webhook` write with the service role.
+- `system_triggers` — rules that create tasks without a person typing them. One
+  row per `(system_id, kind)`; the only kind today is `deployment_failed`.
+  Columns: `enabled`, `environments` (NULL = all), `title_template`,
+  `prompt_template`, `priority`, `requires_approval`, and `created_by` (the
+  member who owns the generated tasks). Admins manage it; members read it.
+- `trigger_firings` — one row per `(trigger_id, dedupe_key)`, both the history
+  and the idempotency lock for trigger execution. Written only by the service
+  role.
 
 ### RLS
 
@@ -161,14 +169,47 @@ in_progress ──fail──▶ failed        in_progress ──release──▶
   `(task_id, github_delivery)` in `task_events`. Only group tasks from the same
   system/repository.
 
+### Triggers: tasks the platform creates by itself
+
+A queue that only fills when a person types is idle by default. Triggers close
+that gap: an event that already reaches the database becomes a task.
+
+- `github-webhook` handles `deployment_status`. When the state is `failure` or
+  `error`, it looks up the enabled `deployment_failed` trigger of every system
+  whose `repo` matches the payload, renders `title_template` and
+  `prompt_template` (variables `{{repo}}`, `{{system}}`, `{{environment}}`,
+  `{{state}}`, `{{commit_sha}}`, `{{short_sha}}`, `{{git_ref}}`,
+  `{{description}}`, `{{log_url}}`, `{{environment_url}}`), and inserts the task
+  owned by `system_triggers.created_by`.
+- Idempotency: the `trigger_firings` row is inserted first and acts as the lock.
+  `dedupe_key` is `deployment:{github_deployment_id}`, so a redelivery or a
+  second failing status for the same deployment cannot create a second task.
+  A firing that cannot produce a task records `skipped`/`error` plus the reason
+  (for example `trigger_owner_not_org_member`).
+- `tasks.trigger_id` records the provenance. It is immutable from the Data API:
+  an authenticated insert has it forced to NULL and an authenticated update
+  keeps the old value, so a human task can never be relabeled as machine-made,
+  and vice versa.
+- Initial status comes from the trigger, not from the creator's role:
+  `requires_approval` (default true) starts the task in `awaiting_approval`, and
+  an admin releases it with `approve_task`.
+- **Trigger tasks are unsigned, by design.** The signing private key never
+  leaves the author's browser, so the server holds no key and cannot sign one
+  (see [PROMPT-SIGNING.md](PROMPT-SIGNING.md)). A system with
+  `require_signed_task = true` therefore refuses the claim with
+  `signature_required`. That is the correct outcome; human approval is the
+  control for this flow. Never add a signing key to the Edge Function secrets —
+  that would let a compromised backend sign any prompt for a key pinned in every
+  repository.
+
 ## 7. Edge Functions
 
-| Function         | Authentication                                 | Purpose                                                                                            |
-| ---------------- | ---------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `agent-api`      | `X-API-Key` header (`aq_...`)                  | Organization-scoped agent API; emails the creator when an agent finishes                           |
-| `github-webhook` | HMAC `X-Hub-Signature-256`                     | Handles `pull_request`, `installation`, and `deployment_status`; transitions tasks and deployments |
-| `github-app`     | GitHub redirects or Supabase JWT for actions   | Manifest creation, `/setup`, repository listing, and deployment sync                               |
-| `org-domain`     | Supabase JWT (org admin) or verification token | Verifies domain ownership by email: `send_challenge` and `GET /verify?token=`                      |
+| Function         | Authentication                                 | Purpose                                                                                                                                    |
+| ---------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `agent-api`      | `X-API-Key` header (`aq_...`)                  | Organization-scoped agent API; emails the creator when an agent finishes                                                                   |
+| `github-webhook` | HMAC `X-Hub-Signature-256`                     | Handles `pull_request`, `installation`, and `deployment_status`; transitions tasks and deployments, and fires `deployment_failed` triggers |
+| `github-app`     | GitHub redirects or Supabase JWT for actions   | Manifest creation, `/setup`, repository listing, and deployment sync                                                                       |
+| `org-domain`     | Supabase JWT (org admin) or verification token | Verifies domain ownership by email: `send_challenge` and `GET /verify?token=`                                                              |
 
 Stable `agent-api` endpoints:
 
