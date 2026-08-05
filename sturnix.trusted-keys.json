@@ -6,6 +6,12 @@
       "public_key": "MCowBQYDK2VwAyEA/W7C9in6EE6xgOJYi+ENyjpckJpcEnngcQXoVQIJWtI=",
       "label": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)",
       "email": "rafael.cardona@giacomoni.com.br"
+    },
+    {
+      "key_id": "c5d4b86604e90e32e5989efcbc1da6ab",
+      "public_key": "MCowBQYDK2VwAyEAUO9ipNhmihg17/MNYKCrh7+OV2ArMjYBpvJ+zIa8pIs=",
+      "label": "samsung SM-A175F",
+      "email": "rafael.cardona@giacomoni.com.br"
     }
   ],
   "untrusted": [
