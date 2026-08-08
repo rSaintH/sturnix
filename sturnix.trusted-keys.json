@@ -2,6 +2,12 @@
   "version": 1,
   "keys": [
     {
+      "key_id": "430ecf0d0be969503b1141280a56e5ed",
+      "public_key": "MCowBQYDK2VwAyEAJ9VAoR/ShBFRdCWZb/ipfd0zI1xSLVsNm0zjwzfezKY=",
+      "label": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)",
+      "email": "rcardonash@gmail.com"
+    },
+    {
       "key_id": "7601961982c0d2ca3f927ee3f81f0caa",
       "public_key": "MCowBQYDK2VwAyEA/W7C9in6EE6xgOJYi+ENyjpckJpcEnngcQXoVQIJWtI=",
       "label": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)",
@@ -11,6 +17,12 @@
       "key_id": "c5d4b86604e90e32e5989efcbc1da6ab",
       "public_key": "MCowBQYDK2VwAyEAUO9ipNhmihg17/MNYKCrh7+OV2ArMjYBpvJ+zIa8pIs=",
       "label": "samsung SM-A175F",
+      "email": "rafael.cardona@giacomoni.com.br"
+    },
+    {
+      "key_id": "df1a4a221f03ba6f13fdbc54d0971cbf",
+      "public_key": "MCowBQYDK2VwAyEAWD5Iu335FzcDKQzJMS4ZepziTjljuCc1ZDOfD23Ngm4=",
+      "label": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)",
       "email": "rafael.cardona@giacomoni.com.br"
     }
   ],
