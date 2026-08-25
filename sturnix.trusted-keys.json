@@ -14,10 +14,22 @@
       "email": "rafael.cardona@giacomoni.com.br"
     },
     {
+      "key_id": "97978944e963def27e34ee48d2139853",
+      "public_key": "MCowBQYDK2VwAyEAg2H3Jhprjb5OYjJvZ5PqZE7PdfR3/Xbfos2Slxz9jjI=",
+      "label": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)",
+      "email": "rafael.cardona@giacomoni.com.br"
+    },
+    {
       "key_id": "c5d4b86604e90e32e5989efcbc1da6ab",
       "public_key": "MCowBQYDK2VwAyEAUO9ipNhmihg17/MNYKCrh7+OV2ArMjYBpvJ+zIa8pIs=",
       "label": "samsung SM-A175F",
       "email": "rafael.cardona@giacomoni.com.br"
+    },
+    {
+      "key_id": "d10f21ae541d29a8d0eb2d03d3f42e91",
+      "public_key": "MCowBQYDK2VwAyEAi9iJ6POq7ioIirjvRDsQHo6IKMWTrQYlaGpdzeYqOkw=",
+      "label": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)",
+      "email": "rcardonash@gmail.com"
     },
     {
       "key_id": "df1a4a221f03ba6f13fdbc54d0971cbf",
