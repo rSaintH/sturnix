@@ -294,16 +294,7 @@ function LandingPage({ locale }: { locale: "pt" | "en" }) {
                     {"  "}
                     {t("termAgents")}
                   </span>
-                  <span className="sx-term__l sx-term__l--saida">
-                    <b>.env.local</b>
-                    {"  "}
-                    {t("termEnv")}
-                  </span>
-                  <span className="sx-term__l sx-term__l--saida">
-                    <b>.sturnix/config.json</b>
-                    {"  "}
-                    {t("termConfig")}
-                  </span>
+                  <span className="sx-term__l sx-term__l--saida">{t("termConfig")}</span>
                   <span className="sx-term__l sx-term__l--vazia" />
                   <span className="sx-term__l sx-term__l--cmd">npx sturnix@latest sync</span>
                   <span className="sx-term__l sx-term__l--saida">{t("termSync")}</span>

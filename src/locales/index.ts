@@ -22,6 +22,7 @@ import { org } from "./org";
 import { system } from "./system";
 import { task } from "./task";
 import { route } from "./route";
+import { legal } from "./legal";
 
 const namespaces = {
   activity,
@@ -48,6 +49,7 @@ const namespaces = {
   system,
   task,
   route,
+  legal,
 } as const;
 
 export type Namespace = keyof typeof namespaces;

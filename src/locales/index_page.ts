@@ -36,10 +36,10 @@ export const index = {
       "Cada repositório é um sistema. A tarefa nasce nele e pode exigir PR para ser concluída.",
     step1Title: "Cria a tarefa na web.",
     step1Note:
-      "Com prompt e, se precisar, arquivos de entrada. Pela API, o mesmo ciclo responde em `POST /tasks/:id/claim`, `complete`, `fail` e `release`.",
+      "Com prompt e, se precisar, arquivos de entrada. O mesmo ciclo também funciona pela API: pegar, concluir, marcar como falha ou devolver a tarefa.",
     step2Title: "O agente faz o *claim.*",
     step2Note:
-      "Atômico: se dois agentes tentam a mesma tarefa, só um leva e o outro recebe `409`. Em andamento, a tarefa pode falhar ou ser liberada de volta para a fila.",
+      "Atômico: se dois agentes tentam a mesma tarefa, só um leva e o outro é recusado. Em andamento, a tarefa pode falhar ou ser liberada de volta para a fila.",
     step3Title: "Abre o PR.",
     step3Note:
       "O agente sobe o patch do diff como anexo e conclui com o link do PR: a tarefa passa a em revisão. Várias tarefas podem ir no mesmo PR.",
@@ -49,12 +49,11 @@ export const index = {
 
     cliTitle: "Dois comandos no repositório.",
     cliLead:
-      "O `init` escreve o fluxo que o agente segue e fixa o repositório numa organização. Rodar de novo só troca o que está entre `<!-- sturnix:start -->` e `<!-- sturnix:end -->`.",
-    termLogin: "chave aq_… guardada no keyring (chmod 600)",
+      "O `init` escreve o fluxo que o agente segue e liga o repositório a uma organização. Rodar de novo só atualiza o trecho do Sturnix, sem mexer no resto dos arquivos.",
+    termLogin: "chave da fila guardada só na sua máquina",
     termDocs: "fluxo do agente: claim → executa → patch → complete",
     termAgents: "bloco curto apontando para docs/STURNIX.md",
-    termEnv: "STURNIX_ORG_ID e STURNIX_SYSTEM_SLUG, sem a chave",
-    termConfig: "repositório fixado na organização",
+    termConfig: "repositório ligado à organização",
     termSync: "documentos gerenciados atualizados com a versão do servidor",
     cliRuns: "O que o agente roda",
     cmdSystems: "sistemas da organização",
@@ -63,16 +62,15 @@ export const index = {
     cmdPull: "baixa prompt e anexos",
     cmdOutput: "sobe o patch (até 20 MB)",
     cmdComplete: "conclui, com o link do PR",
-    cliNote:
-      "Pacote {{npm}}. A chave da fila é gerada na página API Keys e vai no header `X-API-Key` para `https://sturnix.run/api`.",
+    cliNote: "Pacote {{npm}}. A chave da fila é gerada na página API Keys do painel.",
     cliNpm: "sturnix no npm",
 
     signTitle: "A chave privada nunca sai do *navegador.*",
     signLead:
       "O agente executa exatamente o prompt que o autor assinou, mesmo com servidor ou banco comprometidos.",
     sign1:
-      "**A tarefa é assinada no navegador de quem a escreveu, com Ed25519.** A chave é WebCrypto não exportável, guardada no IndexedDB.",
-    sign2: "**A chave pública fica fixada no repositório**, em `sturnix.trusted-keys.json`.",
+      "**A tarefa é assinada no navegador de quem a escreveu, com Ed25519.** A chave não pode ser copiada e fica guardada no próprio navegador.",
+    sign2: "**A chave pública fica registrada no próprio repositório.**",
     sign3:
       "**API e CLI verificam a assinatura antes e durante o claim.** Se falhar, o prompt não é mostrado ao agente.",
     sign4: "**Adicionar, trocar ou revogar uma chave exige 2FA.**",
@@ -80,10 +78,9 @@ export const index = {
     platTitle: "O que mais fica no lugar.",
     platLead: "Deploys, organizações e o registro de cada execução, na mesma tela da fila.",
     deploysTitle: "Deploys",
-    deploys1:
-      "Os deploys da Vercel de cada sistema aparecem no Sturnix, lidos pela API de Deployments do GitHub.",
+    deploys1: "Os deploys da Vercel de cada sistema aparecem no Sturnix, lidos pelo GitHub.",
     deploys2:
-      "Deploy que falha vira tarefa, com repo, ambiente, commit e link do log. Ela nasce `aguardando aprovação` até um admin liberar, e um mesmo deploy nunca gera duas.",
+      "Deploy que falha vira tarefa, com repo, ambiente, commit e link do log. Ela nasce aguardando aprovação até um admin liberar, e um mesmo deploy nunca gera duas.",
     orgsTitle: "Organizações",
     orgs1:
       "Tudo pertence a uma organização, e uma pessoa pode estar em várias. Convite por e-mail ou por link; domínio verificado deixa entrar quem confirmou o e-mail dele.",
@@ -141,10 +138,10 @@ export const index = {
       "Each repository is a system. A task is born inside one and can require a PR to be completed.",
     step1Title: "Create the task on the web.",
     step1Note:
-      "With a prompt and, if needed, input files. Through the API, the same cycle lives at `POST /tasks/:id/claim`, `complete`, `fail` and `release`.",
+      "With a prompt and, if needed, input files. The same cycle also works through the API: claim, complete, mark as failed or release the task.",
     step2Title: "The agent *claims* it.",
     step2Note:
-      "Atomic: if two agents try the same task, only one gets it and the other receives a `409`. While in progress, a task can fail or be released back to the queue.",
+      "Atomic: if two agents try the same task, only one gets it and the other is turned away. While in progress, a task can fail or be released back to the queue.",
     step3Title: "It opens the PR.",
     step3Note:
       "The agent uploads the diff as a patch attachment and completes with the PR link: the task moves to in review. Several tasks can share one PR.",
@@ -154,12 +151,11 @@ export const index = {
 
     cliTitle: "Two commands in the repository.",
     cliLead:
-      "`init` writes the flow the agent follows and pins the repository to an organization. Running it again only replaces what sits between `<!-- sturnix:start -->` and `<!-- sturnix:end -->`.",
-    termLogin: "aq_… key stored in the keyring (chmod 600)",
+      "`init` writes the flow the agent follows and links the repository to an organization. Running it again only updates the Sturnix section, leaving the rest of the files alone.",
+    termLogin: "queue key stored only on your machine",
     termDocs: "the agent flow: claim → run → patch → complete",
     termAgents: "a short block pointing to docs/STURNIX.md",
-    termEnv: "STURNIX_ORG_ID and STURNIX_SYSTEM_SLUG, without the key",
-    termConfig: "repository pinned to the organization",
+    termConfig: "repository linked to the organization",
     termSync: "managed documents updated to the server version",
     cliRuns: "What the agent runs",
     cmdSystems: "the organization's systems",
@@ -168,16 +164,15 @@ export const index = {
     cmdPull: "pulls the prompt and attachments",
     cmdOutput: "uploads the patch (up to 20 MB)",
     cmdComplete: "completes, with the PR link",
-    cliNote:
-      "The {{npm}}. The queue key is generated on the API Keys page and travels in the `X-API-Key` header to `https://sturnix.run/api`.",
+    cliNote: "The {{npm}}. The queue key is generated on the API Keys page of the dashboard.",
     cliNpm: "sturnix package on npm",
 
     signTitle: "The private key never leaves the *browser.*",
     signLead:
       "The agent runs exactly the prompt the author signed, even if the server or the database is compromised.",
     sign1:
-      "**The task is signed in the browser of whoever wrote it, with Ed25519.** The key is a non-exportable WebCrypto key stored in IndexedDB.",
-    sign2: "**The public key is pinned in the repository**, in `sturnix.trusted-keys.json`.",
+      "**The task is signed in the browser of whoever wrote it, with Ed25519.** The key cannot be copied out and stays in the browser itself.",
+    sign2: "**The public key is registered in the repository itself.**",
     sign3:
       "**The API and the CLI verify the signature before and during the claim.** If it fails, the prompt is never shown to the agent.",
     sign4: "**Adding, rotating or revoking a key requires 2FA.**",
@@ -186,10 +181,9 @@ export const index = {
     platLead:
       "Deploys, organizations and the record of every run, on the same screen as the queue.",
     deploysTitle: "Deploys",
-    deploys1:
-      "Each system's Vercel deploys show up in Sturnix, read from GitHub's Deployments API.",
+    deploys1: "Each system's Vercel deploys show up in Sturnix, read through GitHub.",
     deploys2:
-      "A failed deploy becomes a task, with repo, environment, commit and log link. It is born `awaiting approval` until an admin releases it, and the same deploy never creates two.",
+      "A failed deploy becomes a task, with repo, environment, commit and log link. It is born awaiting approval until an admin releases it, and the same deploy never creates two.",
     orgsTitle: "Organizations",
     orgs1:
       "Everything belongs to an organization, and one person can be in several. Invites by email or link; a verified domain lets in anyone who confirmed an email on it.",
