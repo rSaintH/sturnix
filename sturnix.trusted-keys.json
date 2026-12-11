@@ -14,6 +14,12 @@
       "email": "rcardonash@gmail.com"
     },
     {
+      "key_id": "731e451cb32febde68b9fc336f1c2ccb",
+      "public_key": "MCowBQYDK2VwAyEAUivr6P7cwXr5vdFjyt7sRBV7eYlX2JS+RKd+jOTEiUE=",
+      "label": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)",
+      "email": "thiago.braun@giacomoni.com.br"
+    },
+    {
       "key_id": "7601961982c0d2ca3f927ee3f81f0caa",
       "public_key": "MCowBQYDK2VwAyEA/W7C9in6EE6xgOJYi+ENyjpckJpcEnngcQXoVQIJWtI=",
       "label": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)",
