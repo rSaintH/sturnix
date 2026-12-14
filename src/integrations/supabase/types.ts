@@ -672,6 +672,7 @@ export type Database = {
           base_commit_sha: string | null;
           branch: string | null;
           completion_notification_mode: string;
+          created_by_api_key_id: string | null;
           prompt_sig: string | null;
           signer_key_id: string | null;
           sig_nonce: string | null;
@@ -704,6 +705,7 @@ export type Database = {
           base_commit_sha?: string | null;
           branch?: string | null;
           completion_notification_mode?: string;
+          created_by_api_key_id?: string | null;
           prompt_sig?: string | null;
           signer_key_id?: string | null;
           sig_nonce?: string | null;
@@ -736,6 +738,7 @@ export type Database = {
           base_commit_sha?: string | null;
           branch?: string | null;
           completion_notification_mode?: string;
+          created_by_api_key_id?: string | null;
           prompt_sig?: string | null;
           signer_key_id?: string | null;
           sig_nonce?: string | null;

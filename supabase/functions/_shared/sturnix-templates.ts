@@ -214,6 +214,23 @@ ${configBullet}
    the user asks: parallelism, and bundling several tasks into a single PR (step 5 —
    claim all, one branch, one PR, complete each with the same --pr-url/--branch).
 
+### Creating and removing tasks
+
+Only when the user asks you to queue work (or to clean up the queue):
+
+\`\`\`bash
+sturnix create --title "Short imperative title" --prompt-file task.md [--priority 0-10]
+sturnix delete {TASK_ID}
+\`\`\`
+
+- \`create\` uses this project's system (or \`--system {SLUG}\`). The task is born
+  \`awaiting_approval\`: it does NOT enter the queue until a human opens the
+  \`review_url\` from the output and clicks "Sign and approve". Give the user that
+  link; never claim, approve or sign it yourself.
+- Write a self-contained prompt: another agent will execute it without this chat.
+- \`delete\` only works on tasks that have not started (awaiting_approval or
+  pending). Confirm with the user before deleting a task you did not create.
+
 ### Rules
 
 - NEVER mark complete without having actually finished the task.

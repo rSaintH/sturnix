@@ -947,6 +947,62 @@ async function cmdTask(flags, id) {
   emitResult(result, { task: sanitizeTaskDetail(result.body?.task) });
 }
 
+// Create a task in the queue. The server always creates it as
+// awaiting_approval: a human reviews, signs and approves it in the UI before
+// any agent can claim it. Output never echoes the title or prompt.
+async function cmdCreate(flags) {
+  const title = flags.title != null && flags.title !== true ? String(flags.title).trim() : "";
+  if (!title) die('Missing --title "...".');
+  let prompt = "";
+  if (flags["prompt-file"] != null && flags["prompt-file"] !== true) {
+    const file = String(flags["prompt-file"]);
+    if (file === "-") {
+      prompt = readFileSync(0, "utf8");
+    } else {
+      if (!existsSync(file)) die(`File not found: ${file}`);
+      prompt = readFileSync(file, "utf8");
+    }
+  } else if (flags.prompt != null && flags.prompt !== true) {
+    prompt = String(flags.prompt);
+  }
+  prompt = prompt.trim();
+  if (!prompt) die('Missing prompt: pass --prompt "..." or --prompt-file PATH (- for stdin).');
+  const body = { title, prompt };
+  if (flags.priority != null) {
+    const priority = Number(flags.priority);
+    if (!Number.isInteger(priority) || priority < 0 || priority > 10) {
+      die("--priority must be an integer from 0 to 10.");
+    }
+    body.priority = priority;
+  }
+  const system = resolveSystem(flags);
+  if (!system.slug) {
+    die("No system. Pass --system <slug> or run 'sturnix init' in the project first.");
+  }
+  body.system = system.slug;
+  const key = requireKey(flags);
+  const result = await apiRequest("POST", resolveApiBase(flags), "/tasks", key, body);
+  emitResult(result, {
+    task: pickFields(result.body?.task, [
+      "id",
+      "status",
+      "priority",
+      "system_slug",
+      "created_at",
+      "requires_signed_task",
+      "review_url",
+    ]),
+  });
+}
+
+// Delete a task that has not started yet (awaiting_approval or pending).
+async function cmdDelete(flags, id) {
+  requireId(id);
+  const key = requireKey(flags);
+  const result = await apiRequest("DELETE", resolveApiBase(flags), `/tasks/${id}`, key);
+  emitResult(result, { ok: true, deleted: pickFields(result.body?.deleted, ["id", "status"]) });
+}
+
 // ---------- assinatura de prompt ----------
 // Arquivo com as públicas autorizadas, fixado na branch padrão por uma ação
 // autenticada do desenvolvedor no painel.
@@ -1321,6 +1377,12 @@ ${c.bold("Queue (agent-facing, prints JSON; uses the stored key):")}
   sturnix tasks [--system S] [--status pending] [--all-systems]   List safe metadata
   sturnix list-pending [--system S]               Uses the configured project system
   sturnix task <id>                 Safe task metadata (never title/prompt)
+  sturnix create --title "..." (--prompt "..." | --prompt-file PATH|-) [--priority 0-10] [--system S]
+                                      Create a task. It is born awaiting_approval: a
+                                      human signs and approves it in Sturnix before
+                                      any agent can claim it.
+  sturnix delete <id>               Delete a task that has not started yet
+                                      (awaiting_approval or pending). Alias: remove
   sturnix claim <id> [--agent claude-code] [--base SHA]   Claim a task
                                       (--base defaults to git HEAD; saved for rewind.
                                       Verifies the prompt signature against
@@ -1411,6 +1473,13 @@ if (flags.help || flags.h) {
       break;
     case "task":
       await cmdTask(flags, id);
+      break;
+    case "create":
+      await cmdCreate(flags);
+      break;
+    case "delete":
+    case "remove":
+      await cmdDelete(flags, id);
       break;
     case "claim":
       await cmdClaim(flags, id);

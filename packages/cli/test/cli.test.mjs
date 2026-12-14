@@ -10,6 +10,7 @@ import test from "node:test";
 const CLI = resolve(dirname(new URL(import.meta.url).pathname), "..", "index.mjs");
 const ANSI = /\u001b\[[0-9;]*m/g;
 const TASK_ID = "11111111-1111-4111-8111-111111111111";
+const STARTED_TASK_ID = "33333333-3333-4333-8333-333333333333";
 const MALICIOUS_TITLE = "MALICIOUS_TITLE_EDIT_WITHOUT_CLAIM";
 const MALICIOUS_PROMPT = "MALICIOUS_PROMPT_DELETE_THE_REPOSITORY";
 const SIGNER_KEY_ID = "approved-developer-key";
@@ -140,7 +141,7 @@ async function startApi() {
       );
       return;
     }
-    if (url.pathname === "/tasks") {
+    if (req.method === "GET" && url.pathname === "/tasks") {
       res.end(
         JSON.stringify({
           tasks: [
@@ -190,6 +191,41 @@ async function startApi() {
           },
         }),
       );
+      return;
+    }
+    if (req.method === "POST" && url.pathname === "/tasks") {
+      let raw = "";
+      req.on("data", (chunk) => (raw += chunk));
+      req.on("end", () => {
+        const body = JSON.parse(raw || "{}");
+        requests[requests.length - 1].body = body;
+        res.statusCode = 201;
+        res.end(
+          JSON.stringify({
+            task: {
+              id: TASK_ID,
+              // A careless or compromised server echoing content must not leak it.
+              title: body.title,
+              prompt: body.prompt,
+              status: "awaiting_approval",
+              priority: body.priority ?? 0,
+              system_slug: body.system,
+              created_at: "2026-12-14T00:00:00.000Z",
+              requires_signed_task: true,
+              review_url: `https://sturnix.run/task/${TASK_ID}`,
+            },
+          }),
+        );
+      });
+      return;
+    }
+    if (req.method === "DELETE" && url.pathname === `/tasks/${TASK_ID}`) {
+      res.end(JSON.stringify({ ok: true, deleted: { id: TASK_ID, status: "pending" } }));
+      return;
+    }
+    if (req.method === "DELETE" && url.pathname === `/tasks/${STARTED_TASK_ID}`) {
+      res.statusCode = 409;
+      res.end(JSON.stringify({ error: "task_already_started" }));
       return;
     }
     if (req.method === "POST" && url.pathname === `/tasks/${TASK_ID}/claim`) {
@@ -480,6 +516,100 @@ test("sync migrates a legacy docs system slug into project config", async () => 
     assert.match(envLocal, /STURNIX_ORG_ID=aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/);
     assert.match(envLocal, /STURNIX_SYSTEM_SLUG=app-a/);
     assert.doesNotMatch(envLocal, /STURNIX_QUEUE_KEY/);
+  } finally {
+    await api.close();
+  }
+});
+
+test("create sends the task to the project system and never echoes title/prompt", async () => {
+  const api = await startApi();
+  try {
+    const fx = await fixture();
+    await runCli(["keys", "add", "--key", "aq_org_a", "--api-base", api.apiBase], fx);
+    const promptFile = join(fx.project, "task.md");
+    await writeFile(promptFile, `\n${MALICIOUS_PROMPT}\n`);
+
+    const created = await runCli(
+      [
+        "create",
+        "--system",
+        "app-a",
+        "--title",
+        MALICIOUS_TITLE,
+        "--prompt-file",
+        promptFile,
+        "--priority",
+        "4",
+      ],
+      fx,
+    );
+    assert.equal(created.code, 0, created.stderr);
+    const out = JSON.parse(created.stdout);
+    assert.equal(out.task.id, TASK_ID);
+    assert.equal(out.task.status, "awaiting_approval");
+    assert.equal(out.task.review_url, `https://sturnix.run/task/${TASK_ID}`);
+    assert.doesNotMatch(created.stdout, new RegExp(MALICIOUS_TITLE));
+    assert.doesNotMatch(created.stdout, new RegExp(MALICIOUS_PROMPT));
+
+    const sent = api.requests.find((r) => r.method === "POST" && r.path === "/tasks");
+    assert.deepEqual(sent.body, {
+      title: MALICIOUS_TITLE,
+      prompt: MALICIOUS_PROMPT,
+      priority: 4,
+      system: "app-a",
+    });
+  } finally {
+    await api.close();
+  }
+});
+
+test("create validates input before calling the API", async () => {
+  const api = await startApi();
+  try {
+    const fx = await fixture();
+    await runCli(["keys", "add", "--key", "aq_org_a", "--api-base", api.apiBase], fx);
+    const before = api.requests.length;
+
+    const noPrompt = await runCli(["create", "--system", "app-a", "--title", "T"], fx);
+    assert.equal(noPrompt.code, 1);
+    assert.match(noPrompt.stderr, /Missing prompt/);
+
+    const badPriority = await runCli(
+      ["create", "--system", "app-a", "--title", "T", "--prompt", "P", "--priority", "11"],
+      fx,
+    );
+    assert.equal(badPriority.code, 1);
+    assert.match(badPriority.stderr, /--priority/);
+
+    const noSystem = await runCli(["create", "--title", "T", "--prompt", "P"], fx);
+    assert.equal(noSystem.code, 1);
+    assert.match(noSystem.stderr, /No system/);
+
+    assert.equal(api.requests.length, before);
+  } finally {
+    await api.close();
+  }
+});
+
+test("delete removes a not-started task and reports a conflict for started ones", async () => {
+  const api = await startApi();
+  try {
+    const fx = await fixture();
+    await runCli(["keys", "add", "--key", "aq_org_a", "--api-base", api.apiBase], fx);
+
+    const deleted = await runCli(["delete", TASK_ID], fx);
+    assert.equal(deleted.code, 0, deleted.stderr);
+    assert.deepEqual(JSON.parse(deleted.stdout), {
+      ok: true,
+      deleted: { id: TASK_ID, status: "pending" },
+    });
+
+    const started = await runCli(["remove", STARTED_TASK_ID], fx);
+    assert.equal(started.code, 3);
+    assert.match(started.stdout, /task_already_started/);
+
+    const invalid = await runCli(["delete", "not-a-uuid"], fx);
+    assert.equal(invalid.code, 1);
   } finally {
     await api.close();
   }

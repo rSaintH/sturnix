@@ -214,6 +214,14 @@ that gap: an event that already reaches the database becomes a task.
 Stable `agent-api` endpoints:
 
 - `GET /systems`, `GET /tasks`, `GET /tasks/:id`
+- `POST /tasks` — an agent creates a task (`{ system, title, prompt, priority? }`).
+  It is owned by the key's user, tagged with `tasks.created_by_api_key_id`, and
+  the insert trigger always makes it `awaiting_approval` (even for admin keys).
+  The response returns metadata and `review_url`, never the title/prompt. A
+  human approves it with **Sign and approve** on the task page.
+- `DELETE /tasks/:id` — deletes a task that has not started
+  (`awaiting_approval` or `pending`); otherwise `409 task_already_started`.
+  Attachment files are removed from storage.
 - `POST /tasks/:id/claim`, `/complete`, `/fail`, `/release`,
   `/output-attachment`
 
