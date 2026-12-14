@@ -117,7 +117,7 @@ function TaskDetail() {
       const { data, error } = await supabase
         .from("tasks")
         .select(
-          "id, title, prompt, status, priority, agent_name, result_notes, error_message, pr_url, branch, base_commit_sha, commit_sha, git_diff_stat, tokens_used, duration_seconds, files_touched, model, reasoning_effort, created_at, started_at, completed_at, system_id, org_id, user_id, prompt_sig, signer_key_id, sig_nonce, systems(slug, name, repo)",
+          "id, title, prompt, status, priority, agent_name, result_notes, error_message, pr_url, branch, base_commit_sha, commit_sha, git_diff_stat, tokens_used, duration_seconds, files_touched, model, reasoning_effort, created_at, started_at, completed_at, system_id, org_id, user_id, prompt_sig, signer_key_id, sig_nonce, created_by_api_key_id, systems(slug, name, repo)",
         )
         .eq("id", id)
         .eq("org_id", activeOrg!.id)
@@ -278,6 +278,45 @@ function TaskDetail() {
     onError: (error) => toast.error((error as Error).message),
   });
 
+  // One click for agent-created tasks: sign the prompt with THIS device's key
+  // (the private key never leaves the browser, so the server cannot sign for the
+  // agent) and then approve it into the queue. Guarded by a review dialog, like
+  // re-signing, because signing means vouching for the prompt as shown.
+  const signAndApprove = useMutation({
+    mutationFn: async () => {
+      if (!isTrusted) throw new Error(t("resignNeedsTrusted"));
+      const sig = await signTask({
+        org_id: task!.org_id,
+        system_id: task!.system_id,
+        title: task!.title,
+        prompt: task!.prompt,
+      });
+      const { error: signError } = await supabase
+        .from("tasks")
+        .update({
+          prompt_sig: sig.prompt_sig,
+          signer_key_id: sig.signer_key_id,
+          sig_nonce: sig.sig_nonce,
+        })
+        .eq("id", id)
+        .eq("org_id", activeOrg!.id);
+      if (signError) throw signError;
+      const { error } = await supabase.rpc("approve_task", { p_task: id });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success(t("signedAndApproved"));
+      void qc.invalidateQueries({ queryKey: ["task", activeOrg?.id, id] });
+      void qc.invalidateQueries({ queryKey: ["sig-status"] });
+      void qc.invalidateQueries({ queryKey: ["tasks"] });
+      void qc.invalidateQueries({ queryKey: ["dashboard"] });
+    },
+    onError: (error) => {
+      toast.error((error as Error).message);
+      void qc.invalidateQueries({ queryKey: ["task", activeOrg?.id, id] });
+    },
+  });
+
   const del = useMutation({
     mutationFn: async () => {
       const { error } = await supabase
@@ -426,6 +465,11 @@ function TaskDetail() {
         </div>
         <div className="mt-1 flex flex-wrap items-center gap-2">
           <StatusBadge status={task.status as TaskStatus} />
+          {task.created_by_api_key_id && (
+            <span className="flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">
+              <Bot className="h-3 w-3" /> {t("createdByAgent")}
+            </span>
+          )}
           {task.priority > 0 && (
             <span className="rounded bg-muted px-1.5 py-0.5 text-xs font-medium">
               {t("priority", { n: task.priority })}
@@ -742,13 +786,42 @@ function TaskDetail() {
           <div className="rounded-lg border bg-card p-4">
             <h2 className="mb-3 text-sm font-semibold">{t("actions")}</h2>
             <div className="space-y-2">
+              {canApprove && isTrusted && (
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <Button
+                      className="w-full"
+                      disabled={signAndApprove.isPending || approve.isPending}
+                    >
+                      <PenLine className="mr-1 h-4 w-4" /> {t("signAndApprove")}
+                    </Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>{t("signAndApproveConfirmTitle")}</AlertDialogTitle>
+                      <AlertDialogDescription>
+                        {t("signAndApproveConfirmDesc")}
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>{t("cancel")}</AlertDialogCancel>
+                      <AlertDialogAction onClick={() => signAndApprove.mutate()}>
+                        {t("signAndApproveAction")}
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+              )}
               {canApprove && (
                 <Button
                   className="w-full"
+                  variant={isTrusted ? "outline" : "default"}
                   onClick={() => approve.mutate()}
-                  disabled={approve.isPending}
+                  disabled={approve.isPending || signAndApprove.isPending}
+                  title={isTrusted ? undefined : t("resignNeedsTrusted")}
                 >
-                  <CheckCircle2 className="mr-1 h-4 w-4" /> {t("approve")}
+                  <CheckCircle2 className="mr-1 h-4 w-4" />{" "}
+                  {isTrusted ? t("approveWithoutSigning") : t("approve")}
                 </Button>
               )}
               <Button

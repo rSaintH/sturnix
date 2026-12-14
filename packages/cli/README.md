@@ -74,6 +74,9 @@ sturnix tasks [--system S] [--status pending]   # safe metadata; no title/prompt
 sturnix tasks --all-systems                     # explicitly query the whole org
 sturnix list-pending [--system S]               # project system is automatic
 sturnix task <id>                               # safe metadata; never title/prompt
+sturnix create --title "..." --prompt "..."     # new task (awaiting_approval)
+sturnix create --title "..." --prompt-file PATH # prompt from a file (- = stdin)
+sturnix delete <id>                             # delete a task not started yet
 sturnix claim <id> [--agent claude-code] [--base SHA]   # claim (saves HEAD for rewind)
 sturnix pull <id> [--dir DIR]                   # download attachments (./.sturnix/<id>/)
 sturnix output <id> --file PATH [--mime T]      # upload output attachment
@@ -88,6 +91,19 @@ Task listing and detail intentionally expose only opaque metadata. The task titl
 prompt and attachment content are withheld until `claim` passes server-side
 verification and the CLI independently verifies the signed payload against the
 repository-pinned `sturnix.trusted-keys.json`.
+
+### Creating and deleting tasks
+
+`create` adds a task to the project system (or `--system S`), with optional
+`--priority 0-10`. The server always creates it as **`awaiting_approval`**, even
+for an admin's key: no agent can claim it until a human opens the `review_url`,
+reviews the prompt and clicks **Sign and approve** (signs with the device key and
+sends it to the queue in one click). The private signing key never leaves the
+browser, so the CLI cannot sign. The output never echoes the title or prompt.
+
+`delete <id>` (alias `remove`) deletes a task that has not started yet
+(`awaiting_approval` or `pending`), whoever created it. Running, in-review and
+finished tasks cannot be deleted (exit `3`, `task_already_started`).
 
 `complete` metrics (all optional): `--pr-url` `--branch` `--commit` `--diff-stat` `--model` `--effort` `--duration` `--tokens` `--files "a.ts,b.ts"`.
 

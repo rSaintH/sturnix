@@ -11,14 +11,21 @@ const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const BUCKET = "task-attachments";
 const API_BASE = (Deno.env.get("PUBLIC_API_BASE") ?? "https://sturnix.run/api").replace(/\/+$/, "");
+const SITE_ORIGIN = (Deno.env.get("SITE_ORIGIN") ?? "https://sturnix.run").replace(/\/+$/, "");
 const TRUSTED_KEYS_FILE = "sturnix.trusted-keys.json";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
     "authorization, x-client-info, apikey, content-type, x-api-key, X-API-Key",
-  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
 };
+
+const TITLE_MAX = 200;
+const PROMPT_MAX = 100_000;
+const PRIORITY_MAX = 10;
+// "Not started yet": the only states an agent may delete a task from.
+const DELETABLE_STATUSES = ["awaiting_approval", "pending"];
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -456,6 +463,84 @@ Deno.serve(async (req) => {
       return json({ tasks });
     }
 
+    // POST /tasks — an agent creates a task. Body: { system, title, prompt,
+    // priority? }. The task is owned by the key's user, tagged with the key
+    // (created_by_api_key_id) and is ALWAYS born awaiting_approval (DB trigger):
+    // a human reviews it, signs and approves it in the UI before any agent can
+    // claim it. The response never echoes title/prompt.
+    if (req.method === "POST" && path === "/tasks") {
+      const body = await req.json().catch(() => null);
+      if (!body || typeof body !== "object") return json({ error: "invalid_json" }, 400);
+      const systemSlug = String(body.system ?? "").trim();
+      const title = String(body.title ?? "").trim();
+      const prompt = String(body.prompt ?? "").trim();
+      const priority = body.priority == null ? 0 : Number(body.priority);
+      if (!systemSlug) return json({ error: "system_required" }, 400);
+      if (!title) return json({ error: "title_required" }, 400);
+      if (title.length > TITLE_MAX) {
+        return json({ error: "title_too_long", max_length: TITLE_MAX }, 400);
+      }
+      if (!prompt) return json({ error: "prompt_required" }, 400);
+      if (prompt.length > PROMPT_MAX) {
+        return json({ error: "prompt_too_long", max_length: PROMPT_MAX }, 400);
+      }
+      if (!Number.isInteger(priority) || priority < 0 || priority > PRIORITY_MAX) {
+        return json({ error: "invalid_priority", min: 0, max: PRIORITY_MAX }, 400);
+      }
+
+      const { data: system, error: sysErr } = await sb
+        .from("systems")
+        .select("id, slug, require_signed_task")
+        .eq("org_id", orgId)
+        .eq("slug", systemSlug)
+        .maybeSingle();
+      if (sysErr) return json({ error: sysErr.message }, 500);
+      if (!system) return json({ error: "system_not_found" }, 404);
+
+      const { data: created, error: insErr } = await sb
+        .from("tasks")
+        .insert({
+          org_id: orgId,
+          system_id: system.id,
+          user_id: userId,
+          title,
+          prompt,
+          priority,
+          created_by_api_key_id: keyId,
+        })
+        .select("id, status, priority, created_at")
+        .single();
+      if (insErr) return json({ error: insErr.message }, 500);
+
+      // Fail closed: if the approval gate is missing (migration not applied),
+      // remove the task before any agent can claim it.
+      if (created.status !== "awaiting_approval") {
+        await sb.from("tasks").delete().eq("id", created.id).eq("org_id", orgId);
+        return json({ error: "approval_gate_unavailable" }, 500);
+      }
+
+      await sb.from("task_events").insert({
+        task_id: created.id,
+        event: "created_by_agent",
+        detail: { api_key_id: keyId },
+      });
+
+      return json(
+        {
+          task: {
+            id: created.id,
+            status: created.status,
+            priority: created.priority,
+            system_slug: system.slug,
+            created_at: created.created_at,
+            requires_signed_task: system.require_signed_task === true,
+            review_url: `${SITE_ORIGIN}/task/${created.id}`,
+          },
+        },
+        201,
+      );
+    }
+
     // Task-specific routes
     const taskMatch = path.match(/^\/tasks\/([0-9a-f-]{36})(\/[a-z-]+)?$/i);
     if (taskMatch) {
@@ -533,6 +618,34 @@ Deno.serve(async (req) => {
             attachments,
           },
         });
+      }
+
+      // DELETE /tasks/:id — removes a task that has not started yet
+      // (awaiting_approval or pending), whoever created it. Running, in-review
+      // and finished tasks are history and stay. Attachment files are removed
+      // from storage; rows in task_attachments/task_events cascade.
+      if (req.method === "DELETE" && !action) {
+        const { data: files } = await sb
+          .from("task_attachments")
+          .select("storage_path")
+          .eq("task_id", taskId)
+          .eq("org_id", orgId);
+        const { data: deleted, error } = await sb
+          .from("tasks")
+          .delete()
+          .eq("id", taskId)
+          .eq("org_id", orgId)
+          .in("status", DELETABLE_STATUSES)
+          .select("id, status")
+          .maybeSingle();
+        if (error) return json({ error: error.message }, 500);
+        if (!deleted) return await taskStateError(sb, taskId, orgId, "task_already_started");
+        const paths = (files ?? []).map((f: { storage_path: string }) => f.storage_path);
+        if (paths.length) {
+          const { error: rmErr } = await sb.storage.from(BUCKET).remove(paths);
+          if (rmErr) console.error("task attachment cleanup failed", { task_id: taskId });
+        }
+        return json({ ok: true, deleted: { id: deleted.id, status: deleted.status } });
       }
 
       const body = req.method === "POST" ? await req.json().catch(() => ({})) : {};
