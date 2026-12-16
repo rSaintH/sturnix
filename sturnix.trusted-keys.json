@@ -26,6 +26,12 @@
       "email": "rafael.cardona@giacomoni.com.br"
     },
     {
+      "key_id": "7741dd3132c540a3affe37351e959b07",
+      "public_key": "MCowBQYDK2VwAyEABEf4w3EJTwaHeWfuUCyll1ZqA+Swv04wN6hgOmqB4C4=",
+      "label": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)",
+      "email": "rafael.cardona@giacomoni.com.br"
+    },
+    {
       "key_id": "97978944e963def27e34ee48d2139853",
       "public_key": "MCowBQYDK2VwAyEAg2H3Jhprjb5OYjJvZ5PqZE7PdfR3/Xbfos2Slxz9jjI=",
       "label": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)",
