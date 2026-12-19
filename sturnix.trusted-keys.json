@@ -14,6 +14,12 @@
       "email": "rcardonash@gmail.com"
     },
     {
+      "key_id": "66b7e936f14b6960814608407fc64b5b",
+      "public_key": "MCowBQYDK2VwAyEAiyMQ9H9w/oQZdrMq1B8mWW3ltgX6rYDUd4CMaphRcJ4=",
+      "label": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, lik",
+      "email": "rafael.cardona@giacomoni.com.br"
+    },
+    {
       "key_id": "731e451cb32febde68b9fc336f1c2ccb",
       "public_key": "MCowBQYDK2VwAyEAUivr6P7cwXr5vdFjyt7sRBV7eYlX2JS+RKd+jOTEiUE=",
       "label": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)",
